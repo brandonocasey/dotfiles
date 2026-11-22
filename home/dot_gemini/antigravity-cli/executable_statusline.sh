@@ -223,14 +223,13 @@ rate_seg() {
 align_gauges() {
   printf '%s\n' "$@" | LC_ALL=C awk -F '\t' '
   function vis(s) { gsub(/\033\[[0-9;]*m/, "", s); gsub(/[\200-\277]/, "", s); return length(s) }
-  function rpad(s, i) { return s sprintf("%*s", m[i] - vis(s), "") }
-  function lpad(s, i) { return sprintf("%*s", m[i] - vis(s), "") s }
+  function pad(s, i) { return sprintf("%*s", m[i] - vis(s), "") s }
   { line[NR] = $0 }
-  NF == 5 { for (i = 1; i <= 5; i++) if (vis($i) > m[i]) m[i] = vis($i) }
+  NF == 4 { for (i = 1; i <= 4; i++) if (vis($i) > m[i]) m[i] = vis($i) }
   END {
     for (k = 1; k <= NR; k++) {
-      if (split(line[k], f, "\t") != 5) { print line[k]; continue }
-      print rpad(f[1], 1) " " lpad(f[2], 2) " " rpad(f[3], 3) " " lpad(f[4], 4) " " lpad(f[5], 5)
+      if (split(line[k], f, "\t") != 4) { print line[k]; continue }
+      print pad(f[1], 1) " " f[2] sprintf("%*s", m[2] - vis(f[2]), "") " " pad(f[3], 3) " " pad(f[4], 4)
     }
   }'
 }
@@ -360,10 +359,7 @@ while IFS=$'\t' read -r q_key q_rem q_sec; do
       ;;
   esac
   seg=$(rate_seg "$q_reset" "$q_used" "$q_win" "$q_step")
-  if [ -n "$seg" ]; then
-    q_lbl=$(printf '\033[38;5;245m%s\033[0m' "$q_key")
-    raw_gauges+=("${q_lbl}"$'\t'"${seg}")
-  fi
+  [ -n "$seg" ] && raw_gauges+=("$seg")
 done < <(printf '%s' "$quota_json" | jq -r --arg pat "$quota_pat" '
   [ to_entries[]
     | select(.value.disabled != true and .value.remaining_fraction != null) ]
