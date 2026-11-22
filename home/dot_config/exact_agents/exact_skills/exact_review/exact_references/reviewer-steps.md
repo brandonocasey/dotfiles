@@ -10,9 +10,9 @@ returns candidate findings as raw data and does not run review steps 3–4.
 When the prompt pins a range or a diff path, review exactly that: `git diff
 <range>` or the saved diff file. Otherwise classify the argument:
 
-- **GitLab, GitHub, or Forgejo URL** → remote review. Parse host, project path, and MR/PR number.
+- **GitLab, GitHub, Forgejo, or Gitea URL** → remote review. Parse host, project path, and MR/PR number.
   GitLab (any host) → `glab`, prefixed with `GITLAB_HOST=<host>` when self-hosted;
-  GitHub → `gh`; Forgejo → `fj -H <host>` (see [remote-target.md](remote-target.md);
+  GitHub → `gh`; Forgejo or Gitea → `agt pr view <n>` or `fj -H <host>` (see [remote-target.md](remote-target.md);
   check `fj pr view --help` for the ID format).
 - **Branch name** → local branch review against **Newest default base** in
   [default-branch.md](../../shared/default-branch.md), unless the user supplied a base.
@@ -185,20 +185,11 @@ everything else.
 
 ## Budget
 
-Every tool call re-sends the whole context, so cost grows with turns times context.
-Cut both without skipping any step above:
-
-- Batch independent reads, searches, and commands into one response. Before each
-  call, list every read and search you can already name, and send them all at once.
-  Send one alone only when it depends on a result you do not have yet. Search the
-  whole scope with one `rg`, not file by file.
-- In Claude Code, batch file reads as several Read tool calls in one response, not as
-  `sed` or `cat` commands joined in one shell call: shell output over 6,000
-  characters is saved to a file and costs a second call. Read this steps file, rule
-  files, and any range over about 100 lines with the Read tool. Send a long diff to
-  a file in the scratch directory and read that.
-- Read partials: only the ranges you located.
-  Still read all needed context: the whole changed function, its callers, and the
-  contracts a finding depends on. Read whole config files, small modules, and files
-  you need most of.
+- Batch every read and search you can name into one response; send one alone only when
+  it depends on a result you do not have yet. Search the whole scope with one `rg`.
+- In Claude Code, batch file reads as parallel Read tool calls (not `sed`/`cat` in
+  Bash) for this steps file, rule files, and any range over ~100 lines. Send a long
+  diff to a file in the scratch directory and read that.
+- Read only needed ranges plus the whole changed function, its callers, and contracts a
+  finding depends on; read small modules and config files whole.
 - Review the highest-risk hunks first.

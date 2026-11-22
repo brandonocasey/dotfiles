@@ -27,3 +27,7 @@
 .codex/skills/pdf
 .codex/skills/docs
 .codex/skills/google-workspace
+.claude/hooks/account-hint.sh
+.claude/hooks/dollar-skill.sh
+.claude/hooks/promote-ai-title.sh
+.local/bin/review-trial

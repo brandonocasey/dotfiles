@@ -88,8 +88,7 @@ Fill this template and add nothing else. `<scope>` is one of:
 For a working-diff target, give the old and new diff paths instead.
 
 ```text
-Test <target> (pinned <range or diff path>). Read-only: no edits, commits,
-worktree removal, or sub-agents. Stop every server and close every browser page you start. Never run `agt qa` or `agt review`.
+Test <target> (pinned <range or diff path>).
 Worktree: <path>
 Scope: <scope>
 Rerun: <names of checks and cases that failed last time, or `none`>
@@ -99,11 +98,6 @@ Risk: <setup's `risk` tier>
 Expected: <the expected results from the request, acceptance criteria, design.md, or plan; never from the diff>
 Steps: follow <absolute path of tester-steps.md>.
 Repository rules: <paths of AGENTS.md / CLAUDE.md / CONTRIBUTING.md at the root and in every changed directory>
-Return per check and case, failures first: name, kind (automated, manual, or
-exploratory), command or steps, inputs, expected and observed result, outcome
-(pass, fail, blocked, or skipped), evidence paths, and environment (engine,
-viewport, theme, OS). For each failure, also the file and line that cause it
-when known, and a possible fix.
 ```
 
 ## Record
@@ -111,11 +105,11 @@ when known, and a possible fix.
 Record each tester pass in the QA store, with the same store target flag as the
 review (`--target <key>` or `--range <range>`; [store.md](store.md)):
 
-1. `agt qa run start` with the tester's `--model`, `--effort`, and `--harness`,
-   plus `--implementer` and `--round <n>` (1 for the first test, plus one per
-   retest). The implementer is the review's `--implementer` value in every round,
-   omitted when the review omits it ([store.md](store.md)). Keep the `run` field of
-   the printed JSON.
+1. `agt qa run start --model <model> --effort <effort> --harness <harness> [--implementer <model>] --round <n>`
+   (with the tester's `--model`, `--effort`, and `--harness` — always pass `--model`
+   or agt errors — and `--round` 1 for the first test, plus one per retest). The
+   implementer is the review's `--implementer` value in every round, omitted when
+   the review omits it ([store.md](store.md)). Keep the `run` field of the printed JSON.
 2. One `agt qa check --run <run> --name <name> --outcome <outcome> --kind <kind>`
    per returned check or case, with `--command` or `--steps -`, `--evidence` per
    path, `--env key=value` per fact, and `--note` for blocked or skipped reasons.

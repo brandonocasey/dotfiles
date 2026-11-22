@@ -57,7 +57,7 @@ Run this step last: after step 5's fix loop when `--fix` applies, otherwise afte
    To retry a failed formal approval once, run `publish --approve --formal` again.
    An approval without `--formal` does not satisfy required approvals; when the MR/PR needs one for
    `--auto-merge` or `--merge`, report that blocker.
-   **Blocked approval does not block merge.** When the approval cannot be recorded
+   **Blocked approval.** Does not block merge: when the approval cannot be recorded
    (a permission or classifier denial such as self-approval, a host refusal, or any error),
    report it as `approval blocked: <reason>`, never retry or work around it, and continue to
    step 5 when `--auto-merge` or `--merge` was requested. The step 1 gate and the step 2 risk

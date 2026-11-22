@@ -42,17 +42,18 @@ GitHub (replaces the line(s) the comment anchors to):
 
 Every review of an MR/PR authored by the authenticated user ([fix.md](fix.md) **Fix
 authorization** names the lookup) posts its findings, resolves fixed ones, and
-keeps the review summary current. GitLab and GitHub only, and only in a repository inside
-the user's organization; for an upstream or other outside repository, print as for
-other MRs/PRs. Never post on any other MR/PR unless the user asks; then post only
-the findings the user chose with
+keeps the review summary current. GitLab, GitHub, Forgejo, and Gitea only (on Forgejo
+and Gitea, thread resolves stay local per [agt.md](../../shared/agt.md)), and only in a
+repository inside the user's organization; for an upstream or other outside repository,
+print as for other MRs/PRs. Never post on any other MR/PR unless the user asks; then
+post only the findings the user chose with
 `agt review publish --not-own --only <ids>` per [output.md](output.md). It never posts the summary.
 
 ### IDs and signature
 
 - Run and pass IDs: [store.md](store.md) **Commands**.
-- Reviewer ID: `r<n>`, unique within the run, from `pass start`. A continued reviewer
-  keeps its ID.
+- Reviewer ID: `r<n>`, unique within the run, from `pass start` (including the
+  `writing-reviewer`, e.g. `r2`, never `w1`). A continued reviewer keeps its ID.
 - Signature: the reviewer's `model`, `effort` and `harness` (`claude-code` or
   `codex`), recorded by `pass start`. Write `default` for an unknown effort. The fixer is reviewer ID `fix`.
   Posted comments carry only the footer `> <sub>🔍 agt review · <model></sub>`;

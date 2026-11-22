@@ -9,17 +9,18 @@ one full review and up to 3 fix checks. A pass is a full review or a fix check. 
 
 1. **Full review.** Start the testing stage in [testing.md](testing.md) (the whole
    target in the first cycle, a retest of the changed code in the second) and, in the
-   same turn, fresh reviewers per steps 0–2 of [SKILL.md](../SKILL.md) on the whole current target. Re-verify, report, and fix as in steps 2–4. Hold
+   same turn, a fresh `reviewer` per steps 0–2 of [SKILL.md](../SKILL.md) on the whole current target. Re-verify, report, and fix as in steps 2–4. Hold
    behavior-change `question` items for the user.
 2. **Fix check.** Run only when the previous pass fixed a major finding or a test
    failure the change caused ([testing.md](testing.md) step 6). The fixes were
    retested before their commit ([fix.md](fix.md) step 4). Continue the same
-   reviewers when the harness supports it (Claude Code: `SendMessage`) and their last
-   turn ended under 5 minutes ago; otherwise start fresh reviewers on the delta with
-   surrounding context, since continuing after the cache expires rewrites their whole
-   context. After one failed continuation, start fresh reviewers for that cycle's
-   remaining fix checks. Start fresh fix-check reviewers with `model: sonnet` (effort
-   stays `xhigh`); `--agents` overrides this. Send each reviewer:
+   `reviewer` when the harness supports it (Claude Code: `SendMessage`) and its last
+   turn ended under 5 minutes ago; otherwise start a fresh `reviewer` on the delta with
+   surrounding context, since continuing after the cache expires rewrites its whole
+   context. After one failed continuation, start a fresh `reviewer` for that cycle's
+   remaining fix checks. Fresh fix-check reviewers keep the `reviewer` role's pinned
+   model and effort (`claude-opus-5-5`, `xhigh` in Claude Code; `gpt-6-astra`, `xhigh`
+   in Codex). Send the reviewer:
    - the output of `agt review list --run <run> --cycle <n> --format prompt`
      ([store.md](store.md)): every surviving finding from this cycle, from any reviewer,
      with its applied fix, and each killed finding with its one-line reason;

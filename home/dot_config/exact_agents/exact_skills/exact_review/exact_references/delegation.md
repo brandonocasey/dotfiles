@@ -1,28 +1,17 @@
 ## Delegation
 
-- Default: one `reviewer`; in a trial, a second, lighter one beside it found
-  nothing extra. Setup picks the model ([setup.md](setup.md) **Risk tier**), and
-  [loop.md](loop.md) step 2 picks it for fix checks. Keep those choices: in A/B
-  tests Sonnet `xhigh` caught 74% of real bugs against Opus `xhigh`'s 91%. Haiku
-  held up only on docs-only and test-only changes (43 of 55 findings valid, at a
-  sixth of Sonnet's cost); on mixed changes it found 0 of Opus's 13 medium or
-  high findings.
-- The review skill's step 0–2 owns `--agents` and per-target reviewer sets.
+- Always use one `reviewer` per target on the `reviewer` role's pinned model and
+  effort (`claude-opus-5-5`, `xhigh` in Claude Code; `gpt-6-astra`, `xhigh` in
+  Codex), for both full reviews and fix checks. Never downgrade it or fan out
+  multiple code reviewers.
 - The `writing-reviewer` runs once per target in the first cycle's full review,
   started with the tester, and once more in loop.md's writing pass. It is cheap
   (Haiku `xhigh`) and never sets the risk tier.
 
 An external tool's findings go through the same re-verification.
 
-**Shadow trial.** When a pass has the two trial reviewers (the review skill's step
-0–2), re-verify every reviewer's findings the same way. When several reviewers report
-the same finding, send each copy to `pass end` under its own `reviewer` ID. Keep the
-copy of the first reviewer in `--reviewers` order. Kill each other copy with
-`agt review finding kill <id> --reason "duplicate of <kept finding ID>"`.
-`review-trial report` counts findings per model from these records.
-
-Merge the findings, writing findings included, and remove duplicates by file, line, and
-failure scenario. Name the reviewers that found each finding. Then re-verify each finding in the worktree before
+Merge the code and writing findings and remove duplicates by file, line, and
+failure scenario. Then re-verify each finding in the worktree before
 showing or fixing anything: read the cited code, verify the failure scenario is reachable,
 and kill anything that isn't concrete. Keep a finding the change did not introduce or
 make reachable as `pre-existing` when it is in code the review read; kill other old-code

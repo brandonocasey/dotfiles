@@ -21,12 +21,13 @@ The API command includes inline review comments. Reviewers never run the discuss
 commands, so earlier reviews cannot steer them. The main session matches findings
 to threads per [output.md](output.md).
 
-Remote fetch — Forgejo:
+Remote fetch — Forgejo or Gitea:
 
 ```sh
-fj -H <host> pr view <id>
+agt pr view <n>                 # title, description, state, branches (needs agt 0.37.0 + tea login)
+fj -H <host> pr view <id>       # read-only fallback when fj is installed
 fj -H <host> pr view <id> diff
-fj -H <host> pr view <id> comments
+fj -H <host> pr view <id> comments  # discussion: main session only, never reviewers
 ```
 
 `fj` only reads. Fixes, threads, publishing, and merging go through `agt` with a `tea` login

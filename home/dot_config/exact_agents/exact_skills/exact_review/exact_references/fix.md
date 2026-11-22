@@ -6,8 +6,9 @@ Own work skips the `--fix` gate, whether auto-triggered or user-requested:
 - the working diff;
 - a local branch or commit whose commits all have the author email from
   `git config user.email`;
-- an MR/PR whose author is the authenticated user (`gh api user --jq .login` or
-  `GITLAB_HOST=<host> glab api user`'s `username`, compared with the MR/PR author).
+- an MR/PR whose author is the authenticated user (`gh api user --jq .login`,
+  `GITLAB_HOST=<host> glab api user`'s `username`, or `tea whoami` / `agt pr view <n>`
+  on Forgejo or Gitea, compared with the MR/PR author).
 
 For own work, apply verified fixes at once per step 4. Retest them per **Retest** in
 [testing.md](testing.md); step 5's

@@ -5,7 +5,7 @@
 Run the given checks within the scope. Write each full log to the scratch
 directory, ending with an `exit N` line. Search the whole log for failures,
 errors, and warnings, and match the failure count to the summary line; do not
-judge a log from its tail alone. Do not weaken or skip tests. Rerun only a failed
+judge a log from its tail alone. Rerun only a failed
 test, once, on the same tree: a pass on rerun is reported `flaky`, not pass. It is
 `pre-existing` only when it also flakes at the base commit, or when the change
 touched neither the test nor the code it runs. Otherwise report it `flaky` and
@@ -30,25 +30,19 @@ Read repository run instructions and the changed code's callers.
 Derive cases from `Expected:` first. A case with no stated expected result is
 reported as `question` with the observed behavior, not pass or fail. As a fallback
 oracle, compare output before and after the change: an unchanged case passes, a changed one is `question`.
-List every affected user journey, command, flag, route, and consumer. For each:
+Apply the role's boundary, pairwise, and exploratory case rules across:
 
-- Run the boundary values of each changed input: empty, missing, zero, negative,
-  huge, each boundary and one past it, malformed and wrong-type input, Unicode,
-  whitespace, and special characters in text and paths.
-- Run pairwise (2-way) combinations across input, state, and environment (engine,
-  OS, viewport, theme, locale, permission level), including first and repeat run,
-  existing and missing data, interrupted work, and retries. Use 3-way only for the
-  `high` risk tier or stateful sequences.
-- Cover the success path, every error and fallback branch the change can reach,
-  and every option, mode, or feature flag it touches.
-- Cover the sibling sites already found: adjacent features that share the changed
-  code.
+- Concrete boundary inputs: empty, missing, zero, negative, huge, each boundary and
+  one past it, malformed and wrong-type input, Unicode, whitespace, and special
+  characters in text and paths.
+- Environment/state combinations: engine, OS, viewport, theme, locale, permission
+  level, first/repeat run, existing/missing data, interrupted work, and retries.
+- Every reachable error/fallback branch, touched option/mode/flag, and sibling site
+  sharing the changed code.
 
-Keep an exploratory pass for defects the list missed, and record those as `exploratory`.
-Do not repeat by hand what an automated test already proves for the same input.
-Read code only to choose and run cases, never to review the diff itself.
-Record the checkout and revision used, and list any untested cell with its
-reason. Stop when the list is done.
+Record exploratory defects as `exploratory`. Do not repeat by hand what an automated
+test already proves for the same input. Read code only to choose and run cases, never
+to review the diff itself. Record the checkout and revision used.
 
 ## Exercise the actual behavior
 
@@ -84,3 +78,11 @@ Follow `ux-verify` for every user-facing result, and `browser` for browser work.
 State missing credentials, unavailable devices, or unsafe operations as blocked.
 Complete reachable checks; do not claim blocked paths passed.
 Follow repository rules for server binding, artifact storage, and cleanup.
+
+## Return format
+
+Return per check and case, failures first: name, kind (`automated`, `manual`, or
+`exploratory`), command or steps, inputs, expected and observed result, outcome
+(`pass`, `fail`, `blocked`, or `skipped`), evidence paths, and environment (engine,
+viewport, theme, OS). For each failure, also give the file and line that cause it
+when known, and a possible fix.

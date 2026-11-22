@@ -13,9 +13,8 @@ docs, code comment, commit message, and MR/PR title and description checks. Incl
 optional style suggestions only when requested.
 
 Arguments: `--test` and `--no-test` (**Testing**), `--fix` (steps 4–5), `--threads`
-(step 6), `--approve`, `--auto-merge`, and `--merge` (step 7), and
-`--agents <model>[:<effort>][,…]` (**Delegation**). A request in words to fix,
-approve, or merge, or that names reviewer models counts as the matching flag.
+(step 6), and `--approve`, `--auto-merge`, and `--merge` (step 7). A request in
+words to fix, approve, or merge counts as the matching flag.
 
 ## Automatic completion review
 
@@ -47,9 +46,7 @@ Before deciding whether review findings may be fixed, read **Fix authorization**
 
 ## 0–2. Target, review, verify
 
-Before the spawn, the main session reads no review references except when-to-run.md,
-[setup.md](references/setup.md), [testing.md](references/testing.md), and the
-references those files name (for setup, remote-target.md, store.md, ci-and-conflicts.md; for test failures, the ones testing.md names). It never reviews
+Before the spawn, the main session reads no review references except [setup.md](references/setup.md), [testing.md](references/testing.md), [when-to-run.md](references/when-to-run.md) (automatic completion reviews only), and the references those files name (for setup, [store.md](references/store.md), plus [remote-target.md](references/remote-target.md) and [ci-and-conflicts.md](references/ci-and-conflicts.md) for MR/PR targets only; for test failures, the ones testing.md names). It never reviews
 or tests the code itself, except where testing.md has it run checks inline (documentation, Markdown, or comment-only changes, or no tester can run). Run setup
 yourself per setup.md, with `agt`, `git`, and `gh`/`glab` commands; no sub-agent.
 Its inputs: the user's target verbatim (a range or MR/PR the calling skill or loop
@@ -61,36 +58,20 @@ later passes).
 - On `empty` or a blocker, clean up any worktree setup reports per
   [output.md](references/output.md). On `empty`, say there is nothing to review; on a blocker, report it to the user. Then stop.
 - Start the testing stage in [testing.md](references/testing.md) and the code
-  reviewers in the same turn. Its **Stage order** owns when fixes may start.
-- Start one `reviewer` with the filled prompt verbatim, or one per `--agents`
-  `<model>[:<effort>]` entry on that model and effort; with several targets, one set
-  per target. Otherwise the `sub-agents` skill sets model and effort; when setup's
-  review mode is `haiku`, pass `model: haiku` (effort stays `xhigh`). If a `haiku`
-  code reviewer returns `Risk: high` or a `high` bug
-  survives verification, rerun once with the default model.
-- Shadow trial (Claude Code only; remove this bullet once `review-trial status`
-  prints `off`): for a run's first full review in review mode `opus` without
-  `--agents`, run `review-trial start` before `pass start`. When it prints
-  `on <n>/20`, also start two more code reviewers with the same prompt in the same
-  turn: one `reviewer` with `model: sonnet` and one `reviewer` with `model: haiku`
-  (effort stays `xhigh`). List them in `--reviewers` after the Opus reviewer in that
-  order and before the `writing-reviewer`, as `claude-sonnet-5-5` and
-  `claude-haiku-5-5`. Always pass `--task-type` on that `pass start`, `other` when
-  the type is unclear; the report lists it per review. On any other
-  output or an error, start none; on `off`, add the line
-  `Shadow trial complete: run review-trial report` to the review's report. The `haiku` rerun rule above does not apply to
-  them. Fix checks and later full reviews use only the Opus reviewer; never continue
-  the two. The script stops at 20 reviews, so at most 40 extra reviewers run.
-  [delegation.md](references/delegation.md) **Shadow trial** owns how their findings
-  are recorded.
+  reviewer in the same turn. Its **Stage order** owns when fixes may start.
+- Start one `reviewer` per target with the filled prompt verbatim, using the
+  `reviewer` role's pinned model and effort (`claude-opus-5-5`, `xhigh` in Claude
+  Code; `gpt-6-astra`, `xhigh` in Codex) per `sub-agents`
+  [roles.md](../sub-agents/references/roles.md) (only an explicit user model
+  override changes it).
 - In the first cycle's full review only, also start one `writing-reviewer` per target with
   setup.md's writing prompt verbatim, in the same turn as the first `tester` and the
-  code reviewers, or before testing.md's inline checks when no tester runs. It reviews
+  code reviewer, or before testing.md's inline checks when no tester runs. It reviews
   setup's pin; in a review that fixes it checks only claims against the code, and
   loop.md's writing pass applies the writing rules once at the end. List it in the
-  first full pass's `--reviewers` array. Hold its findings until the code reviewers
-  return, then verify and record them with theirs. `--agents` and setup's
-  review mode apply to the code reviewer only. Later full reviews and fix checks start none; [loop.md](references/loop.md)
+  first full pass's `--reviewers` array. Hold its findings until the code reviewer
+  returns, then verify and record them together. Any user model override applies to
+  the code reviewer only. Later full reviews and fix checks start none; [loop.md](references/loop.md)
   owns the one final writing pass.
 - On `skip` (setup.md owns the test),
   report `Skipped: <short-sha> already has <N> reviews` with the run IDs and stop.
@@ -110,7 +91,7 @@ later passes).
   nor authored stays read-only; apply `--fix`, `--threads`, approval, and merge only
   to ones the user named or authored.
 - Use the reported CI facts in the step 3 report.
-- The risk tier is the highest of setup's `risk`, the code reviewers' `Risk:` lines, and
+- The risk tier is the highest of setup's `risk`, the code reviewer's `Risk:` line, and
   `high` when a security finding or `high` bug survives. A new head resets it.
 
 After the reviewers return, re-verify per **Delegation**, reading only the code each

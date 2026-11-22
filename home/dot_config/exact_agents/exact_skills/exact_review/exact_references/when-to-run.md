@@ -97,7 +97,6 @@ preview prototype (**Scope**).
 
 ## What review cannot replace
 
-- A clean review never substitutes for manual verification (visible behavior still
-  needs the manual check in AGENTS.md) or required repository checks. Layout, device
-  behavior, runtime limits, real-data parsing, external services, and CI-only
-  budgets may require evidence beyond reading the diff.
+A clean review never replaces the manual check in AGENTS.md / `shared/git-flow.md` or
+required repository checks (especially layout, device, runtime, real-data, external-service,
+or CI-only budgets).

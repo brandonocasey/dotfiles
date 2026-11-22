@@ -16,7 +16,8 @@ parallel fetches share `FETCH_HEAD`.
 - **MR/PR URL**: get metadata per [remote-target.md](remote-target.md). Pin
   `<merge-base-sha>..<head-sha>` against the MR/PR's own target branch, never an assumed
   default branch: GitLab `diff_refs.base_sha`; GitHub `git merge-base` of `baseRefOid`
-  and `headRefOid` after fetching both.
+  and `headRefOid` after fetching both; Forgejo or Gitea `git merge-base` of the base
+  and head commits from `agt pr view <n>` after fetching both.
 - **Branch** (also "branch X against Y"): pin `<merge-base-sha>..<branch-sha>`, where the merge base is
   `git merge-base <newest-default-base> <branch>`; see **Newest default base** in
   [default-branch.md](../../shared/default-branch.md). A user-given base replaces it.
@@ -124,10 +125,7 @@ is unclear, choose the higher tier.
   globs changed, in under 400 changed lines.
 - `medium`: everything else.
 
-Also report the changed-line count and a review mode, from the pinned diff:
-
-- `haiku`: tier `low`. Reviewer runs at `xhigh`.
-- `opus`: everything else.
+Also report the changed-line count from the pinned diff.
 
 A REVIEW.md at the root or in a changed directory may list `High risk:`, `Low risk:`,
 and `Skip:` path globs, and what counts as broken in that code.
@@ -157,7 +155,7 @@ Review the writing of <target>.
 Worktree: <path>
 Steps: follow <absolute path of writing-steps.md>, steps 0-3.
 Scope: <claims|all>
-Squash: <squash fact>
+Squash: <yes|no|unknown>
 MR/PR: <each `writing MR/PR` URL>
 Repository rules: <paths of AGENTS.md / CLAUDE.md / CONTRIBUTING.md / REVIEW.md at the root and in every changed directory, and the MR/PR template path when one exists>
 ```
@@ -171,5 +169,5 @@ the returned prose to `pass end --findings` JSON per [store.md](store.md).
 Keep for later steps and report in at most 15 lines: the pin, worktree path, whether you created or reused it, starting
 SHA, whether you installed dependencies, each check command, the store
 target (`--target <key>` for an MR/PR, `--range <range>`, `--default-branch <ref>`, or
-none), the MR/PR facts (with the linked issue and `squash:`), any `writing MR/PR`, and `risk: <tier> (<rule or paths>)`, `lines: <N>`, and `mode: haiku|opus`.
+none), the MR/PR facts (with the linked issue and `squash:`), any `writing MR/PR`, `risk: <tier> (<rule or paths>)`, and `lines: <N>`.
 Or report `empty` or the blocker, with any worktree you created.
