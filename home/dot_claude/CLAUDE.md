@@ -1,1 +1,1 @@
-@~/.config/agents/AGENTS.md
+@~/.config/agents/global/AGENTS.md

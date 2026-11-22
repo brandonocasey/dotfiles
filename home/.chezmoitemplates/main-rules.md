@@ -9,7 +9,7 @@
 - After an auto mode denial, never retry the action reworded, split, or via another tool. If it is still in scope, say what was blocked and why, hand it to me as `! sh <script>` named for what it does, or as `! <command>` when it is one line, and continue other work.
 - Keep a reply to about 10 lines before `Next`, with no nested bullets. Report what changed and what I must do. Leave out retries, each fixed finding, and undone mistakes unless I ask. Skill report formats, items I must approve, and lists I ask for are exempt.
 {{- if .claude }}
-- Wait for a background run's exit notification, not by polling its log; use Monitor only for a stream of events. End a turn on "I'll continue when X finishes" only when a Monitor or background task will wake you.
+- Wait for a background run's exit notification, not by polling its log; use Monitor only for a stream of events (it is deferred: load it with ToolSearch select:Monitor, then pass description). End a turn on "I'll continue when X finishes" only when a Monitor or background task will wake you.
 - When your loaded instructions path is under `~/.claude-two`, write Claude CLI commands for my terminal as `claude-two ...`. Keep `claude` inside `!` commands and the scripts they run.
 {{- end }}
 

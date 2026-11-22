@@ -50,9 +50,7 @@ managed=$(
       "Bash(chezmoi status *)",
       "Bash(chezmoi diff *)",
       "Bash(chezmoi apply *)",
-      "Bash(chezmoi add *)",
-      "Bash(chezmoi re-add *)",
-      "Edit(~/.local/share/chezmoi/home/dot_config/exact_agents/private_AGENTS.md)",
+      "Edit(~/.local/share/chezmoi/home/dot_config/exact_agents/exact_global/private_AGENTS.md)",
       "Edit(~/.local/share/chezmoi/home/.chezmoitemplates/main-rules.md)",
       "Bash(glab mr list *)",
       "Bash(glab mr view *)",
@@ -218,7 +216,15 @@ managed=$(
     "write-docs": "name-only",
     "anthropic-skills:setup-claude": "name-only",
     "anthropic-skills:consolidate-memory": "name-only",
-    "anthropic-skills:explain-usage": "name-only"
+    "anthropic-skills:explain-usage": "name-only",
+    "code-standards": "name-only",
+    "deep-research": "name-only",
+    "verify": "name-only",
+    "batch": "user-invocable-only",
+    "debug": "user-invocable-only",
+    "doctor": "user-invocable-only",
+    "design-sync": "user-invocable-only",
+    "run-skill-generator": "user-invocable-only"
   },
   "hooks": {
     "UserPromptSubmit": [

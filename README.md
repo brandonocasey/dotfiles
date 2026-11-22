@@ -96,7 +96,7 @@ These settings follow the [Codex configuration reference](https://developers.ope
 and [custom-agent controls](https://developers.openai.com/codex/subagents#custom-agents).
 Restart Codex after applying them to refresh configuration and agent discovery.
 
-Shared writing rules live in `~/.config/agents/AGENTS.md`. Multi-step work and
+Shared writing rules live in `~/.config/agents/global/AGENTS.md`. Multi-step work and
 change recaps additionally load `skills/shared/work-output.md`. The delegation
 skill loads monitoring and escalation procedures only when those operations
 apply; its role pins, handoff rules, and verification requirements remain in
