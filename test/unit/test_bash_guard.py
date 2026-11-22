@@ -477,7 +477,7 @@ class AgtWaitTests(GuardTestCase):
 
     def test_several_fixes_apply_together(self):
         self.assertFixed("agt ci wait '!12'; echo ===; echo $?", "agt ci wait '!12'; echo '==='",
-                         background=True, note="Command run: agt ci wait '!12'; echo '==='")
+                         background=True, note="The trailing echo of $? was removed")
 
     def test_help_is_allowed(self):
         for command in ("agt ci wait --help", "agt wait -h", "agt ci wait --help 2>&1 | rg -n sha"):

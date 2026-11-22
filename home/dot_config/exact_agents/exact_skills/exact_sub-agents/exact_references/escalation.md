@@ -17,7 +17,7 @@ Request a fresh independent assessment only when a failed attempt leaves a concr
   The task stays here, so no approval is needed. Re-validate the answer before acting.
   Escalate each sub-problem at most once.
 - **Whole task on another model:** use a stronger model after failure or for subtle reasoning across systems. Warn the user with the reason and get approval.
-  Then give the full context to one `worker`, or `consult` when the current model is `worker`.
+  Then give the full context to one `worker` on the stronger model, or `consult` for read-only root-cause analysis when the session already runs that model.
 - Before reporting blocked, use `consult` when the question meets the condition above and the role is available. Missing credentials, permissions, or consent do not require a consultant.
 
 ## Settle open questions

@@ -563,12 +563,12 @@ def problems(cmd: str, background: bool) -> list[Problem]:
     bare = code_only(cmd, False)
     if not background:
         # Commands ending in & run in the background, like the detached
-        # `nohup setsid sh -c '...' &` form subagent-wait suggests.
+        # `nohup setsid sh -c '...' &` form the role shell rules suggest.
         fg = foreground(code, bare)
         if POLL_LOOP.search(fg):
             found.append(Problem(
-                "Foreground polling loop. Rerun it with run_in_background: true "
-                "and wait for its exit, or use Monitor for a stream of events.",
+                "Foreground polling loop. Rerun it with run_in_background: true and wait for its exit; "
+                "for a stream of events, load Monitor first with ToolSearch (select:Monitor) and pass description.",
                 [], True, "It was a foreground polling loop."
             ))
         total = 0.0
@@ -733,8 +733,6 @@ def fix(tool_input: dict, found: list[Problem], subagent: bool) -> tuple[dict, s
     notes = [p.note for p in found]
     if background and not tool_input.get("run_in_background"):
         notes.append(BACKGROUND_NOTE)
-    if edits:
-        notes.append(f"Command run: {cmd}")
     return fixed, "bash-guard changed this Bash call before it ran. " + " ".join(dict.fromkeys(notes))
 
 

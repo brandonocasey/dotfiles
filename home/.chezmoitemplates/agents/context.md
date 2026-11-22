@@ -1,1 +1,1 @@
-- Keep context small: locate code first, read only needed ranges (a file over ~200 lines whole only if you need most of it), trim output with quiet flags, `head`, `tail`, or `rg`.
+- Keep context small: locate code first, read only needed ranges (a file over ~200 lines whole only if you need most of it).

@@ -1,6 +1,9 @@
+{{- if and (kindIs "map" .) (get . "jobs") }}
 - Never start a Bash call with `sleep N` (the harness rejects N >= 25) or poll with `sleep`, `until`/`while` loops, or `tail -f`. Run the job with `run_in_background: true` and a log file, then `agt wait -- <check>` with `run_in_background: true`, and stop; say what you wait on and the expected duration first.
 - `sleep` of 20s+, `agt wait`, `agt ci wait`, `gh run watch`, and a `timeout` over 270000 in the foreground are rewritten or blocked: use `run_in_background: true`.
 - No `pkill`, `killall`, `kill $(pgrep …)`, or `pgrep … | xargs kill` by name: `kill` the PID you saved at start, or `pkill -F <pidfile>`. Use `pgrep -f '[n]ame'` in a call with no other copy of the name.
+- Start a job that may run past 10 minutes detached (`nohup setsid sh -c '<cmd> > <log> 2>&1; echo $? > <done-file>' >/dev/null 2>&1 &`), then hand off at once: write a handoff file in your scratch directory with your assignment as given (task, owned files, checks, acceptance criteria), what is done, findings so far, uncommitted changes, the next step, and each running job's log path and done condition, and end your report with `HANDOFF: <path>`.
+{{- end }}
 - No unquoted words starting with `=` (use `printf '--- %s\n'`) and no `; echo $?`. Tool names are case-sensitive: `Bash`.
-- In Claude Code, keep each call's total output under 6,000 characters; above that it is saved to a file and a second call must read it. Cap each command with quiet flags, `head`, `tail`, `cut -c`, or `rg`.
+- Keep each Bash call's total output under 6,000 characters; above that it is saved to a file and a second call must read it. Cap each command with quiet flags, `head`, `tail`, `cut -c`, or `rg`.
 - Never search `env`, `~/.netrc`, or config for credentials. Only secret-leak scans of tracked or unignored repository files are exempt; report matches as `path:line` with values redacted.

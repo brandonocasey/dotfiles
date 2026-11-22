@@ -264,18 +264,11 @@ def main() -> int:
         return 0
 
     return block(
-        "Your background job is still running, and an idle wait lets your "
-        "prompt cache expire. Before stopping, start a waiter with "
-        "run_in_background: true, e.g. `agt wait --timeout 270 -- test -e <done-file>`. "
-        "It wakes you within 4.5 minutes; check the job, re-arm the waiter if "
-        "it still runs, then stop again with a short plain-text note. "
-        f"{REPORT} For jobs that may run past 10 "
-        "minutes, start them detached instead of with run_in_background, so a "
-        "handoff does not leave you parked until they end: "
-        "`nohup setsid sh -c '<cmd> > <log> 2>&1; echo $? > <done-file>' "
-        ">/dev/null 2>&1 &` returns at once. Then hand off now instead of "
-        f"waiting: write a handoff file in your scratch directory with {NOTE}, "
-        "and end your report with the line HANDOFF: <path>.",
+        "Your background job is still running; an idle wait lets your prompt "
+        "cache expire. Before stopping, start a waiter with run_in_background: "
+        "true, e.g. `agt wait --timeout 270 -- test -e <done-file>`; on each wake "
+        "check the job, re-arm the waiter if it still runs, then stop with a "
+        f"short plain-text note. {REPORT}",
         {**entry, "waited": int(waited)},
     )
 
