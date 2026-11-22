@@ -30,15 +30,9 @@ agt worktree remove <worktree-path>          # plan only: refusals, nothing chan
 agt worktree remove <worktree-path> --yes
 ```
 
-- The plan lists what agt refuses: the main checkout, a locked worktree, a path
-  that is not a linked worktree, the current directory, a worktree where another
-  process or another Claude Code session runs (agt ignores your own session and its processes), and
-  a submodule problem, or a directory git could not empty (unreadable or read-only; fix its
-  permissions with the `chmod -R u+rwX` the error names). When it refuses, follow
-  **Blocked removal** in [removal-checks.md](removal-checks.md).
-- From agt 0.42.0, if no branch contains HEAD, the plan refuses outside ignored paths.
-  Keep the reported commit on a branch before retrying a refused removal.
-  For ignored paths, the plan warns that the backup leaves those commits out.
+- When the plan refuses removal, follow **Blocked removal** in [removal-checks.md](removal-checks.md)
+  (it covers main/locked checkouts, cwd, active processes/sessions, submodules,
+  unreadable directories, and `agt 0.42.0` detached-HEAD refusals).
 - When the plan's `hooks.remove` lists commands, `--yes` runs them first; a failing one stops the
   removal: report its command and log. Report `hooks.untrusted` as
   [prepare.md](prepare.md) says. Pass `--no-hooks` only when the user asks.

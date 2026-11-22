@@ -13,8 +13,8 @@ session only: a sub-agent reports the check as untested.
 
 1. Name the device under test and the machine hosting the page. Ask when
    unknown; never assume iPhone or Mac. Put the name in the page.
-2. Same LAN: run `ipconfig getifaddr en0` (`hostname -I` on Linux) and give
-   the device that URL, not localhost. The server prints a guess; swap in the en0 address if it is a VPN one. A QR code helps for phones.
+2. Same LAN: get the LAN IP per [task-resources.md](../host-preflight/references/task-resources.md) **Servers and artifacts** and give
+   the device that URL, not localhost. The server prints a guess; swap in the LAN address if it is a VPN one. A QR code helps for phones.
 3. After starting the server (below) and before giving the user its URL,
    `curl` the LAN URL. A firewall prompt or VPN can block it.
 4. Drive an iPhone yourself only after the user agrees. It needs Settings >
@@ -47,7 +47,7 @@ python3 ~/.config/agents/skills/device-test/scripts/serve.py <scratch>/scenarios
 
 Run it in the background; it prints the LAN URL (with a random token in the path; requests without it get 403)
 and picks a free port. Pass `--port` per [task-resources.md](../host-preflight/references/task-resources.md) when `$PORT` is set.
-Give the user the URL, then wait. Read new lines of `results.jsonl`
+Give the user the URL, then stop and wait for their reply (or wait with a background task, never a foreground sleep loop). Read new lines of `results.jsonl`
 (`{id,status,notes,ts,device,ua}`; status is pass, fail, or skip). Do not ask
 for results in chat. If the user types prose instead, record it against the
 scenario and continue.

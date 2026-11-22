@@ -34,14 +34,14 @@ user to type `/ship`.
 
 ## 0. Detect context (always run first)
 
-Always read first, in one parallel batch: [context.md](references/context.md),
-[git-flow.md](../shared/git-flow.md), [default-branch.md](../shared/default-branch.md),
-and [git-policy.md](../shared/git-policy.md).
+Read [context.md](references/context.md) and [git-flow.md](../shared/git-flow.md)
+in one parallel batch (plus [default-branch.md](../shared/default-branch.md) and
+[git-policy.md](../shared/git-policy.md) if not already loaded).
 
 ## 1. Commit gate
 
-Run the **Commit gate** from `shared/git-flow.md`. It owns task scope, the
-clean-tree check, and the commit report against `COMMIT_BASE`. With a changed
+Run **Commit gate**, **Required checks**, and **Manual check** from `shared/git-flow.md`.
+They own task scope, the clean-tree check, checks, and the commit report against `COMMIT_BASE`. With a changed
 submodule, run the **Commit gate** in `shared/submodules.md` first; it gates the
 submodule and the gitlink bump before the superproject.
 
@@ -69,7 +69,8 @@ If auto-merge cannot be disabled and the user agrees to push, review before the 
 
 ## 3. Open or update the MR/PR
 
-- Refresh `EXISTING` before creation. Update it instead of creating a duplicate.
+- Refresh `EXISTING` before creation. Update it instead of creating a duplicate
+  (GitHub: `gh pr create|edit`; GitLab: `glab mr create|update`; Forgejo/Gitea: `agt pr create|update` with `agt` 0.37.0+ and `tea` login).
   If its base changed during this run, reread it before deciding the target.
 - **Title**: the repo's commit/MR convention — read the repo's AGENTS.md / CLAUDE.md /
   CONTRIBUTING for it. For conventional titles, choose the type with the `commit` skill's
@@ -94,7 +95,8 @@ Before finishing the requested shipping scope: [finish-scope.md](references/fini
 
 ## 5. Clean up
 
-Follow [task-resources.md](../host-preflight/references/task-resources.md),
+When the task started servers, browsers, devices, or files outside scratch, follow
+[task-resources.md](../host-preflight/references/task-resources.md),
 except keep a running CI watch from step 4. Retain or remove the worktree per
 the `worktree` skill's **Remove** section. If `IN_WORKTREE` is false, leave the
 main checkout and its branch in place. Report retained paths and reasons.

@@ -41,14 +41,16 @@ Skip committing when the tree is clean.
   new, and hook failures. Defer to a project-level `commit` skill/command if one exists.
 - Repeat for the authorized chunks, then check the gate below.
 
-**Gate — the tree must be fully committed before anything moves (rebase, merge, push, worktree removal).** Re-run
+**Gate.** The tree must be fully committed before anything moves (rebase, merge, push, worktree removal). Re-run
 `git status --short --ignore-submodules=none`. If it prints anything, stop and
 ask what to do.
 
 After all chunks: show `git log --oneline <COMMIT_BASE>..HEAD` so the user sees what is about to
 move.
 
-**Required checks.** After the last commit, before pushing or landing, run the
+## Required checks
+
+After the last commit, before pushing or landing, run the
 checks the repository requires on the committed `HEAD` with a clean tree: those
 its agent instructions, CONTRIBUTING, and hook configs name, plus the lint,
 format, type, and unused-code jobs its CI runs that run locally in a few
@@ -59,7 +61,9 @@ branch name against the repository's documented convention (type, scope, ticket
 key, length), and run its commit or title lint script when it has one. Fix
 failures per `commit` and rerun. Add the commands to the `Checked:` line below.
 
-**Manual check.** Before pushing or landing, verify the commits in
+## Manual check
+
+Before pushing or landing, verify the commits in
 `<COMMIT_BASE>..HEAD`, including commits this run created. Follow AGENTS.md's
 manual-check rule; refactors also need passing relevant tests. For behavior
 changes, use the repository's documented harness. For test changes, run the

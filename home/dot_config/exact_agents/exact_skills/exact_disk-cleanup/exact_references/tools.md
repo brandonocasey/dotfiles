@@ -38,14 +38,42 @@ not replace ownership, active-process, content, merge, or approval checks.
 
 ## Large-item candidates
 
-Read when a top consumer is an app cache, temp entry, or simulator. Each still needs the
-main skill's qualification, preview, and approval; a running producer makes it `needs
-review`, never a reason to kill it.
+Read when drilling into large entries or classifying top consumers. Each item still
+needs the main skill's qualification, preview, and approval; a running producer makes
+it `needs review`, never a reason to kill it.
 
-- **App caches (macOS):** list `~/Library/Caches/<bundle-id>` by size. Check the app
-  is not running with `pgrep -fl '[n]ame'`. Confirm offline downloads, logins, and
-  databases live elsewhere (usually `~/Library/Application Support`). Remove the one
-  directory, not `~/Library/Caches`. If the app runs, ask the user to quit it.
+- **Compiler caches (sccache, ccache, Go):** a cache sitting at its size cap only
+  refills after clearing, so offer a lower cap (`SCCACHE_CACHE_SIZE`, `ccache -M`)
+  alongside and mark a clear `needs review`.
+- **Package download caches & package managers:** npm, yarn, pip, uv, pnpm, Cargo,
+  Homebrew (`brew cleanup`), `apt clean`. Gradle's `caches/` and downloaded Maven
+  artifacts only — never their settings, credentials, or locally installed artifacts.
+  `needs review`: pnpm and Gradle stores, Flatpak runtimes, Android SDK system images
+  and AVDs.
+- **Project builds & inactive worktrees:** `target`, `.cache/target`, `node_modules`,
+  `dist`, `.venv`, `Pods`, `.dart_tool`, Xcode `DerivedData`, and Playwright/test
+  results in task scratch; inactive worktree outputs are often larger than all landed
+  worktrees together.
+- **Browser automation & Linux `/tmp` leftovers:** automation downloads/profiles; on
+  Linux `/tmp`, entries owned by the user with nothing open (`FileSystemWritableStream-*`,
+  `puppeteer_dev_chrome_profile-*`, `node-compile-cache`, test dirs a crashed run left).
+- **Container images & Linux journals:** Docker dangling images and build cache by exact
+  ID (an image kept by a stopped container is not dangling); Linux journals
+  (`journalctl --vacuum-size=<size>`).
+- **Old versions of self-updating tools:** keep the version the launcher points to
+  (`~/.local/share/cursor-agent/versions`, mise `http-tarballs`, old Codex releases).
+- **Agent scratch & backups:** task scratch under `~/.cache/agents/scratch` and Claude
+  Code scratchpads under `~/.cache/claude-tmp` (both top-level files and
+  `<uid>/<project>/<session>` dirs) — `agt`'s sweeps wait 30 days, so entries older than
+  7 days with no open file are candidates. Worktree backups and manual restore points
+  under `~/.local/state/agents/backups` are **`needs review`** (never auto-pruned;
+  backups hold tracked files only since `agt` 0.35.0, though older ones may hold large
+  copies); inspect with `agt worktree backups` and remove only named approved entries
+  with `agt worktree backups rm <id> --yes`.
+- **App caches:** `~/Library/Caches/<bundle-id>` (macOS) or `~/.cache/<app>` (Linux),
+  never offline downloads, logins, profiles, or databases. Check the app is not running
+  with `pgrep -fl '[n]ame'`; remove the one directory, not `~/Library/Caches`. If the
+  app runs, ask the user to quit it.
 - **Temp leftovers (macOS):** list entries one level under the user temp sibling
   directories, not the root: `ls -la "$(getconf DARWIN_USER_TEMP_DIR)../X"` (and `../C`,
   `../T`). `*.code_sign_clone` is a browser updater's copy of the app. It qualifies when
@@ -58,6 +86,7 @@ review`, never a reason to kill it.
   UDID, device name, runtime, and size in the preview. Runtimes:
   `xcrun simctl runtime list`; remove one with `xcrun simctl runtime delete <id>`
   only on a named approval. Xcode `DerivedData` is a regenerable cache.
+- **Trash:** show contents/purpose and note emptying cannot be undone.
 
 ## Scan roots and coverage
 
@@ -81,7 +110,7 @@ explaining a gap between the scan total and `df`.
   `<mount>/.Trash-<uid>` on Linux.
 - macOS local snapshots: `tmutil listlocalsnapshots <mount>` for each APFS volume.
   `tmutil` lists no sizes, so report size unknown. Deleting one removes that restore
-  point; the command is `tmutil deletelocalsnapshots`.
+  point; the command is `tmutil deletelocalsnapshots <date>`.
 - Many permission errors under `~/Library`, `~/.Trash`, or other protected macOS folders
   mean the terminal app lacks Full Disk Access. Tell the user to grant it in System
   Settings > Privacy & Security > Full Disk Access. Do not work around it.

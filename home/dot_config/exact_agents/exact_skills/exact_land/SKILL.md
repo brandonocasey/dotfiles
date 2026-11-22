@@ -16,7 +16,7 @@ and stop.
 Read [git-flow.md](../shared/git-flow.md), resolved against this file's path, not the
 user's repo. Establish its **Facts**: `BRANCH`, `TARGET`, `COMMIT_BASE`, `IN_WORKTREE`,
 `MAIN_WT`, `TARGET_DIRTY`. Refresh them before mutating the target or cleaning up.
-Record the initial checkout path and the primary checkout path from
+Record the initial checkout path and the main checkout path (`<main-checkout>`) from
 `git worktree list --porcelain` so cleanup can run from a surviving directory.
 When `.gitmodules` exists, also read [submodules.md](../shared/submodules.md) and
 establish its **Facts**. A changed owned submodule lands together with `BRANCH`: its
@@ -29,13 +29,13 @@ superproject rebase and fast-forward, and its step 4 check runs after step 4 her
 If `BRANCH` == `TARGET`, do not stop or invent a branch. Do not warn or suggest
 moving commits unless the user asks.
 
+- If the tree is already clean, say so plainly and stop.
 - Record `HEAD` now as `COMMIT_BASE` for this path: `<TARGET>..HEAD` is empty
   here, so the gate and step 2 use this `<COMMIT_BASE>..HEAD`, the commits you
   create.
 - Run the **Commit gate** from `shared/git-flow.md`, except its final clean-tree
   check: nothing moves on this path.
-- If the tree is already clean, say so plainly and stop.
-- Run step 2 (tests and manual check) and the review bullet of step 3 on the new
+- Run step 2 (tests, required checks, and manual check) and the review bullet of step 3 on the new
   commits. `<TARGET>..<BRANCH>` is empty here, so review `review_from..HEAD` from
   `agt review status`. Skip the rest of steps 3–5 (rebase, ff-merge, cleanup).
 - Report as step 6 describes, minus the branch/worktree lines: which commits were created (or
@@ -49,12 +49,12 @@ the tree is dirty; cleanup requires every intended change to be committed.
 
 ## 2. Run tests
 
-Run the project's test suite before rebasing.
+Run the project's test suite, **Required checks**, and **Manual check** before rebasing.
 
 - Detect the test command from the project: check `package.json` scripts for `test`, `test:unit`,
   or `test:ci`; without a `package.json`, fall back to common runners (`cargo test`,
   `go test ./...`, `pytest`, etc.).
-- Run the test command and capture its output.
+- Run the test command and **Required checks** of `shared/git-flow.md` and capture their output.
 - Then run the **Manual check** of `shared/git-flow.md` on `<COMMIT_BASE>..HEAD`.
   Land only with its `Checked:` line recorded.
 - If tests fail: fix the failures. Make the minimal changes needed to make tests pass, then commit
@@ -109,28 +109,27 @@ The land request includes it: do not ask for confirmation or offer it as a
 follow-up. Keep the `worktree` skill's safety checks; ask only for blockers it
 requires the user to resolve.
 
-Follow [task-resources.md](../host-preflight/references/task-resources.md) for
+When the task started servers, browsers, devices, or files outside scratch, follow
+[task-resources.md](../host-preflight/references/task-resources.md) for
 task-owned servers, processes, browser resources, and disposable files. If a live preview still needs a
 server, files, or a worktree, keep them, report the exception and its URL, and
 defer worktree removal until the preview ends.
 
 - If `IN_WORKTREE`, remove the worktree first — a branch checked out in a live worktree can't be
-  deleted. Move your shell out of it first, per the `worktree` skill's **Remove** section, which
-  owns that rule. Needs `agt` 0.35.0 ([agt.md](../shared/agt.md)):
+  deleted. Move your shell to `<main-checkout>` first (not a temporary target worktree), per the
+  `worktree` skill's **Remove** section, which owns that rule. Needs `agt` 0.35.0 ([agt.md](../shared/agt.md)):
   ```sh
-  cd <MAIN_WT>
+  cd <main-checkout>
   agt worktree remove <worktree-path>          # plan: read ignored_lost, copy out what is needed
   agt worktree remove <worktree-path> --yes
   ```
   Report the backup id it prints. If it refuses, follow the `worktree` skill's **Blocked removal** and **Submodules** sections, keep the branch, and report the refusal.
-- Then delete the landed branch, from a checkout that is not on `BRANCH` (it is now an ancestor
-  of `TARGET`, so `-d` is safe and refuses if it somehow is not):
+- Then, only when `IN_WORKTREE` is true (or `BRANCH` is not checked out anywhere), unset its upstream and delete the landed branch from `<main-checkout>` (it is now an ancestor of `TARGET`, so `-d` is safe and refuses if it somehow is not):
   ```sh
-  git -C <MAIN_WT> branch --unset-upstream <BRANCH> || true
-  git -C <MAIN_WT> branch -d <BRANCH>
+  git -C <main-checkout> branch --unset-upstream <BRANCH> || true
+  git -C <main-checkout> branch -d <BRANCH>
   ```
-  When `IN_WORKTREE` is false, `BRANCH` is still checked out here and git refuses the delete:
-  leave the branch and say so in the step 6 report.
+  When `IN_WORKTREE` is false, `BRANCH` stays checked out here: skip both commands, leave the branch and its upstream intact, and say so in the step 6 report.
 - If step 4 created a temporary target worktree, remove it last, per
   [temp-target.md](references/temp-target.md).
 

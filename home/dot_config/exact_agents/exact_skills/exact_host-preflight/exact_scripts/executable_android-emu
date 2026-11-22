@@ -20,9 +20,9 @@ set -eu
 
 die() { printf 'android-emu: %s\n' "$*" >&2; exit 1; }
 
-mode=get
+mode='get'
 case "${1:-}" in
-  rm) mode=rm; shift ;;
+  rm) mode='rm'; shift ;;
   audio)
     case "${2:-}" in on | off) mode=audio-$2 ;; *) die "usage: android-emu audio on|off [path]" ;; esac
     shift 2
@@ -38,7 +38,7 @@ sdk=${ANDROID_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/android/sdk}
 emulator=$sdk/emulator/emulator
 export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
 export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/android/avd}"
-command -v adb >/dev/null 2>&1 || die "adb not found; run chezmoi apply to install android-platform-tools"
+command -v adb >/dev/null 2>&1 || die "adb not found; run chezmoi apply --include=scripts to install android-platform-tools"
 mkdir -p "$state"
 claimfile=$state/$key.port
 log=$state/$key.log
@@ -136,9 +136,9 @@ if [ "$mode" = audio-on ] || [ "$mode" = audio-off ]; then
 fi
 
 # Check the install before claiming a port or touching the SDK, so a failure leaves nothing behind.
-[ -x "$emulator" ] || die "emulator not found at $emulator; run chezmoi apply to install the Android SDK"
+[ -x "$emulator" ] || die "emulator not found at $emulator; run chezmoi apply --include=scripts to install the Android SDK"
 "$emulator" -list-avds | grep -qx "$base" ||
-  die "base AVD \"$base\" not found; run chezmoi apply to create it"
+  die "base AVD \"$base\" not found; run chezmoi apply --include=scripts to create it"
 # The emulator rejects an SDK root without platform-tools; link the cask's copy (it moves on upgrade).
 ln -sfn "$(dirname "$(readlink -f "$(command -v adb)")")" "$sdk/platform-tools"
 

@@ -10,7 +10,7 @@ next check. Stop only at one of these two results or at a stop point named below
 Use every tool that can add evidence. When one tool fails or is not connected,
 try the next one before you call a fact unknown.
 
-Comment on, edit, close, or transition issues, pull requests, or chat
+Comment on, edit, close, or transition issues, MRs/PRs, or chat
 threads only when the user asks, except moving the task's own ticket forward
 when its MR/PR opens or merges. Never write to production data. Follow
 [git-policy.md](../shared/git-policy.md) for that ticket move, commits, and pushes.
@@ -38,7 +38,7 @@ in parallel sub-agents per `sub-agents`.
 ## 1. Read the report
 
 Find the source from the input and read all of it: description, comments,
-attachments, linked issues, and linked commits or merge requests.
+attachments, linked issues, and linked commits or MRs/PRs.
 
 | Input | How to read it |
 | --- | --- |
@@ -81,7 +81,7 @@ errors are recorded. Collect:
 - The page's own debug switches and state, through `evaluate_script`.
 - Screenshots at the failure point, and a performance trace for slowness.
 
-Delegate headless browser-evidence gathering to an agent that returns only the needed
+Delegate headless browser-evidence gathering to a `tester` sub-agent that returns only the needed
 excerpt. Run headed audio and `real-safari` checks yourself; roles never start them.
 
 On a live third-party page, never submit forms, sign in, buy, or click ads.
@@ -104,7 +104,7 @@ autoplay, audio tracks, sync), follow `browser`
 - Run the narrowest existing test that covers the area. A new failing test is
   good evidence; keep it as the regression test for section 5.
 
-Install a missing tool in scratch without asking. Ask before a global install; say which tool is missing and what it would show.
+Install a small missing tool (not an SDK or toolchain copy) in scratch without asking. Ask before a global install; say which tool is missing and what it would show.
 
 ## 4. Find the cause in code
 
@@ -143,7 +143,7 @@ exists, and go to section 6 for the rest.
    list the rest as follow-ups. Add a test per fixed site that has its own copy of
    the code; a fix in shared code needs one test through a real caller.
 7. Commit per `commit`. This is an end point: run `review` per
-   `review/references/when-to-run.md` **Timing**. Push or open a pull request
+   `review/references/when-to-run.md` **Timing**. Push or open an MR/PR
    only when the Git rules allow it.
 
 If a hypothesis or fix fails, go back to section 4 with the new evidence, and
@@ -179,14 +179,14 @@ Write the report per the long-output rule in
    evidence. For **Narrowed**: the ruled-out list, the owner, the draft
    upstream text, and the next check.
 
-End with `Next:` naming the step that needs a yes, for example pushing and
-opening the pull request, or posting on the issue.
+When work remains open for the user, end with `Next:` naming the step that needs a yes, for example pushing and
+opening the MR/PR, or posting on the issue.
 
 ## Cleanup
 
 Clean up per
 [task-resources.md](../host-preflight/references/task-resources.md). Also:
 
-- Remove temporary logging, debug flags, and test data. Keep screenshots only
+- Remove temporary logging, debug flags, and test data from the repository checkout (leave task scratch dirs for `agt cleanup`). Keep screenshots only
   when they are in the report.
 - Remove bisect and repro worktrees you created. Keep the fix branch's.

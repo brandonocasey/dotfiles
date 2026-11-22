@@ -35,6 +35,11 @@ Only an agt refusal blocks. Dirty tracked, untracked, and ignored files follow
   session and its processes): this is a real refusal. Retain it and report the session or process, or ask.
 - A refusal from **Submodules**: report the path and agt's reason, and name what
   would clear it (push, commit, finish or abort the operation, move the files).
+- An unreadable or read-only directory git could not empty: fix its permissions
+  with the `chmod -R u+rwX` command the error names, then plan again.
+- From `agt 0.42.0`, HEAD not on any branch (outside ignored paths): keep the
+  reported commit on a branch before retrying. For ignored paths, the plan warns
+  that the backup leaves those commits out.
 
 When a refusal does not clear, retain the worktree, report the path and agt's
 reason, and ask. Do not commit, stash, or discard to clear it. Pass `--force`

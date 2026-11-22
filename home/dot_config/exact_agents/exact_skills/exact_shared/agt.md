@@ -1,8 +1,8 @@
 # agt availability
 
-`agt` is the single CLI for the review store, tasks, session search, CI waiting and triage,
-worktrees, live agents, and issues (`agt review`, `agt task`, `agt sessions`, `agt ci`,
-`agt worktree`, `agt ps`, `agt issue`). The skill that points here names
+`agt` is the single CLI for the review store, QA records, tasks, session search, CI waiting and triage,
+worktrees, cleanup, waiting, status, live agents, and issues (`agt review`, `agt qa`, `agt task`, `agt sessions`, `agt ci`,
+`agt worktree`, `agt cleanup`, `agt wait`, `agt status`, `agt check`, `agt ps`, `agt issue`). The skill that points here names
 the minimum version.
 
 From 0.13.0 it also covers PRs/MRs on GitHub and GitLab (`agt pr view|list|create|update|merge|auto-merge`),
@@ -33,7 +33,7 @@ From 0.37.0 it also covers Forgejo and Gitea (target keys `fg-<n>`): reviews, is
 (`tea login add`; `agt doctor` checks it). A Forgejo host cannot resolve threads, so a resolve stays
 local until the host resolves it; `auto_merge` reads `unknown`; `agt ci failures` stays GitLab only.
 
-From 0.10.0, `agt issue` and `agt review` reads first sync from GitHub or GitLab when
+From 0.10.0, `agt issue` and `agt review` reads first sync from GitHub, GitLab, Forgejo, or Gitea (0.37.0+) when
 the local copy is over 5 minutes old. When that sync fails, agt prints
 `agt: sync skipped (<reason>); showing local data` on stderr. Treat that data as
 possibly stale. After a failed sync, agt makes no forge call and prints nothing for the next

@@ -20,9 +20,9 @@ program the user names.
 
 1. Baseline: `df -h` and the memory state (`memory_pressure` and `sysctl vm.swapusage` on
    macOS, `free -m` on Linux).
-2. Inventory processes first, then disk. Processes first because a running process protects
-   worktrees, build outputs, and caches in disk-cleanup, so the disk preview should already
-   reflect which ones are held. Run the two inventories in parallel when they are independent.
+2. Run `proc-audit` first (~5 s) before qualifying disk entries, because a running process protects
+   worktrees, build outputs, and caches in `disk-cleanup` so the disk preview reflects what is held.
+   Raw disk discovery (`dust`/`gdu`/`du`) may run in parallel while qualification waits for `proc-audit`.
 3. Report in two sections, never one merged ranking: disk by reclaimable bytes, processes by
    resident memory. The units differ, and a merged list would hide one side.
 4. One combined preview and one approval request for the concrete batch. Keep each item's

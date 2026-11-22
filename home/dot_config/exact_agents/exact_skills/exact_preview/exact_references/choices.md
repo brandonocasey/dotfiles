@@ -10,9 +10,7 @@ Split the choices into separate questions, one decision each. Do not ask the use
 - Use `select: "one"` when only one answer can win, and `select: "many"` when several can.
 - Give each question a `prompt` that says what to decide.
 - Keep each option's `description` to what differs from the other options.
-- Show faithful HTML or existing visual assets. Use screenshots only when requested,
-  captured from the real app at the size the user cares about.
-- Show 3–4 options per question, as `preview` requires. Offer more through a later round.
+- Follow `preview` for 3–4 variants per decision and screenshot-only-on-request rules.
 
 Per [task-resources.md](../../host-preflight/references/task-resources.md), put the
 config and disposable visual assets in the task scratch directory. Keep private gallery
@@ -50,7 +48,7 @@ Start the server detached, so harness time limits on background commands cannot 
 agent-preview serve --config <config> --state-dir <state-dir> --port <port> --detach true
 ```
 
-The command prints JSON with `url`, `token`, and `pid`, then returns. Share only that `url`. Check that the URL, the steps, and the exact option IDs render before sharing it. The token lives in the state directory, so a restart with the same state directory keeps the same URL. If the server stops, start it again the same way and share the same URL.
+The command prints JSON with `url`, `token`, and `pid`, then returns. Share only that `url`. Check that the URL, the steps, and the exact option IDs render before sharing it, and close any browser page you opened to check. The token lives in the state directory, so a restart with the same state directory keeps the same URL. If the server stops, start it again the same way and share the same URL.
 
 ## Wait in the background
 
@@ -73,7 +71,7 @@ poll in a loop or ask the user to type that they submitted.
 
 ## Read the answers
 
-Each event carries `answers`, keyed by question ID, with the chosen option `ids` and that question's `notes`. The top-level `notes` holds the general notes from the Submit section. An event's `action` is `select` for submitted answers, or `more` when the user asks for more options.
+Each event carries `answers`, keyed by question ID, with the chosen option `ids` and that question's `notes`. The top-level `notes` holds the general notes from the Submit section. An event's `action` is `select` for submitted answers, `reject` for rejected option IDs, or `more` when the user asks for more options.
 
 For a `more` response, or for the next round, update the same config file with valid questions and stable IDs. The running server validates the edit and keeps the same URL. Picks whose IDs remain are kept. An invalid config edit leaves the last valid gallery active; correct the file without restarting the server.
 
@@ -81,7 +79,7 @@ Apply selections, notes, and requests for more options to the active task. Recor
 
 ## Stop
 
-Stop the gallery server per `task-resources.md` retention rules:
+Stop the gallery server per `task-resources.md` retention rules (including on abort or error exit paths):
 
 ```sh
 agent-preview stop --state-dir <state-dir>

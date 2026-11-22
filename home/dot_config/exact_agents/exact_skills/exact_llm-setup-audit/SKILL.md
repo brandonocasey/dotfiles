@@ -13,7 +13,7 @@ Fix bugs and remove ineffective text. Preserve every rule that changes behavior.
   Both harnesses' role bodies render from chezmoi's `.chezmoitemplates/agents/`; edit those templates.
   Role frontmatter lives in `dot_config/exact_agents/exact_agents/*.md.tmpl` and `dot_codex/exact_agents/*.toml.tmpl`.
 - **Rules:** audit always-loaded `AGENTS.md`, `CLAUDE.md`, and project equivalents. Tag each proposal (see **Safe and gating**); ask only about gating ones.
-  Defaults: `~/.config/agents/AGENTS.md` and the main-session rules in chezmoi's `.chezmoitemplates/main-rules.md`.
+  Defaults: `~/.config/agents/global/AGENTS.md` and the main-session rules in chezmoi's `.chezmoitemplates/main-rules.md`.
   Both render into the Gemini, opencode, and pi rules files; the main rules also render into `~/.claude/output-styles/main.md` and Codex `developer_instructions`.
   The Writing section comes from `.chezmoitemplates/writing-rules.md`, which also renders `shared/writing.md`; edit that template.
   `~/.claude/rules/code-standards.md` renders from the code-standards references code-quality.md, tests-and-lint.md, and comments.md, plus its `paths:` list; edit those references, not the rule.
@@ -52,22 +52,8 @@ When the scope names several hosts, follow [host-drift.md](references/host-drift
 
 ### Chezmoi
 
-It manages `~/.config/agents/`, `~/.codex/`, `~/.claude/`, `~/.claude-two/`, and the Gemini, opencode, and pi rules files with `autoCommit` and `autoPush` off.
-Some sources are `modify_` scripts, `.tmpl` templates, or `symlink_` entries, not plain files.
-
-1. Run `chezmoi status ~/.config/agents ~/.codex ~/.claude ~/.claude-two ~/.gemini/GEMINI.md ~/.config/opencode/AGENTS.md ~/.pi/agent/AGENTS.md` first.
-   For each listed target, summarize `chezmoi diff <target>` in one line.
-   Skip targets under the ownership rule below.
-   Recommend one action for each: copy the target to its source (step 3), or `chezmoi apply <target>`.
-   Ask once for all of them. Apply only the approved actions.
-   If a listed source has no target, audit and edit the source itself.
-2. Never run `chezmoi add`, `re-add`, `edit`, `merge`, or `update`; they write source files or apply targets outside the audit.
-   Never run `chezmoi apply` without a target.
-3. Before any copy, review the changes with `diff -u "$(chezmoi source-path <target>)" <target>`.
-   After the review fixes, copy each changed or new target to its source per `dotfiles-sync` step 3.
-   It owns which source types to copy or edit by hand, and new-file prefixes. Stop before its step 4; stage nothing.
-   Require empty `chezmoi status <target>` output for every changed target.
-4. If `source-path` fails, edit the unmanaged target in place and report that it has no source copy.
+When any target is managed by chezmoi (`chezmoi source-path <target>`), read
+[chezmoi.md](references/chezmoi.md) before editing or applying.
 
 ### Safe and gating
 
@@ -82,7 +68,7 @@ Write one apply script (`sh`, with the backup step) to the scratch directory, pr
 
 ### Ownership and invocation
 
-Report findings without editing Claude-app-owned `skills/synced/` or `gh skill` installs with `metadata.github-*` frontmatter, or skills listed in `~/.agents/.skill-lock.json`.
+Report findings without editing Claude-app-owned `skills/synced/`, `gh skill` installs with `metadata.github-*` frontmatter, skills listed in `~/.agents/.skill-lock.json`, or archives managed by `.chezmoiexternal.toml`.
 Leave targets modified within the last few minutes alone; another agent may own them.
 On “modified since read,” reread and merge with the new content.
 
@@ -99,11 +85,14 @@ One harness's setting does not control another.
 - **Sweeps:** run the existence, orphan, parity, and byte-count checks via `cheap`.
 - **Edit-time form:** [instruction-edits.md](../shared/instruction-edits.md) is the path-scoped, edit-time subset of these checks. When you change either, update the other to match.
 - **References and claims:** check paths, files, steps, skill names, memory pointers, and harness claims on disk or in current documentation.
+  Check every command, subcommand, flag, env name, and output field against the installed tool's help or source, and against any minimum version the skill names; run it when safe.
   Verify the proposed fix target exists before flagging a defect.
 - **Contradictions and duplicates:** check within and across files. Keep each rule in its natural owner; refer there elsewhere.
 - **Reader context:** for the main thread and each role, per harness, list what loads together: rules (Codex roles load `AGENTS.md`; Claude roles with `omitClaudeMd: true` do not), the main rules or role body with its partials, skills each names, MCP tools, and session-start hook output.
-  Check each set for duplicates, gaps, and contradictions.
+  Check each set for duplicates, gaps, and contradictions. Confirm each reader can do every step it loads (tools, write access, asking the user, spawning agents).
   Flag text a reader loads but never acts on, such as main-session reply rules in a role.
+- **Triggers and branches:** read each rule literally for trigger and scope (where could it fire when it should not, or never fire?). Walk flows through failure, empty, and missing-tool branches, and confirm each step names who runs it.
+- **Combinatorial limits:** when options combine (splits, fan-out, retries, reviewers, models), verify the worst-case total of agents, calls, and cost is bounded.
 - **Spawn guidance:** compare the spawn-prompt content that skills require with each role's load.
   Flag text the role already loads and context it lacks.
 - **Invocation conflicts:** find each rule or skill that tells the model to run an explicit-only skill.

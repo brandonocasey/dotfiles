@@ -14,7 +14,8 @@ App-owned synced skills are excluded. Unmanaged files need a separate explicit
 comparison; their absence from a managed inventory does not prove agreement.
 
 The comparison checks installed content against `chezmoi cat`, including
-host-rendered templates. Identical templates may produce different content
+host-rendered templates and `.chezmoiexternal.toml` archive files (which have no
+single local source file). Identical templates may produce different content
 on each host. Other intentional differences need a reason and exact installed
 hashes in an exceptions file passed with `--exceptions`:
 

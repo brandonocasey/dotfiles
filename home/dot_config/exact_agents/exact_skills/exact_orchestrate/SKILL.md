@@ -8,8 +8,7 @@ Do implementation work inline by default. Pick the first mode that applies:
 1. **Parallel parts**, when the user asks for them.
 2. **Handoff** (Claude Code only), for an implementation that will change 15 or
    more files: one background Sonnet session runs it per
-   [handoff.md](references/handoff.md). In the 2026-10-23 probes it cost 24%
-   less than inline at 18 and 31 files, with equal or better test results.
+   [handoff.md](references/handoff.md).
 3. **Parallel parts**, when the task divides into independent parts that each
    need substantial reading or editing on their own (broad multi-file
    migrations, repetitive edits across many files). Untested against inline:
@@ -32,6 +31,7 @@ other parts.
 2. Pick one base commit. Create one worktree per part yourself, per
    `worktree/SKILL.md`: `agt worktree create <task>-<n> --base <base> --prepare --background`.
    Collect each with `agt worktree prepare --wait <worktree>`, in the background, before spawning into it.
+   If prepare fails or times out (exit 1 or 3), do not spawn into that part; report the worktree and its prepare log as blocked.
 
 ### Stages (per part, in its own worktree)
 
@@ -60,9 +60,8 @@ other parts.
    part's own commits were already reviewed.
 4. **Docs.** Only when user-facing behavior, CLI, config, setup, or a public API
    changed: a fresh `worker` following `write-docs`, given the diff and every
-   `decisions.md`. For new or changed tutorials and how-tos, run the reader pass
-   from `write-docs` yourself and send its findings back to the docs worker.
-   Then `review-fix` on the docs commits.
+   `decisions.md`. Run `write-docs`'s reader pass yourself on any pages it lists
+   and send findings back to the docs worker. Then `review-fix` on the docs commits.
 5. Remove the merged parts' worktrees per `worktree/SKILL.md`. Keep each blocked
    part's.
 6. **Report.** Per part and for the integration: commits, checks, the

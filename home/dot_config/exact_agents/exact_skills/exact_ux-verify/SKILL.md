@@ -10,9 +10,8 @@ files or reports. Scale coverage to the change: a shared navigation change needs
 more routes than a local label edit. Keep the existing design direction unless a
 redesign is part of the task.
 
-When resuming from a `session-resume` record, reuse evidence only when its
-revision, inputs, environment, and state still match; for UI also the browser,
-viewport, and theme.
+When resuming from a `session-resume` record, follow its **Reuse rules**; for UI
+checks, also require the same browser, viewport, and theme.
 
 ## Check every user-facing output
 
@@ -61,11 +60,15 @@ scope. Check one other breakpoint to prove that it did not change.
 For a reported defect, first reproduce it at the user's viewport and theme.
 Take a before screenshot. A phone screenshot from the user means a phone width.
 
-Screenshot each state the change affects, not only the main one: empty,
-loading, error, paused, static, and populated, plus frames in the middle of an
-animation. One screenshot per state is enough; do not multiply states by
-viewports. Open each screenshot and name what you checked: legible, aligned,
-and matching nearby UI and any reference the user gave. Screenshots show
+Check each state the change affects, not only the main one: empty, loading,
+error, paused, static, and populated, plus frames in the middle of an
+animation. Follow `browser` **Screenshots**: check text, state, and layout in
+the DOM first, capture screenshots only for visual judgments or requested
+evidence (at most one per state; do not multiply states by viewports), save
+them with `filePath`, and `Read` back only the ones you must judge by eye,
+naming what you checked (legible, aligned, matching nearby UI and any user
+reference). In the main session, delegate more than three visual checks to
+`tester`. Screenshots show
 appearance, so back layout claims with the measurements below. For responsive
 changes, check narrow and wide layouts and sizes immediately around the actual
 CSS breakpoints, with long content. Check every shipped locale at the narrowest

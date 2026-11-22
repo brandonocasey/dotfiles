@@ -15,7 +15,7 @@ description: "Create or edit documentation, one page at a time, using Diátaxis 
 - Each paragraph covers one idea in at most four sentences. Apply
   [public-writing.md](../shared/public-writing.md) and repository templates. Skip the
   main rules' heading minimum: a short page keeps its headings.
-- Before the reader pass, check links, file paths, and command names on the changed pages through a `cheap` agent. It reports each broken one as `page:line` and edits nothing.
+- Before the reader pass, check links, file paths, and command names on the changed pages through a `cheap` agent (it reports each broken one as `page:line` and edits nothing). A sub-agent cannot spawn `cheap`: run this check inline instead.
 - After writing or changing a tutorial or how-to, run a reader pass: a fresh `tester`
   given only the page paths, no diff or intent. Tell it to follow every step exactly
   without guessing or reading code, to work in a scratch directory with `HOME` set

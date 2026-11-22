@@ -71,13 +71,17 @@ tmux_map() {
   done | sed 's|^/dev/||' | sort -u
 }
 
+etime_secs() {
+  awk -v t="$1" 'BEGIN {
+    d = 0; if (index(t, "-")) { split(t, a, "-"); d = a[1]; t = a[2] }
+    n = split(t, p, ":"); s = 0; for (i = 1; i <= n; i++) s = s * 60 + p[i]
+    print s + d * 86400 }'
+}
+
 # Claude Code writes ~/.claude*/sessions/<pid>.json (name, busy/idle, last update). Its startedAt
 # must match the process age, or the file belongs to an earlier process that had the same PID.
 claude_session() {
-  age=$(awk -v t="$2" 'BEGIN {
-    d = 0; if (index(t, "-")) { split(t, a, "-"); d = a[1]; t = a[2] }
-    n = split(t, p, ":"); s = 0; for (i = 1; i <= n; i++) s = s * 60 + p[i]
-    print s + d * 86400 }')
+  age=$(etime_secs "$2")
   for f in "$HOME"/.claude*/sessions/"$1".json; do
     [ -f "$f" ] || continue
     out=$(jq -r --argjson age "$age" --argjson now "$(date +%s)" \
@@ -90,7 +94,7 @@ claude_session() {
 
 classify() {
   case "$1" in
-    */CoreSimulator/*|*qemu-system*|*emulator64*|*"-headless"*|*puppeteer*|*playwright*|*chrome-headless*) echo sim-browser ;;
+    */CoreSimulator/*|*qemu-system*|*emulator64*|*"-headless"*|*puppeteer*|*playwright*) echo sim-browser ;;
     */claude|claude|claude\ *|*/codex|codex|codex\ *) echo agent ;;
     *.app/Contents/*) echo app ;;
     *node*|*python*|*ruby*|*java*|*cargo*|*rustc*|*vite*|*webpack*|*esbuild*|*gradle*|*tsserver*|*mcp*) echo dev ;;
@@ -102,8 +106,8 @@ list() {
   min_mb=100 top=25 all=no
   while [ $# -gt 0 ]; do
     case "$1" in
-      --min-mb) min_mb=$2; shift 2 ;;
-      --top) top=$2; shift 2 ;;
+      --min-mb) [ $# -ge 2 ] || die "--min-mb needs a value"; min_mb=$2; shift 2 ;;
+      --top) [ $# -ge 2 ] || die "--top needs a value"; top=$2; shift 2 ;;
       --all) all=yes; shift ;;
       *) die "unknown option $1" ;;
     esac
@@ -112,18 +116,18 @@ list() {
   ancestors > "$scratch/self"
   cpu_secs > "$scratch/cpu1"; sleep 2; cpu_secs > "$scratch/cpu2"
   # Open network sockets, listening ports, and working directories, one lsof call each.
-  lsof -nP -a -U -u "$uid" -i -Fp 2>/dev/null | sed -n 's/^p//p' | sort -u > "$scratch/net" || true
+  lsof -nP -a -u "$uid" -i -Fp 2>/dev/null | sed -n 's/^p//p' | sort -u > "$scratch/net" || true
   lsof -nP -a -u "$uid" -iTCP -sTCP:LISTEN -Fp 2>/dev/null | sed -n 's/^p//p' | sort -u > "$scratch/listen" || true
   lsof -nP -a -u "$uid" -d cwd -Fpn 2>/dev/null | awk '/^p/{p=substr($0,2)} /^n/{print p, substr($0,2)}' > "$scratch/cwd" || true
   tmux_map > "$scratch/tmux"
-  ps -ww -U "$uid" -o pid= -o ppid= -o rss= -o tty= -o stat= -o etime= -o lstart= -o command= > "$scratch/ps"
+  ps -ww -U "$uid" -o pid= -o ppid= -o rss= -o tty= -o etime= -o lstart= -o command= > "$scratch/ps"
 
   tree_sizes > "$scratch/tree"
   # Child counts, to show that stopping a parent may orphan or end others.
   awk '{c[$2]++} END {for (p in c) print p, c[p]}' "$scratch/ps" > "$scratch/kids"
 
   awk -v min=$((min_mb * 1024)) '$3 >= min' "$scratch/ps" | sort -k3 -nr | head -n "$top" |
-  while read -r pid ppid rss tty stat etime d1 d2 d3 d4 d5 cmd; do
+  while read -r pid ppid rss tty etime d1 d2 d3 d4 d5 cmd; do
     start="$d1$d2$d3$d4$d5"
     c1=$(awk -v p="$pid" '$1 == p {print $2}' "$scratch/cpu1")
     c2=$(awk -v p="$pid" '$1 == p {print $2}' "$scratch/cpu2")
@@ -150,18 +154,22 @@ list() {
     esac
     session=-
     [ "$class" = agent ] && session=$(claude_session "$pid" "$etime")
-    # Used in the last 24 hours: an agent session by its last update, anything else by its terminal.
+    # Used in the last 24 hours: an agent session by its last update, anything else by its terminal,
+    # or by process age when it has no terminal.
     recent=no
     mins=$(printf '%s' "$session" | sed -n 's/.*updated \([0-9]*\)m ago.*/\1/p')
+    th=$(tty_idle_hours "$tty")
     if [ -n "$mins" ]; then
       [ "$mins" -lt 1440 ] && recent=yes
     else
-      th=$(tty_idle_hours "$tty")
-      case "$th" in -|'') ;; *) [ "$th" -lt 24 ] && recent=yes ;; esac
+      case "$th" in
+        -|'') [ "$(etime_secs "$etime")" -lt 86400 ] && recent=yes ;;
+        *) [ "$th" -lt 24 ] && recent=yes ;;
+      esac
     fi
     if [ "$recent" = yes ] && [ "$all" = no ]; then echo "$pid" >> "$scratch/hidden"; continue; fi
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-      "$pid" "$start" "$etime" "$((rss / 1024))" "${tree:-0}" "$cpu" "$(tty_idle_hours "$tty")" \
+      "$pid" "$start" "$etime" "$((rss / 1024))" "${tree:-0}" "$cpu" "$th" \
       "$([ "$ppid" = 1 ] && echo yes || echo no)" "$([ "$lis" -gt 0 ] && echo yes || echo no)" \
       "$([ "$net" -gt 0 ] && echo yes || echo no)" "${kids:-0}" "$self" "$class" "$where" "$attached" "$session" "${cwd:--}" \
       "$(printf '%s' "$cmd" | cut -c1-110)"
@@ -169,8 +177,8 @@ list() {
 
   printf 'pid\tstart\tage\trss_mb\ttree_mb\tcpu_pct_2s\ttty_idle_h\torphan\tlistening\tnet\tchildren\tself\tclass\twhere\tattached\tsession\tcwd\tcommand\n'
   cat "$scratch/rows"
-  hidden=$(wc -l < "$scratch/hidden" 2>/dev/null | tr -d ' ' || true)
-  printf '# %s used in the last 24 hours left out (--all shows them)\n' "${hidden:-0}" >&2
+  if [ -f "$scratch/hidden" ]; then hidden=$(wc -l < "$scratch/hidden" | tr -d ' '); else hidden=0; fi
+  printf '# %s used in the last 24 hours left out (--all shows them)\n' "$hidden" >&2
   printf '# %s of your %s processes shown (resident memory >= %s MB; shared pages count in every process)\n' \
     "$(wc -l < "$scratch/rows" | tr -d ' ')" "$(wc -l < "$scratch/ps" | tr -d ' ')" "$min_mb" >&2
 }
@@ -266,6 +274,6 @@ case "$cmd" in
   list) [ $# -gt 0 ] && shift; list "$@" ;;
   made) shift; made "$@" ;;
   stop) shift; stop "$@" ;;
-  --min-mb|--top) list "$@" ;;
+  --min-mb|--top|--all) list "$@" ;;
   *) die "usage: proc-audit [list [--min-mb N] [--top N] [--all] | made [--all] | stop [--force] PID@START...]" ;;
 esac

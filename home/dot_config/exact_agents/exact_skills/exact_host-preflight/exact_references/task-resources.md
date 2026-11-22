@@ -19,8 +19,8 @@ cache scratch directory and report why; do not change repository Git settings. N
 or overwrite an existing task directory or follow a symlink at the scratch root or task path.
 
 Keep credentials, preview access tokens, and private gallery state outside the repository
-in private external storage. Backups, cross-session recovery records, copy files awaiting
-use, and requested deliverables keep their established locations; never place them in
+in private external storage. Backups, cross-session recovery records, and
+requested deliverables keep their established locations; never place them in
 disposable scratch. A temporary preview may use scratch assets, but retain them for the
 entire preview lifetime. Promote a file to the requested destination if the user asks to
 keep it. Tools with explicit output paths keep them.
@@ -69,7 +69,7 @@ Same rule: each worktree owns one emulator, because a shared one lets another wo
 replace the app under test (same application ID). Before any emulator work, get its serial:
 `sh ~/.config/agents/skills/host-preflight/scripts/android-emu [worktree]`. It starts the base AVD
 `android-base` read-only on a port reserved for the worktree, waits for boot, and prints the serial
-(`emulator-5554`). A cold boot takes minutes, so run it with `run_in_background`. Installs vanish
+(`emulator-5554`). A cold boot takes minutes, so run it in the background. Installs vanish
 when the emulator stops. It starts with no sound; to hear it, see **Device sound**. Pass the serial to every command:
 `adb -s <serial>` (`install -r`, `shell am start -n`, `exec-out screencap -p > file.png`,
 `shell input tap X Y`, `swipe X1 Y1 X2 Y2`, `text "..."`, `shell uiautomator dump`, `shell pm clear`),
@@ -78,7 +78,7 @@ only device"; pixels, origin top-left. It runs headless; set `ANDROID_EMU_WINDOW
 user wants the live window. Linux needs the user in the `kvm` group, else the emulator fails to
 start; report that, do not change groups. Never install onto, restart, or kill an emulator another
 worktree owns, and leave the user's own devices alone. If the script reports the SDK or base AVD
-missing, run `chezmoi apply` (it installs both), not a manual install. It reuses or kills only an
+missing, run `chezmoi apply --include=scripts` (it installs both without overwriting managed files), not a manual install. It reuses or kills only an
 emulator it started itself, so a user emulator on a nearby port is safe. The same remove hook
 runs `android-emu rm`, which stops the emulator and frees the port; run it yourself only to stop
 an emulator while keeping its worktree.
@@ -89,7 +89,7 @@ an emulator while keeping its worktree.
 to a Mac output: owner (`ios <simulator name>`, `android emulator-<port>`, or the program), PID,
 and output device. Only when the user asks to hear a worktree's devices, run `device-audio on
 [worktree]`; they stay audible until `device-audio off [worktree]` or `rm`, also across restarts.
-A running Android emulator restarts to switch (installs vanish), so run it with `run_in_background`.
+A running Android emulator restarts to switch (installs vanish), so run it in the background.
 
 ## Cleanup
 
@@ -112,7 +112,7 @@ it, but directory removal does not stop processes. Remove it with
 untracked files exist (drop them with `--force` only when the user agrees they are disposable; the
 plan with `--force` lists them as `untracked_lost`), and deletes its ignored files, listing the ones no build
 recreates (`.env*`, credentials, notes) as `ignored_lost`.
-Keep requested files and copy files awaiting use. If a helper could serve a
+Keep requested deliverables. If a helper could serve a
 teammate or later task, propose a project path and let the user decide; never
 leave it in the repository without consent.
 

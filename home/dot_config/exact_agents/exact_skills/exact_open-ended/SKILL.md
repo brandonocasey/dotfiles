@@ -29,8 +29,9 @@ Arguments: the task, `--rounds N` (most rounds, default 6), and `--angles N`
 1. Write the shared prompt once to `<ledger-dir>/brief.md`: task, scope, end
    check, ledger path, repository constraints, and the instructions below.
    Spawn one agent per angle, in one message, with "read <ledger-dir>/brief.md; your
-   angle: X", using the absolute path. Use `explorer` for read-only search (on Codex, where it cannot write, use `worker`) and `worker` when items need
-   judgement or research. Tell each agent to:
+   angle: X", using the absolute path. Use `explorer` for read-only search (in Claude Code,
+   tell it to write its result via a shell heredoc; on Codex, where macOS `explorer` is
+   read-only, use `worker`) and `worker` when items need judgement or research. Tell each agent to:
    - read the ledger first;
    - write its result to `<ledger-dir>/round-<k>/<angle>.md` and return the path and item
      count;
@@ -38,13 +39,13 @@ Arguments: the task, `--rounds N` (most rounds, default 6), and `--angles N`
      (`file:line` or URL), evidence, and the reason it is new;
    - re-raise a rejected item only with new evidence;
    - list the areas it checked;
-   - for Claude session evidence, use `agt sessions report` (cost, errors,
+   - for session evidence, use `agt sessions report` (cost, errors,
      denials, friction) before writing a new transcript parser;
-   - not edit, commit, or spawn agents.
+   - not edit tracked files (`worker` only; read-only roles already enforce this).
 2. From round 2, replace each angle that returned nothing with a new angle aimed
    at scope not yet in **Checked**.
 3. Spot-check high-risk items yourself against the cited code or data. Give the
-   rest to a fresh verifier agent that writes a verdict file. Move duplicates and
+   rest to a fresh `worker` verifier that writes a verdict file. Move duplicates and
    unproven items to **Rejected** with a one-line reason.
 4. Append verified items to **Found** with the round number. Append the areas to
    **Checked**.

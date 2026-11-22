@@ -28,6 +28,7 @@ def main():
     spec = json.loads(Path(a.scenarios).read_text())
     page = (HERE / "page.html").read_bytes()
     out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
     token = secrets.token_urlsafe(16)
 
     class H(BaseHTTPRequestHandler):
@@ -48,6 +49,12 @@ def main():
             return "/" + p[len(prefix):]
 
         def do_GET(self):
+            if self.path.split("?")[0] == f"/{token}":
+                self.send_response(302)
+                self.send_header("location", f"/{token}/")
+                self.send_header("content-length", "0")
+                self.end_headers()
+                return
             p = self.route()
             if p is None:
                 return
@@ -69,8 +76,9 @@ def main():
             try:
                 n = int(self.headers.get("content-length", 0))
                 r = json.loads(self.rfile.read(n))
-                assert isinstance(r, dict) and r.get("status") in ("pass", "fail", "skip")
-            except (ValueError, AssertionError):
+                if not isinstance(r, dict) or r.get("status") not in ("pass", "fail", "skip"):
+                    raise ValueError("invalid payload")
+            except ValueError:
                 return self.send(400, b'{"error":"need json with status pass|fail|skip"}')
             r["ts"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
             r["device"] = spec.get("device")
@@ -82,7 +90,8 @@ def main():
             pass
 
     srv = ThreadingHTTPServer((a.host, a.port), H)
-    print(f"http://{lan_ip()}:{srv.server_port}/{token}/  results -> {out}", flush=True)
+    shown_host = lan_ip() if a.host in ("0.0.0.0", "") else a.host
+    print(f"http://{shown_host}:{srv.server_port}/{token}/  results -> {out}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

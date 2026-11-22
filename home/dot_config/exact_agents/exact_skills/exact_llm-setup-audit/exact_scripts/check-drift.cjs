@@ -52,14 +52,20 @@ function snapshot(options = {}) {
     if (!permitted(name) || name.includes('/skills/synced/')) continue;
     const record = { source: entry.sourceAbsolute, installed: entry.absolute };
     try {
-      const source = fs.readFileSync(entry.sourceAbsolute);
-      record.sourceHash = hash(source);
-      record.template = entry.sourceAbsolute.endsWith('.tmpl');
       const expected = run(chezmoi, ['cat', entry.absolute], { encoding: 'buffer' });
-      const sourceName = path.basename(entry.sourceAbsolute);
-      const symlink = /^(?:(?:private|readonly)_)*symlink_/.test(sourceName);
-      record.kind = symlink ? 'symlink' : 'file';
       record.renderedHash = hash(expected);
+      if (entry.sourceAbsolute && fs.existsSync(entry.sourceAbsolute)) {
+        const source = fs.readFileSync(entry.sourceAbsolute);
+        record.sourceHash = hash(source);
+        record.template = entry.sourceAbsolute.endsWith('.tmpl');
+      } else {
+        record.external = true;
+        record.sourceHash = record.renderedHash;
+        record.template = false;
+      }
+      const sourceName = path.basename(entry.sourceAbsolute || '');
+      const symlink = !record.external && /^(?:(?:private|readonly)_)*symlink_/.test(sourceName);
+      record.kind = symlink ? 'symlink' : 'file';
       record.resolved = fs.realpathSync(entry.absolute);
       const installed = fs.readFileSync(record.resolved);
       record.installedHash = hash(installed);

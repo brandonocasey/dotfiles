@@ -129,7 +129,7 @@ then run step 6 with exactly those names.
 ### 5. Assess retained candidates
 
 Read [assess-retained.md](references/assess-retained.md) when step 4 retains any candidate.
-Complete its assessment and required confirmations before removal.
+Complete its assessment and required confirmations before removing retained candidates.
 
 ### 6. Remove
 

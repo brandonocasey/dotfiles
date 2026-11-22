@@ -37,7 +37,7 @@ Every command is `jira-api <METHOD> <path> [json]`.
 - Archive: `PUT /version/<id> '{"archived":true}'`
 - Delete: `DELETE /version/<id>` (irreversible).
 
-Output ends with `HTTP <code>`. `201` means created, `200` means ok.
+Output ends with `HTTP <code>`. `201` means created, `200` or `204` means ok.
 
 ## Move a ticket or MR to a version
 
@@ -57,7 +57,7 @@ Output ends with `HTTP <code>`. `201` means created, `200` means ok.
    format from the project's release skill or docs. GitLab:
    `glab api --method PUT "projects/:id/merge_requests/<iid>" -f "add_labels=<label>" -f "remove_labels=<old>"`.
    GitHub: `gh pr edit <n> --add-label <label> --remove-label <old>`.
-   Omit removal when the source label is absent or equals the target label.
+   Omit removal when the source label is absent or equals the target label; omit addition when taking a ticket out of a release.
    Other platforms are unsupported: tell the user and skip this step.
 6. Read the ticket and any changed MR/PR again to check the result.
 

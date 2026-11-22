@@ -18,7 +18,8 @@ agt task create <id> --objective <text> --authorization <source> --scope <scope>
 ```
 
 Use `--parent-pr`, `--target-branch`, and `--task-boundary` when those fields
-define where the resumed work belongs. The same flags update an existing record.
+define where the resumed work belongs; pass those same flags to `agt task update <id> --revision <n>`
+to update an existing record (`create` fails on an existing ID).
 
 Before work, run `agt task show <id>`. Check its repository, worktree, and HEAD
 against the current checkout. Apply recorded corrections. Continue from `next_step` (`nextStep` before agt 0.41.0).
@@ -64,15 +65,15 @@ correct one action:
 3. Stop your own background jobs by ID, except detached ones. Leave servers,
    worktrees, and uncommitted changes in place; a pause makes no commit.
 4. Copy each agent's handoff file to `<keep>/agents/<agent-id>.md`, and
-   `TODO.md` to `<keep>/TODO.md`. Write `<keep>/handoff.md`: this session's ID and title, worktree, branch, HEAD,
+   `TODO.md` to `<keep>/TODO.md` when present. Write `<keep>/handoff.md`: this session's ID and title, worktree, branch, HEAD,
    `git status --short` summary, granted authorizations in their exact words,
    your next step, and each stopped job with its log, done condition, and how
    to restart it. Add one line per sub-agent: role, agent ID, description,
    status (handed off, stopped without handoff, or finished), its handoff copy
    or result path, and its transcript. `agt sessions search --session <your
-   session id>` lists your transcript, `<session id>.jsonl`, under `sources`;
-   sub-agent transcripts are
-   `<transcript without .jsonl>/subagents/agent-<id>.jsonl`. In Claude Code,
+   session id>` lists your transcript under `sources`. In Claude Code,
+   transcripts are `<session id>.jsonl`, sub-agent transcripts are
+   `<transcript without .jsonl>/subagents/agent-<id>.jsonl`, and
    `sh ~/.claude/hooks/agent-tmux-session.sh custom <transcript>` prints the
    session title. A background
    `claude -p` session (`orchestrate`) counts as a job: record its request file
@@ -93,8 +94,8 @@ correct one action:
    `<keep>/handoff.md`. With no name, take the only paused record for this
    repository; with several, ask.
 2. Run `show` and validate it as above. Read `<keep>/handoff.md` and
-   `<keep>/TODO.md`, keep the same `<task>` name, and restore `TODO.md` to
-   `agents/output/<task>/` when it is gone. Then run
+   `<keep>/TODO.md` (when present), keep the same `<task>` name, and restore `TODO.md` to
+   `agents/output/<task>/` when `<keep>/TODO.md` exists and the output copy is gone. Then run
    `agt task update <id> --revision <n> --status active`.
 3. Restart the stopped jobs that are still needed.
 4. Never continue an old agent. For each agent not finished, spawn a fresh

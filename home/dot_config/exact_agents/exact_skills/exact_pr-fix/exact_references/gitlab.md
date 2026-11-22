@@ -13,8 +13,8 @@ self-hosted GitLab. Verify flags with `glab <command> --help` before use.
 | Failed jobs | `glab ci get --pipeline-id PIPELINE_ID --with-job-details -F json` |
 | Job log | `glab ci trace JOB_ID` |
 | One retry | `glab ci retry JOB_ID` |
-| Failure triage | `agt ci failures N`: failed and retried jobs, failing specs, and a new, pre-existing, or flaky verdict from the last 10 default-branch pipelines (`--limit`) |
-| Wait for a pipeline | `agt ci wait PIPELINE_ID`, or after a push `agt ci wait "!N@$(git rev-parse HEAD)"`, in the background; exit codes per [watch.md](watch.md) |
+| Failure triage | `agt ci failures N` (add `--remote <group/project>` when `-R` applies): failed and retried jobs, failing specs, and a new, pre-existing, or flaky verdict from the last 10 default-branch pipelines (`--limit`) |
+| Wait for a pipeline | `agt ci wait PIPELINE_ID` or the cross-repo target in [watch.md](watch.md), in the background; exit codes per [watch.md](watch.md) |
 
 Map the `glab mr view` JSON to the blockers in SKILL.md:
 

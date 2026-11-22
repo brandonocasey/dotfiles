@@ -11,8 +11,8 @@ that still has a review, required check, conflict, queue, policy, or
 permission blocker.
 
 On GitLab, merge with the GitLab command in ship's
-[merge reference](../../ship/references/merge.md#enable-auto-merge) and
-`--sha HEAD_SHA`. Never pass `--auto-merge=false`.
+[merge reference](../../ship/references/merge.md#enable-auto-merge).
+Never pass `--auto-merge=false`.
 
 With `--approve`, approve a pull request only when approval is its last
 blocker. Use the commands and limits in the merge reference's

@@ -18,7 +18,7 @@ including a 2 s CPU sample. Never use `sudo`, and never touch other users' or sy
 
 `proc-audit` omits every process that was used in the last 24 hours and prints how many it left
 out. An agent session counts by its last update; anything else with a terminal counts by when the
-terminal last changed. Do not list, propose, or rank those processes, even as `needs review`.
+terminal last changed, or by process age when it has no terminal. Do not list, propose, or rank those processes, even as `needs review`.
 Do not rerun with `--all` to add them back. The user asked for them to be excluded, and a busy
 session that is quiet for under a day is exactly what a cleanup must not interrupt. Say only the
 count, and that they were left out.
@@ -46,12 +46,13 @@ Columns are evidence, not a verdict. Rank by how many signals agree, then by `rs
 - `children` shows what dies with it, such as MCP servers under an agent session, and `tree_mb`
   is the memory of it plus all of them. Shared pages count in every process, so trees overstate.
 
-A listening port or network connection means something may be using it. Name the port, and
-keep it `needs review` unless the user says it is theirs and unused.
+A listening port or network connection means something may be using it. Check the port with
+`lsof -nP -a -p <pid> -iTCP -sTCP:LISTEN`, name it, and keep it `needs review` unless the user
+says it is theirs and unused.
 
 ## Find what an agent left behind
 
-Also run `proc-audit made`. Agents start browsers, MCP servers, emulators, simulators, `adb`, and dev
+Also run `sh ~/.config/agents/skills/process-cleanup/scripts/proc-audit made`. Agents start browsers, MCP servers, emulators, simulators, `adb`, and dev
 servers that are often small, so the memory cutoff of the main table hides them. This table does not
 use that cutoff. It lists trees nothing owns now, by `tree_mb` (the process and everything under it):
 
@@ -95,7 +96,7 @@ and root you listed, such as "the orphaned node servers". Do not widen the set l
 
 ## Stop and verify
 
-- Run `proc-audit stop PID@START ...` with `PID@START` copied from the preview. It rechecks
+- Run `sh ~/.config/agents/skills/process-cleanup/scripts/proc-audit stop PID@START ...` with `PID@START` copied from the preview. It rechecks
   owner and start time, so a reused PID is never stopped, and it sends SIGTERM and waits 10 s.
 - Stop a simulator or emulator through its owner, never by killing its helper processes, which
   respawn. iOS: find the device with `xcrun simctl list devices booted`, then
@@ -104,7 +105,7 @@ and root you listed, such as "the orphaned node servers". Do not widen the set l
   no longer exists (`git worktree list` in each project) is the stale one.
 - Use `--force` (SIGKILL) only for a process that survived SIGTERM, and only after the user
   approves that PID again. SIGKILL skips cleanup and can leave lock files or sockets.
-- Rerun `proc-audit` after the stop. Report each process as stopped, still running, or
+- Rerun `sh ~/.config/agents/skills/process-cleanup/scripts/proc-audit` after the stop. Report each process as stopped, still running, or
   skipped with the reason, any orphans the stop left behind, and the change in memory
   (`memory_pressure` and `sysctl vm.swapusage` on macOS, `free -m` on Linux).
 - Do not install tools, add cron jobs or timers, or change app settings to prevent

@@ -47,10 +47,6 @@ remote branch, check that `git -C <path> rev-parse --abbrev-ref @{u}` prints `or
   Add `--prepare` only when [prepare.md](prepare.md) says setup is needed; it also owns
   `--background` and the repository's `create` hooks.
 
-In zsh, `$B:refs/...` applies the `:r` modifier and mangles the refspec. Write
-`${B}` and quote refspecs, for example
-`git fetch origin "+refs/heads/${B}:refs/remotes/origin/${B}"`.
-
 Repository `worktree add` examples do not override this location or base.
 Follow a repository location only when it is stated as a requirement.
 

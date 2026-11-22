@@ -51,9 +51,9 @@ silence_audio() {
   route_silent "$1" || printf 'ios-sim: warning: simulator %s still plays sound aloud\n' "$1" >&2
 }
 
-mode=get
+mode='get'
 case "${1:-}" in
-  rm) mode=rm; shift ;;
+  rm) mode='rm'; shift ;;
   audio)
     case "${2:-}" in on | off) mode=audio-$2 ;; *) die "usage: ios-sim audio on|off [path]" ;; esac
     shift 2

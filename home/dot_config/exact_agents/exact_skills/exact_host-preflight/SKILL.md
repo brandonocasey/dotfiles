@@ -8,7 +8,7 @@ an SSH host, run `agent-preflight --remote user@host`. Treat an empty tool path
 as unavailable; report the missing command and inspected host. When `on_path`
 is false, use the returned absolute path. It reports a fixed tool list: check a
 tool absent from its output with `command -v <tool>` (over SSH,
-`ssh user@host command -v <tool>`).
+`ssh -T -o BatchMode=yes -o RemoteCommand=none user@host command -v <tool>`).
 
 ## Conditional procedures
 

@@ -54,14 +54,14 @@ because a review often stops before the PR's last push. Check it with the fetch 
 Group matches by PR number, but evaluate every filesystem path independently; do not deduplicate
 multiple worktrees for the same PR.
 
-For every matching worktree, show the PR number, title, URL, state, head SHA, worktree path,
-branch or detached state, and clean/active status, then ask:
+For every matching worktree, include the PR number, title, URL, state, head SHA, worktree path,
+branch or detached state, and clean/active status in the single step 4/5 confirmation message, and ask:
 
 > Do you also want to remove clean review worktrees whose HEAD matches a remote pull-request
 > head or is contained in a merged one, including multiple local worktrees for the same PR? This
 > removes only local worktrees, not remote branches or local branch refs.
 
-Wait for the answer before removing review worktrees. A `yes` authorizes each clean match
+Wait for the answer before removing review worktrees (auto-approved merged rows still follow step 4). A `yes` authorizes each clean match
 per the review-worktree confirmation, with `agt worktree remove <path> --yes`, never the current checkout or the target worktree. agt
 refuses a worktree where another process or Claude Code session runs; keep it and report agt's
 reason. Anything else (`no`, no answer, changed HEAD, dirty worktree, missing PR evidence,

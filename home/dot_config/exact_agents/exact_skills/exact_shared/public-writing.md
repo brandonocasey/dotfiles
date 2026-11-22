@@ -24,7 +24,7 @@ The `writing-reviewer` reports each break of these rules.
 
 - Write for a teammate who has not seen the chat, the ticket, or the diff.
 - Never refer to the session, as in "as discussed", "the user asked", or "per review".
-- Never write "this PR" or "this commit".
+- Never write "this PR" or "this commit"; name the changed component or behavior instead.
 - Spell out each codename and abbreviation at first use, or drop it.
 - Keep sentences to 15 words or fewer, with one idea each.
 - Leave out the story of the work. That means attempts, steps, and command logs.

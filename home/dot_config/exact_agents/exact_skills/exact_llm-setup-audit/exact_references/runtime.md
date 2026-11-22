@@ -4,15 +4,15 @@ These checks need `agt` ([agt.md](../../shared/agt.md)); when it stays missing, 
 Scan the last 30 days once, instead of writing a new parser:
 
 ```sh
-agt sessions report --sections cost,tools,cache-gaps --limit 50
+agt sessions report --sections cost,tools,agents,hooks,cache-gaps --limit 50
 ```
 
 It reads Claude and Codex transcripts (`--harness claude|codex` narrows it).
 It skips scratch and probe projects unless `--scratch` is given.
 `--by agent,model,project,session,file,harness` regroups cost.
 Prices come from `~/.config/agt/model-prices.json`.
-Add `agents` and `hooks` to `--sections` when `agt sessions report --help` lists them.
-Otherwise report those checks as not run, with the agt version.
+If an older `agt` rejects `agents` or `hooks` (check `agt sessions report --help`),
+rerun without them and report those checks as not run, with the `agt` version.
 Never read transcript files whole.
 
 - **Spend:** rank cost by agent and model.

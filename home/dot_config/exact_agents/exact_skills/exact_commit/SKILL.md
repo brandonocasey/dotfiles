@@ -44,7 +44,7 @@ Optional argument: a target file or chunk. Commit only that target.
   format. A rule that gives one kind of change its own ticket key, such as a test
   ticket for specs, puts that key in that kind's commits; if none is known, find it
   with `ticket` or ask.
-- Do not use `chore` or `style` unless those conventions require them.
+- Do not use `chore` or `style` unless those conventions require them; use `dx`, `refactor`, `build`, or `deps` instead.
 - If the repo's `type-enum` lacks a type, map it:
   `ux` → `feat`; `a11y` and `i18n` → `fix` for a repair, else `feat`;
   `security` → `fix`; `deps` → `build(deps)`; `dx` → `build`; `refactor` →

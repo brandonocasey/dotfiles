@@ -1,7 +1,7 @@
 ## Fix failing checks
 
 Unless the invocation is read-only, use this order for each pull request with
-a failing check on the user's own non-fork branch:
+a failing check on the user's own non-fork branch (or any branch `review` full auto authorizes per `SKILL.md` **Authorization**):
 
 1. Capture the head SHA, the failing check, and the run URL.
 2. Reuse or create the head branch's worktree as [Rebase or update the branch](branch-repair.md) step 1 describes. Rebase first when the branch is
@@ -24,5 +24,5 @@ classify the new result. Record the retry counter and the watched head SHA in
 the phase checkpoint per
 [workflows.md](../../sub-agents/references/workflows.md).
 
-For a fork-owned or another author's branch with a code failure, report the
+For a fork-owned or another author's branch with a code failure (outside `review` full auto), report the
 failure, the cause, and the fix the author needs.

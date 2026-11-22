@@ -20,13 +20,46 @@ other way.
 Authorization and execution follow **Preview, approve, remove, verify**. Every removal
 keeps its audit preview and pre-deletion rechecks.
 
-Read `host-preflight` and its `references/task-resources.md`, then run
-`agent-preflight`. Do not install tools merely to expand cleanup coverage. For agent
-resources, also read `worktree`, `session-resume`, and
-[agent-resources.md](references/agent-resources.md) before inventory or removal.
-For merged-worktree cleanup, follow **Merged or landed worktrees** in
-agent-resources.md. It owns the `worktree-cleanup` component and its limits. Read
-[tools.md](references/tools.md) when selecting inventory or cleanup commands.
+Check installed inventory tools inline (`command -v dust gdu-go gdu ncdu agt docker`); run
+`host-preflight` (`agent-preflight --remote user@host`) only for an SSH host. Do not
+install tools merely to expand cleanup coverage. Read
+[tools.md](references/tools.md) when selecting inventory or cleanup commands, and read
+`host-preflight/references/task-resources.md` before cleaning up task resources. When
+inventorying or removing agent worktrees, caches, or sessions, also read
+[agent-resources.md](references/agent-resources.md) (and `worktree` for worktree removal;
+`session-resume` when refreshing the session search index). For merged-worktree cleanup,
+follow **Merged or landed worktrees** in agent-resources.md. It owns the
+`worktree-cleanup` component and its limits.
+
+## Preview, approve, remove, verify
+
+- For each removal, show its category and canonical path or tool resource ID. Also
+  show allocated size, activity where relevant, and disposal/merge evidence. Add the
+  remove/keep reason and the exact cleanup command. Rank by reclaimable bytes, count
+  overlaps once, and distinguish apparent size from estimated disk recovery. State
+  what cannot be restored and what must be downloaded or rebuilt. Retained Git refs
+  allow worktree recreation. Deleted transcripts and unbacked cache contents are not
+  restorable.
+- Obtain approval for the exact deletion set. Approval may instead cover specified
+  categories within specified roots. That works only when the current request or a
+  recorded approval names them. With that authorization, show the read-only deletion
+  preview. Record the authorization and scope with it. Then execute qualifying
+  entries without re-asking. Otherwise ask once for the concrete combined batch.
+  Expanded sets and other categories need new approval. A preference for automation
+  never supplies approval or broadens scope. Neither do tool flags that suppress
+  prompts.
+- Recheck identity, contents, activity and ownership before each operation. Skip changed
+  entries. Never follow replacement symlinks or delete an ancestor of protected data.
+  Use literal resolved paths or structured tool IDs, never broad deletion globs.
+- Use verified supported session deletion per [agent-resources.md](references/agent-resources.md)
+  **Sessions inactive for at least 30 days** and [tools.md](references/tools.md), and refresh
+  the search index with `agt sessions search --rebuild` per `session-resume` when sessions were
+  removed. Isolate failures. Stop only cleanup-owned processes, and remove only this run's
+  disposable scratch.
+- Re-enumerate affected resources and verify protected paths remain. Re-run `df -h`.
+  Report removed counts/bytes by category and the observed filesystem change. Also
+  report retained reasons, coverage gaps, and partial failures. Concurrent writes and
+  hard links can make measured free-space recovery differ from estimates.
 
 ## Measure and discover
 
@@ -54,44 +87,12 @@ agent-resources.md. It owns the `worktree-cleanup` component and its limits. Rea
   scan. Count them for the coverage report.
 - Reconcile the scan total with `df` used space. Report any large gap and its likely
   causes, never a silent guess. The checklist is in [tools.md](references/tools.md).
-- Drill into large entries before prioritizing small logs. Common candidates include:
-  - compiler caches (sccache, ccache, Go);
-  - package download caches (npm, yarn, pip, uv, pnpm, Cargo, Homebrew);
-  - Gradle's `caches/` and downloaded Maven artifacts only, never their settings,
-    credentials, or locally installed artifacts;
-  - project build/test outputs and dependencies;
-  - browser automation downloads/profiles;
-  - container images/build caches;
-  - Xcode DerivedData and unavailable simulators;
-  - package manager leftovers (`apt clean`, `brew cleanup`);
-  - Linux journals (`journalctl --vacuum-size=<size>`);
-  - app caches under `~/Library/Caches/<bundle-id>` (macOS) or `~/.cache/<app>`, such as
-    media players and browsers, but never their offline downloads or profiles;
-  - per-entry temp leftovers, such as `*.code_sign_clone` under the user temp
-    `../X` directory (macOS);
-  - Playwright and other test-result directories in task scratch;
-  - iOS simulator devices and runtimes;
-  - agent state that `agt cleanup` leaves: worktree backups and manual restore points under
-    `~/.local/state/agents/backups` (backups hold tracked files only since agt 0.35.0; old ones
-    may still hold large copies), task scratch under `~/.cache/agents/scratch`, and Claude Code
-    session scratchpads under `~/.cache/claude-tmp/<uid>/<project>/<session>`. agt's own
-    sweeps wait 30 days, so older-than-7-days dirs with no open file are candidates;
-  - temp leftovers on Linux `/tmp`, owned by the user with nothing open: browser
-    `FileSystemWritableStream-*` files and `puppeteer_dev_chrome_profile-*` profiles,
-    `node-compile-cache`, and test dirs a crashed run left;
-  - a compiler cache sitting at its size cap (sccache, ccache): clearing only refills it, so
-    offer a lower cap (`SCCACHE_CACHE_SIZE`, `ccache -M`) alongside, and mark a clear `needs review`;
-  - old versions of self-updating tools, keeping the one the launcher points to
-    (`~/.local/share/cursor-agent/versions`, mise `http-tarballs`, old Codex releases);
-  - inactive worktree build outputs and dependencies (`target`, `.cache/target`, `node_modules`,
-    `dist`), which are often larger than all landed worktrees together;
-  - Docker dangling images and build cache by exact ID; an image kept by a stopped container
-    is not dangling. `needs review`: Android SDK system images and AVDs, pnpm and Gradle
-    stores, Flatpak runtimes;
-  - trash.
-
-  Discover their actual paths from installed tools and safe configuration path
-  fields, not names alone.
+- Drill into large entries before prioritizing small logs. See
+  [tools.md](references/tools.md) **Large-item candidates** for the per-category
+  candidate and `needs review` catalog (compiler/package/app caches, project builds,
+  Docker, simulators, journals, `/tmp` leftovers, agent scratch, backups, and trash).
+  Discover actual paths from installed tools and safe configuration path fields, not
+  names alone.
 - Use installed tools' read-only usage/status/dry-run operations where available.
   Inspect cleanup command semantics before proposing them. An “unused” resource may
   still support stopped containers, an offline workflow, or an unfinished task.
@@ -121,7 +122,7 @@ agent-resources.md. It owns the `worktree-cleanup` component and its limits. Rea
   contain durable data. Do not include them in generic prune operations. Inspect exact
   image/build-cache identities and references before proposing removal.
 - Preserve source, Git refs, settings, authentication, databases, and memory. Also
-  preserve task/recovery records, backups, requested deliverables, unused copy files,
+  preserve task/recovery records, backups, requested deliverables,
   and unknown content. Do not delete shared history or edit application
   databases/indexes by hand. Age alone does not justify removing downloads, trash
   contents, temp files, or system logs. Show their contents/purpose and restoration
@@ -162,7 +163,9 @@ agent-resources.md. It owns the `worktree-cleanup` component and its limits. Rea
   (ahead/behind, upstream gone), and last activity. Offer its dependencies and build
   output as candidates under the rule above. Offer the whole worktree only as
   `needs review`, removable on an approval naming it, through
-  `agt worktree remove <path> --yes`, which backs it up and keeps the branch.
+  `agt worktree remove <path> --yes`, which backs up tracked files only and keeps the
+  branch (list `untracked_lost` and `ignored_lost` in the preview, and add `--force`
+  only when the user approved dropping untracked files).
 - Inventory each worktree's build targets and task scratch separately from the checkout.
   A process using any descendant protects the whole worktree from build cleanup.
   Unfinished durable tasks protect outputs they still need. Rules:
@@ -187,32 +190,4 @@ Every run reports:
   candidates. Removal still needs the normal preview and an approval naming the entry;
 - anything the scan could not see, such as unreadable folders, snapshots, and other mounts.
 
-An analysis-only request stops here.
-
-## Preview, approve, remove, verify
-
-- For each removal, show its category and canonical path or tool resource ID. Also
-  show allocated size, activity where relevant, and disposal/merge evidence. Add the
-  remove/keep reason and the exact cleanup command. Rank by reclaimable bytes, count
-  overlaps once, and distinguish apparent size from estimated disk recovery. State
-  what cannot be restored and what must be downloaded or rebuilt. Retained Git refs
-  allow worktree recreation. Deleted transcripts and unbacked cache contents are not
-  restorable.
-- Obtain approval for the exact deletion set. Approval may instead cover specified
-  categories within specified roots. That works only when the current request or a
-  recorded approval names them. With that authorization, show the read-only deletion
-  preview. Record the authorization and scope with it. Then execute qualifying
-  entries without re-asking. Otherwise ask once for the concrete combined batch.
-  Expanded sets and other categories need new approval. A preference for automation
-  never supplies approval or broadens scope. Neither do tool flags that suppress
-  prompts.
-- Recheck identity, contents, activity and ownership before each operation. Skip changed
-  entries. Never follow replacement symlinks or delete an ancestor of protected data.
-  Use literal resolved paths or structured tool IDs, never broad deletion globs.
-- Use verified supported session deletion and refresh derived indexes per
-  `session-resume`. Isolate failures. Stop only cleanup-owned processes, and remove
-  only this run's disposable scratch.
-- Re-enumerate affected resources and verify protected paths remain. Re-run `df -h`.
-  Report removed counts/bytes by category and the observed filesystem change. Also
-  report retained reasons, coverage gaps, and partial failures. Concurrent writes and
-  hard links can make measured free-space recovery differ from estimates.
+An analysis-only request stops here. Otherwise proceed with **Preview, approve, remove, verify** above.
