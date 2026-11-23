@@ -55,6 +55,15 @@ tidy() {
     }' | hyphenate
 }
 
+# The branch checked out at <dir> when <dir> is in a linked git worktree.
+worktree_branch() {
+  [ -n "$1" ] && [ -d "$1" ] || return 0
+  git_dir=$(git -C "$1" rev-parse --path-format=absolute --git-dir 2>/dev/null) || return 0
+  common_dir=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 0
+  [ "$git_dir" != "$common_dir" ] || return 0
+  git -C "$1" symbolic-ref --short -q HEAD 2>/dev/null
+}
+
 # The tmux form: tmux treats ':' and '#' specially in names and turns '.' into
 # '_', so 8.51.14 becomes 8_51_14 here but stays exact in Claude.
 # Each run of ':' or '#' with its neighboring hyphens becomes one hyphen.
@@ -174,17 +183,23 @@ esac
 # NOT rename or restore that agent's tmux session.
 case $agent in claude | restore) headless && exit 0 ;; esac
 
+# agy hooks are synchronous and expect {} on stdout.
+agy_exit() {
+  [ "$agent" = agy ] && printf '{}\n'
+  exit 0
+}
+
 if [ -n "${TMUX:-}" ] && [ -n "${TMUX_PANE:-}" ] && command -v tmux >/dev/null 2>&1; then
-  tmux_command=$(sh "$HOME/.config/tmux/scripts/tmux-client.sh" 2>/dev/null) || exit 0
+  tmux_command=$(sh "$HOME/.config/tmux/scripts/tmux-client.sh" 2>/dev/null) || agy_exit
   tmux() { "$tmux_command" "$@"; }
   target=tmux
 elif [ -n "${SSH_TTY:-}" ] && [ -w "$SSH_TTY" ]; then
   case ${TERM:-} in
   tmux* | screen*) target=ssh ;;
-  *) exit 0 ;;
+  *) agy_exit ;;
   esac
 else
-  exit 0
+  agy_exit
 fi
 
 rename() {
@@ -265,6 +280,7 @@ claude)
 codex)
   session_id=$(printf '%s' "$hook_input" | jq -r '.session_id // empty' 2>/dev/null)
   [ -n "$session_id" ] || exit 0
+  hook_cwd=$(printf '%s' "$hook_input" | jq -r '.cwd // empty' 2>/dev/null)
   printf '%s' "$hook_input" | sh "$(dirname "$0")/session-port.sh" codex >/dev/null
   sid=$session_id
   index_file="${CODEX_HOME:-$HOME/.codex}/session_index.jsonl"
@@ -295,7 +311,7 @@ EOF
       codex | */codex)
         token="$session_id:$$"
         tmux set-option -p -t "$TMUX_PANE" @codex_title_owner "$token" 2>/dev/null || exit 0
-        nohup sh "$0" watch-codex "$session_id" "$owner" "$token" </dev/null >/dev/null 2>&1 &
+        nohup sh "$0" watch-codex "$session_id" "$owner" "$token" "$hook_cwd" </dev/null >/dev/null 2>&1 &
         exit 0
         ;;
       esac
@@ -308,14 +324,50 @@ watch-codex)
   session_id=${2:-}
   owner=${3:-}
   token=${4:-}
+  hook_cwd=${5:-}
   case $owner in '' | *[!0-9]*) exit 0 ;; esac
   [ -n "$session_id" ] && [ -n "$token" ] || exit 0
   index_file="${CODEX_HOME:-$HOME/.codex}/session_index.jsonl"
   sid_file=$(printf '%s' "$session_id" | tr -c 'A-Za-z0-9._-' '_')
   port_file="${XDG_CACHE_HOME:-$HOME/.cache}/claude-statusline/port-$sid_file"
   ;;
+agy)
+  session_id=$(printf '%s' "$hook_input" | jq -r '.conversationId // empty' 2>/dev/null)
+  [ -n "$session_id" ] || agy_exit
+  hook_cwd=$(printf '%s' "$hook_input" | jq -r '.cwd // .workspacePaths[0] // empty' 2>/dev/null)
+  jq -cn --arg id "$session_id" '{session_id: $id}' | sh "$(dirname "$0")/session-port.sh" agy >/dev/null
+  sid=$session_id
+  agy_db="${AGY_HOME:-$HOME/.gemini/antigravity-cli}/conversation_summaries.db"
+  if [ "$target" = tmux ]; then
+    owner=$PPID
+    while [ "$owner" -gt 1 ] 2>/dev/null; do
+      process=$(ps -p "$owner" -o comm= 2>/dev/null)
+      case $process in
+      agy | */agy)
+        token="$session_id:$$"
+        tmux set-option -p -t "$TMUX_PANE" @agy_title_owner "$token" 2>/dev/null || agy_exit
+        nohup sh "$0" watch-agy "$session_id" "$owner" "$token" "$hook_cwd" </dev/null >/dev/null 2>&1 &
+        agy_exit
+        ;;
+      esac
+      owner=$(ps -p "$owner" -o ppid= 2>/dev/null | tr -d ' ')
+    done
+  fi
+  ;;
+watch-agy)
+  [ "$target" = tmux ] || exit 0
+  session_id=${2:-}
+  owner=${3:-}
+  token=${4:-}
+  hook_cwd=${5:-}
+  case $owner in '' | *[!0-9]*) exit 0 ;; esac
+  [ -n "$session_id" ] && [ -n "$token" ] || exit 0
+  agy_db="${AGY_HOME:-$HOME/.gemini/antigravity-cli}/conversation_summaries.db"
+  sid_file=$(printf '%s' "$session_id" | tr -c 'A-Za-z0-9._-' '_')
+  port_file="${XDG_CACHE_HOME:-$HOME/.cache}/claude-statusline/port-$sid_file"
+  ;;
 *)
-  echo "agent-tmux-session: unknown agent '$agent'; use claude, codex, or set" >&2
+  echo "agent-tmux-session: unknown agent '$agent'; use claude, codex, agy, or set" >&2
   exit 0
   ;;
 esac
@@ -346,6 +398,13 @@ EOF
     printf '%s' "$title"
     return 0
   fi
+  if [ "$agent" = agy ] || [ "$agent" = watch-agy ]; then
+    [ -r "$agy_db" ] && command -v sqlite3 >/dev/null 2>&1 || return 0
+    sql_id=$(printf '%s' "$session_id" | sed "s/'/''/g")
+    sqlite3 -cmd '.timeout 500' "$agy_db" \
+      "SELECT title FROM conversation_summaries WHERE conversation_id = '$sql_id' LIMIT 1;" 2>/dev/null
+    return 0
+  fi
   [ -r "$index_file" ] || return 0
   jq -Rnr --arg id "$session_id" '
     reduce (inputs | fromjson? | select(.id == $id and (.thread_name | type) == "string")) as $e
@@ -353,24 +412,62 @@ EOF
   ' "$index_file" 2>/dev/null
 }
 
-if [ "$agent" = watch-codex ]; then
+if [ "$agent" = watch-codex ] || [ "$agent" = watch-agy ]; then
+  if [ "$agent" = watch-agy ]; then
+    owner_opt=@agy_title_owner
+    port_mode=agy
+  else
+    owner_opt=@codex_title_owner
+    port_mode=codex
+  fi
+  pane_opt=@codex_title_pane
+  mkdir -p "$title_state" 2>/dev/null
+  wt_branch_file=$title_state/$sid_file.wt-branch
+  wt_base_file=$title_state/$sid_file.wt-base
   last_title=
+  last_branch=$(cat "$wt_branch_file" 2>/dev/null)
+  branch_base_title=$(cat "$wt_base_file" 2>/dev/null)
   while kill -0 "$owner" 2>/dev/null &&
-    [ "$(tmux show-options -pqv -t "$TMUX_PANE" @codex_title_owner 2>/dev/null)" = "$token" ]; do
+    [ "$(tmux show-options -pqv -t "$TMUX_PANE" "$owner_opt" 2>/dev/null)" = "$token" ]; do
     if [ ! -f "$port_file" ]; then
       jq -cn --arg id "$session_id" '{session_id: $id, source: "compact"}' |
-        sh "$(dirname "$0")/session-port.sh" codex >/dev/null
+        sh "$(dirname "$0")/session-port.sh" "$port_mode" >/dev/null
     fi
     touch -c "$port_file" 2>/dev/null
     active=$(tmux display-message -p -t "$TMUX_PANE" '#{pane_active} #{window_active}' 2>/dev/null)
     if [ "$active" = '1 1' ]; then
-      title=$(ported "$(session_title)" "$session_id")
-      title_pane=$(tmux display-message -p -t "$TMUX_PANE" '#{@codex_title_pane}' 2>/dev/null)
+      raw_title=$(session_title)
+      pane_path=$(tmux display-message -p -t "$TMUX_PANE" '#{pane_current_path}' 2>/dev/null)
+      branch=$(worktree_branch "${hook_cwd:-$pane_path}")
+      if [ -n "$branch" ]; then
+        if [ "$branch" != "$last_branch" ]; then
+          last_branch=$branch
+          branch_base_title=$raw_title
+          printf '%s' "$last_branch" >"$wt_branch_file" 2>/dev/null
+          printf '%s' "$branch_base_title" >"$wt_base_file" 2>/dev/null
+        fi
+        if [ -z "$raw_title" ] || [ "$raw_title" = "$branch_base_title" ]; then
+          effective=$(tidy "$branch" 54)
+        else
+          effective=$raw_title
+        fi
+      else
+        if [ -n "$last_branch" ]; then
+          last_branch=
+          branch_base_title=
+          rm -f "$wt_branch_file" "$wt_base_file" 2>/dev/null
+        fi
+        effective=$raw_title
+      fi
+      title=$(ported "$effective" "$session_id")
+      title_pane=$(tmux display-message -p -t "$TMUX_PANE" "#{$pane_opt}" 2>/dev/null)
       if [ -n "$title" ] && { [ "$title" != "$last_title" ] || [ "$title_pane" != "$TMUX_PANE" ]; }; then
-        [ "$(tmux show-options -pqv -t "$TMUX_PANE" @codex_title_owner 2>/dev/null)" = "$token" ] || break
+        [ "$(tmux show-options -pqv -t "$TMUX_PANE" "$owner_opt" 2>/dev/null)" = "$token" ] || break
         session=
         rename "$title"
-        [ -z "$session" ] || tmux set-option -t "$session" @codex_title_pane "$TMUX_PANE" 2>/dev/null
+        if [ -n "$session" ] && [ "$(tmux show-options -pqv -t "$TMUX_PANE" "$owner_opt" 2>/dev/null)" = "$token" ]; then
+          tmux set-option -t "$session" "$pane_opt" "$TMUX_PANE" 2>/dev/null
+        fi
         last_title=$title
       fi
     else
@@ -378,9 +475,6 @@ if [ "$agent" = watch-codex ]; then
     fi
     sleep 1
   done
-  if [ "$(tmux show-options -pqv -t "$TMUX_PANE" @codex_title_owner 2>/dev/null)" = "$token" ]; then
-    tmux set-option -pu -t "$TMUX_PANE" @codex_title_owner 2>/dev/null
-  fi
   exit 0
 fi
 
@@ -389,12 +483,16 @@ fi
 attempt=0
 while [ "$attempt" -lt 10 ]; do
   title=$(session_title)
+  if [ -z "$title" ] && [ -n "${hook_cwd:-}" ]; then
+    branch=$(worktree_branch "$hook_cwd")
+    [ -n "$branch" ] && title=$(tidy "$branch" 54)
+  fi
   if [ -n "$title" ]; then
     rename "$(ported "$title" "${sid:-}")"
-    exit 0
+    agy_exit
   fi
   attempt=$((attempt + 1))
   sleep 0.1
 done
 rename "$(ported '' "${sid:-}")"
-exit 0
+agy_exit

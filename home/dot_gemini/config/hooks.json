@@ -1,0 +1,18 @@
+{
+  "agent-tmux-session": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "sh ~/.claude/hooks/agent-tmux-session.sh agy",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "sh ~/.claude/hooks/agent-tmux-session.sh agy",
+        "timeout": 5
+      }
+    ]
+  }
+}

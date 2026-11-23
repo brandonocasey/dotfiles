@@ -92,8 +92,8 @@ if [ -z "$port" ]; then
 fi
 printf '%s\n' "$port" > "$file"
 
-# Codex shares reservations, but does not consume Claude's environment or title output.
-[ "${1:-}" = codex ] && exit 0
+# Codex and agy share reservations, but do not consume Claude's environment or title output.
+case ${1:-} in codex | agy) exit 0 ;; esac
 
 if [ -n "$CLAUDE_ENV_FILE" ]; then
   {
