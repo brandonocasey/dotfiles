@@ -112,10 +112,6 @@ if command -v brew >/dev/null 2>&1; then
 	export MANPATH INFOPATH
 fi
 
-# Keep Claude Code on 2.1.296, which the native CLI install script pins: from 2.1.299 the
-# managed security plugin bypasses context-lean's attachment edits.
-export DISABLE_AUTOUPDATER=1
-# DISABLE_AUTOUPDATER also stops plugin updates; keep those on.
 export FORCE_AUTOUPDATE_PLUGINS=1
 
 # Stop Claude Code's per-agent status summaries, which resend each background agent's whole
