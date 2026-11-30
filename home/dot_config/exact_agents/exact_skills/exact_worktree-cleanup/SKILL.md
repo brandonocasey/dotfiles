@@ -8,7 +8,7 @@ description: "Clean verified merged worktrees and branches; assess retained work
 `disk-cleanup` also runs this skill as a required step, under the limits in
 [agent-resources.md](../disk-cleanup/references/agent-resources.md).
 
-This needs `agt` 0.35.0 or newer ([agt.md](../shared/agt.md)). `agt cleanup --only worktrees` finds, judges,
+This needs `agt` 0.44.0 or newer ([agt.md](../shared/agt.md)). `agt cleanup --only worktrees` finds, judges,
 backs up, and removes landed worktrees and branches; this skill adds what it does not do.
 
 Clean only local state proven safe to remove. Use live PR state for GitHub or
