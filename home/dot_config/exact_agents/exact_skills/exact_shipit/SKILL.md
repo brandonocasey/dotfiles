@@ -1,5 +1,5 @@
 ---
-name: ship
+name: shipit
 description: "Commit, push, and open/update PRs/MRs with Git authorization; merge only when requested. Local merge: land. CI fixes on existing PRs/MRs: pr-fix."
 ---
 
@@ -10,7 +10,7 @@ task to finish first.
 Parse `--approve`, `--merge`, and `--auto` as options, not branch or task names.
 With `--auto` from the user, run `review-auto --ship` with the other arguments
 instead of these steps: read and follow [review-auto](../review-auto/SKILL.md),
-since that skill is user-invocable only. `/ship --auto` is the user's explicit
+since that skill is user-invocable only. `/shipit --auto` is the user's explicit
 review-auto request. When review-auto runs ship, it passes no `--auto`.
 With several branch names or `all`, ship each branch in turn, a parent before
 its dependent children. For `all`, list the branches that have a `.worktrees/`
@@ -30,7 +30,7 @@ check and apply `session-resume`'s reuse rules.
 
 Start only with push authorization under [git-policy.md](../shared/git-policy.md). Without it,
 ask one question and stop. With it, run every step yourself. Never tell the
-user to type `/ship`.
+user to type `/shipit`.
 
 ## 0. Detect context (always run first)
 

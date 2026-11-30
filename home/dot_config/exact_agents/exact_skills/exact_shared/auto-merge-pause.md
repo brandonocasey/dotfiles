@@ -1,7 +1,7 @@
 # Pause auto-merge while working on an MR/PR
 
 Applies when a task will push to the branch of an MR/PR that has auto-merge on,
-in any workflow: `ship`, `pr-fix`, review `--fix`, or CI repairs. Otherwise CI can
+in any workflow: `shipit`, `pr-fix`, review `--fix`, or CI repairs. Otherwise CI can
 merge a head that is still being changed, reviewed, or repaired.
 
 These steps need `agt` 0.40.1 or newer ([agt.md](agt.md)).
@@ -23,7 +23,7 @@ branch. Start a new branch from its source head per
 [dependent-branches.md](dependent-branches.md), keeping the ticket key in the
 name. Cherry-pick any task commits already made on the queued branch; leave the
 originals and report them. Ship the new branch as a new MR/PR. This covers
-`ship`, review `--fix`, and CI repairs; `pr-fix` waits on a queued PR.
+`shipit`, review `--fix`, and CI repairs; `pr-fix` waits on a queued PR.
 
 ## Pause steps
 
@@ -43,14 +43,14 @@ If it cannot be disabled, report why and push only after the user agrees.
 
 ## Restore
 
-Re-enable it once the work's pushes are complete: in `ship`, per its
-[finish-scope.md](../ship/references/finish-scope.md); otherwise right after the push. Use the
-head last pushed (`git ls-remote origin refs/heads/<BRANCH>`; `ship` records it as
+Re-enable it once the work's pushes are complete: in `shipit`, per its
+[finish-scope.md](../shipit/references/finish-scope.md); otherwise right after the push. Use the
+head last pushed (`git ls-remote origin refs/heads/<BRANCH>`; `shipit` records it as
 `HEAD_SHA`): `agt pr auto-merge on <number> --sha <HEAD_SHA>`. It refuses a changed head
 and re-enables the method it recorded at the pause. When it merges at once because
 the checks already passed, its output says `merged`; report that. When it finds no
 recorded pause, enable it with the method recorded in step 1 and the commands in
-ship's [merge.md](../ship/references/merge.md) **Enable auto-merge**. Read the state
+shipit's [merge.md](../shipit/references/merge.md) **Enable auto-merge**. Read the state
 back (`pr.auto_merge` in the output) and report it. Restoring needs no new merge
 consent; it returns the user's setting.
 

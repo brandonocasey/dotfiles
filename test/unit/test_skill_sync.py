@@ -103,7 +103,7 @@ class SkillSyncTests(unittest.TestCase):
             self.assertEqual(ignored.read_text(), "Claude owns this\n")
             self.assertTrue(neighbor.exists())
             apply()
-            for name in ("llm-setup-audit", "pr-fix", "ship"):
+            for name in ("llm-setup-audit", "pr-fix", "shipit"):
                 self.assertTrue((skills / name / "SKILL.md").exists(), f"Preserve {name}")
 
 

@@ -16,8 +16,8 @@ Blocking findings or a local target stop approval and merge.
 
 Optional flags, not passed to review:
 
-- `--ship`: before the review, run the [ship](../ship/SKILL.md) skill on the target,
-  so the review targets the MR/PR it opens. The flag is the push authorization ship
+- `--ship`: before the review, run the [shipit](../shipit/SKILL.md) skill on the target,
+  so the review targets the MR/PR it opens. The flag is the push authorization shipit
   needs.
 - `--land`: after the review and its fix loop, run the [land](../land/SKILL.md) skill
   on the target. The flag is the request to land. Do not pass `--approve` or `--merge`

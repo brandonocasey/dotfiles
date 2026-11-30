@@ -17,14 +17,14 @@ preview prototype (**Scope**).
     When more changes are later committed on top, review again (**Follow-ups**).
     Commits of fixes made inside any review's fix loop never trigger another
     review;
-  - right after a push outside `ship`, while its CI runs; push the fixes after;
+  - right after a push outside `shipit`, while its CI runs; push the fixes after;
   - just before integrating the change into another branch (merge, cherry-pick,
     or fast-forwarding a shared branch to include it) outside `land`, or
     deploying it. Rebasing the task branch to sync it does not count;
   - just before triggering an automated build or test run on another system,
     such as a Jenkins build. A push's CI counts as the push. Local checks and
     person-run device tests do not count.
-  - during `ship` or `land`, at the points below.
+  - during `shipit` or `land`, at the points below.
 - A turn-end report is not an end point, nor is a done report with the work left
   uncommitted. While the user iterates, never review per edit, todo, turn, or
   intermediate commit: one made while work continues in the same turn. The
@@ -47,11 +47,11 @@ preview prototype (**Scope**).
 - Before the final review of this session's own work, inspect already-finished CI
   failures of any existing task-branch push, once, per
   [ci-and-conflicts.md](ci-and-conflicts.md), and fix them. Never wait for CI or
-  push solely to obtain it. During `ship`, skip this when the push starts a new
+  push solely to obtain it. During `shipit`, skip this when the push starts a new
   pipeline. Without push authorization, review locally.
-- When the task goes straight on to `ship` or `land` in the same turn, skip
+- When the task goes straight on to `shipit` or `land` in the same turn, skip
   earlier end points and review only there.
-- During `ship`, review after the push per ship's finish-scope.md.
+- During `shipit`, review after the push per shipit's finish-scope.md.
 - During `land`, review after its step 3 rebase and checks, before the fast-forward.
   Check `agt review status` first, so a rebase alone triggers no second review.
 - Wait for the independent result, verify findings, apply confirmed in-scope fixes,

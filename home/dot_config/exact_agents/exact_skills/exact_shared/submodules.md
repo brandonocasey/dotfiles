@@ -1,6 +1,6 @@
 # Shared submodule flow — owned submodules ship and land with the branch
 
-Shared by `ship` and `land`. A superproject gitlink change is incomplete
+Shared by `shipit` and `land`. A superproject gitlink change is incomplete
 without its submodule commits. For owned submodules, both skills carry the
 submodule branch through the same steps. `land` reads
 [land/references/submodules.md](../land/references/submodules.md) for its
@@ -29,14 +29,14 @@ For every entry in `.gitmodules`, establish:
   the submodule is detached (`git -C <SUB_PATH> switch -c <BRANCH>`); ask when
   a different branch is already checked out there.
 - `SUB_TARGET` — the submodule's default branch, resolved inside `<SUB_PATH>`:
-  for `ship`, **Remote default name**; for `land`, **Local target name**, both
+  for `shipit`, **Remote default name**; for `land`, **Local target name**, both
   in [default-branch.md](default-branch.md). `land` reads it from the main
   checkout's clone of the submodule (`<MAIN_WT>/<SUB_PATH>`), never from the
   worktree's clone.
 
 For a changed submodule that is not owned, the recorded commit must already
 exist on its remote: `git -C <SUB_PATH> branch -r --contains HEAD` prints a
-branch. `ship` runs `git -C <SUB_PATH> fetch --quiet` first; `land` never
+branch. `shipit` runs `git -C <SUB_PATH> fetch --quiet` first; `land` never
 fetches and uses the existing remote-tracking refs. If none prints, report the
 submodule path and commit ID and stop; never push to a foreign remote.
 
@@ -62,15 +62,15 @@ Ship submodules first so the superproject never points at a missing commit.
 
 1. Push each changed owned submodule from its worktree clone:
    `git -C <SUB_PATH> push -u origin <SUB_BRANCH>`.
-   Push and force rules are `ship` step 2's; also never force-push `SUB_TARGET`.
+   Push and force rules are `shipit` step 2's; also never force-push `SUB_TARGET`.
 2. Open or update the submodule MR/PR against `SUB_TARGET` with the same
    planned title as the superproject MR/PR and a one-line description of the
    change. Link the superproject MR/PR when it already exists. Check for an
-   existing submodule MR/PR first, as `ship` step 3 does.
+   existing submodule MR/PR first, as `shipit` step 3 does.
 3. Push the superproject with `--recurse-submodules=check`. A refusal here
    means step 1 did not reach the remote; do not retry without the flag.
    Do not use `on-demand`: it fails on a detached submodule HEAD.
-4. After `ship` step 3 creates or updates the superproject MR/PR, add each
+4. After `shipit` step 3 creates or updates the superproject MR/PR, add each
    submodule MR/PR link to its description and the superproject link to each
    submodule description. Report both. State the merge order: merge the
    submodule MR/PR first. A squash merge leaves the gitlink on a commit no

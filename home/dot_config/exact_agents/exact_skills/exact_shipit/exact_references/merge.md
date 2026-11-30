@@ -2,16 +2,16 @@
 
 This needs `agt` 0.40.1 or newer ([agt.md](../../shared/agt.md)).
 
-`ship --merge` authorizes shipping, enabling auto-merge, and watching this
-task's MRs/PRs until merged or blocked. `ship --approve` authorizes approval at
+`shipit --merge` authorizes shipping, enabling auto-merge, and watching this
+task's MRs/PRs until merged or blocked. `shipit --approve` authorizes approval at
 the reviewed head. Neither authorizes marking drafts ready, policy changes, or
 deployment. It supports GitHub and
 GitLab, and `--merge` also Forgejo and Gitea through `agt pr`. For another platform, report that `--merge` is unsupported there
-before any mutation. Ordinary `ship` still supports that platform.
+before any mutation. Ordinary `shipit` still supports that platform.
 
 ## Inspect
 
-After shipping, use the last `HEAD_SHA` from `ship` step 2, after any review fix push.
+After shipping, use the last `HEAD_SHA` from `shipit` step 2, after any review fix push.
 Inspect the MR/PR at that head: draft state, fork state, and auto-merge
 configuration. `agt pr view <number>` gives `draft`, `head_sha`, `auto_merge` with
 its method, `queue`, and `mergeable`. Keep an existing merge method. Otherwise use the
@@ -21,7 +21,7 @@ Report a draft, fork, or unavailable auto-merge permission as a blocker.
 
 ## Enable auto-merge
 
-When `ship` runs a review, enable auto-merge only after the review ends, any fix
+When `shipit` runs a review, enable auto-merge only after the review ends, any fix
 push lands, and no blocking finding remains. CI could otherwise merge unreviewed
 code. A method recorded by [auto-merge-pause.md](../../shared/auto-merge-pause.md)
 counts as the existing method; `agt pr auto-merge on <number> --sha <HEAD_SHA>`
@@ -79,6 +79,6 @@ fast-forward the local target per
 [ff-local-target.md](../../shared/ff-local-target.md). Watch the merge's deploy
 per [deploy-watch.md](../../shared/deploy-watch.md).
 
-Return to `ship` cleanup after merge or a concrete blocker. Preserve unfinished
+Return to `shipit` cleanup after merge or a concrete blocker. Preserve unfinished
 repairs and report their path. Report the merged head or blocker, rather than
 treating enabled auto-merge as completed work.

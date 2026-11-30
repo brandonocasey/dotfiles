@@ -23,6 +23,6 @@ then read the state back with `agt pr view <iid>`. Never omit `--rebase` there.
 
 With `--approve`, approve a pull request only when approval is its last
 blocker. Use the commands and limits in the merge reference's
-[Approve](../../ship/references/merge.md#approve) section. Then refresh it and
+[Approve](../../shipit/references/merge.md#approve) section. Then refresh it and
 run the preflight. Report a policy error from the approve call as-is; do not
 retry or bypass it.

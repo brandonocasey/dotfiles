@@ -48,7 +48,7 @@ description template's required lines.
 Then read [public-writing.md](../../shared/public-writing.md), and the rule owner it
 links for each text kind you collected (code comments, docs, commit messages, MR/PR
 title and description). Where a kind's rules differ from public-writing.md, the kind's
-rules win. For example, ship step 3 asks how the change was verified, so one short
+rules win. For example, shipit step 3 asks how the change was verified, so one short
 verification line is not a "test runs" finding. In a repository the user does not own,
 the comment-density rule in comments.md wins.
 

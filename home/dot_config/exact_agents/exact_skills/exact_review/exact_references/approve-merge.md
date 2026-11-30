@@ -16,7 +16,7 @@ confirms every risk tier (step 2), and authorizes **Rebase with full auto** in
 [ci-and-conflicts.md](ci-and-conflicts.md).
 
 A fix pushed to the MR/PR, `--approve`, `--auto-merge`, or `--merge` is also the
-user's request to mark a draft MR/PR ready. This overrides the `ship` rule that
+user's request to mark a draft MR/PR ready. This overrides the `shipit` rule that
 leaves drafts alone. A fix run with no flag runs only steps 1–3 here.
 
 Run this step last: after step 5's fix loop when `--fix` applies, otherwise after step 3.
@@ -36,7 +36,7 @@ Run this step last: after step 5's fix loop when `--fix` applies, otherwise afte
    request is the confirmation.
 3. **Ready**: if the MR/PR is a draft, mark it ready and read the state back.
    - `agt pr update <number> --draft=false`; check `draft` in `agt pr view <number>`.
-   - Outside the checkout, pass the MR/PR URL as `<number>`, as in [merge.md](../../ship/references/merge.md). If it stays a draft, skip
+   - Outside the checkout, pass the MR/PR URL as `<number>`, as in [merge.md](../../shipit/references/merge.md). If it stays a draft, skip
      steps 5–6 and report it as a blocker.
 4. **Approve** (`--approve`): run `agt review publish --approve` on the review's store
    target, which records the approval at `HEAD_SHA` and posts no comment; the summary

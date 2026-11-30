@@ -1,6 +1,6 @@
 # Shared git flow — facts, commit gate, rules
 
-Shared by `land` and `ship`; not a skill.
+Shared by `land` and `shipit`; not a skill.
 
 ## Facts
 
@@ -16,9 +16,9 @@ git status --short --ignore-submodules=none             # dirty? (flag defeats d
 - `BRANCH` — current branch. `HEAD` here means a detached checkout (for example a review
   worktree): stop and ask which branch to use.
 - `TARGET` — for `land`, resolve **Local target name** in
-  [default-branch.md](default-branch.md); it never fetches. For `ship`, use
+  [default-branch.md](default-branch.md); it never fetches. For `shipit`, use
   the remote target from its setup step; no matching local branch is required.
-- `COMMIT_BASE` — `TARGET` for `land`; the fetched target commit ID for `ship`.
+- `COMMIT_BASE` — `TARGET` for `land`; the fetched target commit ID for `shipit`.
   Use this revision for the commit report below.
 - `IN_WORKTREE` — true if this checkout is a linked worktree (git-dir ≠ git-common-dir).
   Compare absolute paths: from a subdirectory of the main checkout, plain

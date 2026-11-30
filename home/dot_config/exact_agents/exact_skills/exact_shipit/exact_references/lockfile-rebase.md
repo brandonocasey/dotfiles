@@ -5,7 +5,7 @@
    first, so the lockfile conflict happens once.
 3. Resolve it with the base's lockfile, then run `npm install --package-lock-only`
    once (use the repo's package manager equivalent) and commit the result.
-4. Push per `ship` step 2: a squashed branch needs its
+4. Push per `shipit` step 2: a squashed branch needs its
    `--force-with-lease --force-if-includes` push.
 
 Do not re-apply each commit's lockfile delta by hand.

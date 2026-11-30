@@ -2,9 +2,9 @@
 
 ## Watch CI after shipping
 
-After each `ship` push, without waiting for its review, start one `agt ci wait` with a `OWNER/REPO#PR@HEAD_SHA`, `GROUP/PROJECT!IID@HEAD_SHA`, or (Forgejo, Gitea) `#PR@HEAD_SHA` target for each MR/PR this run shipped, at its last recorded `HEAD_SHA`, and `--timeout 3300`. It needs `agt` 0.10.0 or newer (`0.37.0` for Forgejo or Gitea; [agt.md](../../shared/agt.md)).
+After each `shipit` push, without waiting for its review, start one `agt ci wait` with a `OWNER/REPO#PR@HEAD_SHA`, `GROUP/PROJECT!IID@HEAD_SHA`, or (Forgejo, Gitea) `#PR@HEAD_SHA` target for each MR/PR this run shipped, at its last recorded `HEAD_SHA`, and `--timeout 3300`. It needs `agt` 0.10.0 or newer (`0.37.0` for Forgejo or Gitea; [agt.md](../../shared/agt.md)).
 Before starting it, stop any earlier CI watch this session started for the same MR/PR. A later push in the same task starts a new watch at the new head.
-Skip it, and give the reason in the report, for `ship --merge` (`merge.md` owns the watch), an explicit monitoring request, a user request not to watch, or a platform other than GitHub, GitLab, Forgejo, or Gitea.
+Skip it, and give the reason in the report, for `shipit --merge` (`merge.md` owns the watch), an explicit monitoring request, a user request not to watch, or a platform other than GitHub, GitLab, Forgejo, or Gitea.
 In Claude Code, run it as a background command in the main session; its exit is the only wake.
 Add no periodic wakes, monitor timeouts, or status checks, and never poll the same targets.
 On another harness, or when the harness cannot notify on exit, run it through one `cheap` agent under the wake rule in [monitoring.md](../../sub-agents/references/monitoring.md).
@@ -32,8 +32,8 @@ On Forgejo or Gitea, report failed checks without retrying or repairing (matchin
 3. Fix the error. Commit through the `commit` skill. Run the **Manual check** of
    `shared/git-flow.md` for the fix and run the delta review (`<watched head>..HEAD`)
    per [when-to-run.md](../../review/references/when-to-run.md) **Scope**. Push per
-   `ship` step 2, then restore any paused auto-merge per [auto-merge-pause.md](../../shared/auto-merge-pause.md).
-4. Run `ship` step 5 after the requested work ends.
+   `shipit` step 2, then restore any paused auto-merge per [auto-merge-pause.md](../../shared/auto-merge-pause.md).
+4. Run `shipit` step 5 after the requested work ends.
 
 Retries follow [ci-and-conflicts.md](../../review/references/ci-and-conflicts.md): a proven runner or service failure permits one retry of the failed jobs per run (`glab ci retry <job>` / `gh run rerun <run-id> --failed`). A second failure is real.
 

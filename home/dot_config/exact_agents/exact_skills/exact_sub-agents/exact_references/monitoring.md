@@ -22,7 +22,7 @@ On each wake, read the existing watcher's or process's output or status once; if
 Never start a second watcher or query the watched target directly.
 This applies only to waits; never add calls during active work to keep the cache warm.
 
-After `ship`, follow `ship`'s [ci-repair.md](../../ship/references/ci-repair.md).
+After `shipit`, follow `shipit`'s [ci-repair.md](../../shipit/references/ci-repair.md).
 Otherwise, never watch an MR/PR or pipeline for success unless the user asks; `pr-fix` counts as that request.
 "When it merges, do X" also counts. Start one watcher with a long `--timeout`.
 Run the queued action only when the watcher reports reason `merged`.

@@ -47,7 +47,7 @@ The invocation authorizes unattended work within
 read-only inspection, the smallest root-cause fix, the required local checks, a
 normal push, a rebase with a lease-protected force-push on the user's own
 branch, one eligible CI retry per run, a normal branch update on another
-author's branch, and CI watching. When another skill such as `ship` loads this
+author's branch, and CI watching. When another skill such as `shipit` loads this
 one, skip the rebase and force-push: use a normal branch update, or report the
 needed rebase. Under the `review` skill's full auto, rebase and force-push instead,
 per **Rebase with full auto** in

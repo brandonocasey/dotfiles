@@ -14,7 +14,7 @@ Each kind of text also has its own rules, which win where they differ:
 - Code comments: [comments.md](../code-standards/references/comments.md).
 - Docs: [write-docs](../write-docs/SKILL.md).
 - Commit messages: [commit](../commit/SKILL.md) **Format**.
-- MR/PR titles and descriptions: [ship](../ship/SKILL.md) step 3.
+- MR/PR titles and descriptions: [shipit](../shipit/SKILL.md) step 3.
 - Review comments: [output.md](../review/references/output.md).
 - Tickets: [ticket](../ticket/SKILL.md) **Ticket writing**.
 
