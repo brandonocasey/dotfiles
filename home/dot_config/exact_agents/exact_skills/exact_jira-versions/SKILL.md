@@ -4,8 +4,7 @@ name: jira-versions
 description: "Manage Jira fix-version lifecycle and ticket or MR/PR release assignments."
 ---
 
-The Atlassian MCP and `acli` cannot manage versions. Use `jira-api`
-(`~/.local/bin/jira-api`). It calls the Jira Cloud REST API v3 with curl.
+Use `jira-api` (`~/.local/bin/jira-api`) for all Jira work. It calls the Jira Cloud REST API v3 with curl.
 
 ## Setup
 
@@ -50,10 +49,9 @@ Output ends with `HTTP <code>`. `201` means created, `200` or `204` means ok.
 3. Read the ticket's `fixVersions`. Remove only the unreleased source version.
    Add the target and keep all other versions. To take a ticket out of the
    release, remove only the named version and add none.
-4. Write the new list with the Atlassian MCP `editJiraIssue`
-   (`fields: {"fixVersions": [{"name": "<name>"}, ...]}`); if the MCP fails, use
-   `jira-api PUT /issue/<KEY> '{"fields":{"fixVersions":[...]}}'`. This field replaces
-   the full list.
+4. Write the new list with
+   `jira-api PUT /issue/<KEY> '{"fields":{"fixVersions":[{"name":"<name>"}, ...]}}'`.
+   This field replaces the full list.
 5. If the project labels MRs/PRs by release, change the label. Get the label
    format from the project's release skill or docs:
    `agt pr update <n> --add-label <label> --remove-label <old>` (GitHub, GitLab, Forgejo, Gitea).

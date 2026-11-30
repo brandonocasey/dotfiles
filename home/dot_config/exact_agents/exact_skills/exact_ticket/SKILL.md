@@ -51,11 +51,11 @@ question. Never invent a key, project, status, or version.
     failed sync does not mean "no ticket".
   - The sync scope `involved` can miss issues. Read a key that is not in the
     local copy with `gh`, `glab`, or `fj`/`tea`.
-- Jira: the Atlassian MCP. If it fails, use `jira-api` per the Setup in
-  [jira-versions](../jira-versions/SKILL.md); `JIRA_EMAIL` comes from the
-  environment, as that Setup says.
+- Jira: `jira-api` per the Setup in [jira-versions](../jira-versions/SKILL.md);
+  `JIRA_EMAIL` comes from the environment, as that Setup says. The Atlassian
+  connectors are denied.
 - Jira fix versions: use [jira-versions](../jira-versions/SKILL.md) for any
-  fix-version work. The Atlassian MCP cannot create versions.
+  fix-version work.
 
 ## Steps (per MR/PR)
 

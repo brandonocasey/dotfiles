@@ -6,7 +6,7 @@ description: "Explicit-only: draft today's standup from Claude sessions, edit it
 
 1. **Draft.** Run `agent-standup`. On empty output, read the last lines of `${XDG_STATE_HOME:-$HOME/.local/state}/agents/standup/log`. `standup skipped` means no Claude session or GitLab activity
    today; say so and stop. Otherwise report the logged error and stop.
-   The draft cross-references Jira tickets through the attached MCPs and names the customer a fix is for when Slack or Jira show it. Drop any preamble line before the first italic project label.
+   The draft cross-references Jira tickets through `jira-api` and names the customer a fix is for when Slack or Jira show it. Drop any preamble line before the first italic project label.
 2. **Show.** Print the draft verbatim in a `text` code block, so the user sees
    the exact Slack markup. Under the block, add one line: the count of linked worktrees
    whose oldest unpushed commit is older than 14 days (read-only):
