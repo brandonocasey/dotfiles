@@ -34,9 +34,8 @@ parallel fetches share `FETCH_HEAD`.
   pinned as a branch.
 
 For a commit or range target, look for an open MR/PR by the authenticated user whose
-head is the pin's end commit: GitLab `glab mr list --author=@me --per-page 100 -F json`
-(match `sha`), GitHub `gh pr list --author @me --state open --limit 100 --json
-url,headRefOid` (match `headRefOid`). Report each match's URL as `writing MR/PR`. On no
+head is the pin's end commit: `agt pr list --mine` (open ones, at most 100; match
+`head_sha`). Report each match's `url` as `writing MR/PR`. On no
 match, another host, or a failed lookup, report none and continue. Only the
 `writing-reviewer` prompt names it, so its title and description get checked; the pin,
 checkout, store target, and code review stay as they are. Later setups of the same run
@@ -102,9 +101,9 @@ If the pinned diff is empty, report `empty` and stop.
   is missing, or the command fails.
 - Companion or linked MRs/PRs named in the request or description, as URLs.
 - Whether the authenticated user authored the MR/PR (`own: yes` or `own: no`).
-- Squash merge, as `squash: yes|no|unknown`. `yes`: GitLab `glab mr view <iid> -F json`
-  has `squash_on_merge` true; GitHub `gh pr view <n> --json autoMergeRequest` has
-  `mergeMethod` `SQUASH`, or `gh repo view <owner>/<repo> --json
+- Squash merge, as `squash: yes|no|unknown`. `yes`: `agt pr view <n>` has
+  `auto_merge_method` `squash`; GitLab `glab mr view <iid> -F json`
+  has `squash_on_merge` true; GitHub `gh repo view <owner>/<repo> --json
   squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed` shows squash as the only
   allowed method; or the repository rules state that MRs/PRs squash merge. `no`: GitHub
   `squashMergeAllowed` is false, or the rules state merge commits or rebase merges.

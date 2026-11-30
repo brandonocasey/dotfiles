@@ -13,6 +13,7 @@ The Atlassian MCP and `acli` cannot manage versions. Use `jira-api`
   the command line. When unset, stop and say so.
 - Set `JIRA_SITE` when the site is not the `jira-api` default.
 - The token comes from `JIRA_API_TOKEN` or `pass show api/jira`.
+- The MR/PR label step needs `agt` 0.40.1 or newer ([agt.md](../shared/agt.md)).
 - Check auth: `jira-api GET /myself` (expect `HTTP 200`). Its `accountId` is
   the current user.
 
@@ -54,12 +55,11 @@ Output ends with `HTTP <code>`. `201` means created, `200` or `204` means ok.
    `jira-api PUT /issue/<KEY> '{"fields":{"fixVersions":[...]}}'`. This field replaces
    the full list.
 5. If the project labels MRs/PRs by release, change the label. Get the label
-   format from the project's release skill or docs. GitLab:
-   `glab api --method PUT "projects/:id/merge_requests/<iid>" -f "add_labels=<label>" -f "remove_labels=<old>"`.
-   GitHub: `gh pr edit <n> --add-label <label> --remove-label <old>`.
+   format from the project's release skill or docs:
+   `agt pr update <n> --add-label <label> --remove-label <old>` (GitHub, GitLab, Forgejo, Gitea).
    Omit removal when the source label is absent or equals the target label; omit addition when taking a ticket out of a release.
    Other platforms are unsupported: tell the user and skip this step.
-6. Read the ticket and any changed MR/PR again to check the result.
+6. Read the ticket and any changed MR/PR again to check the result (`agt pr view <n>` lists `labels`).
 
 ## Rules
 

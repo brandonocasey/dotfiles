@@ -45,19 +45,23 @@ Read the evidence as follows:
 When a forge CLI is authenticated, add forge evidence:
 
 ```sh
-# GitHub
+# PRs/MRs whose head is the branch, open, merged or closed (GitHub, GitLab, Forgejo)
+agt pr list --branch <branch> --state all
+
+# Text search, which agt lacks. GitHub:
 gh pr list --state all --search "<branch>" --json number,title,state,url,headRefName,body
 gh pr list --state merged --base <target> --search "<ticket-key>" --json number,title,url
 
 # GitLab (any host; prefix with GITLAB_HOST=<host> when self-hosted)
-glab mr list --all --source-branch <branch> --output json
 glab mr list --all --search "<branch>" --output json
 glab mr list --merged --target-branch <target> --search "<ticket-key>" --output json
 ```
 
-GitLab fields map onto the same checks: `source_branch` → `headRefName`, `sha` → `headRefOid`,
-`target_branch` → `baseRefName`, `merged_at` → `mergedAt`, `closed_at` → `closedAt`,
-`web_url` → `url`, `iid` → `number`; `description` stands in for `body`.
+`agt pr list` prints `number`, `url`, `title`, `state` (`open`, `merged`, `closed`), `head_branch`,
+`head_sha`, and `base_branch`; it has no body or merge time. GitLab search fields map onto the
+same checks: `source_branch` → `headRefName`, `sha` → `headRefOid`, `target_branch` → `baseRefName`,
+`merged_at` → `mergedAt`, `closed_at` → `closedAt`, `web_url` → `url`, `iid` → `number`;
+`description` stands in for `body`.
 
 Look for a merged PR whose title, body, or head name references the branch or its ticket key, or
 uses words such as "supersedes", "replaces", or "reland". For a closed-without-merge PR, read its

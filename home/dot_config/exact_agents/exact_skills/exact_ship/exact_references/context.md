@@ -1,12 +1,14 @@
 ## 0. Detect context (always run first)
 
+The `agt pr` commands here need `agt` 0.40.1 or newer ([agt.md](../../shared/agt.md)).
+
 Establish the **Facts** of [git-flow.md](../../shared/git-flow.md) using these
 remote target details:
 
-- `HOST` — from `git remote get-url origin`: `gitlab.com` → `glab`; `github.com` → `gh`;
-  self-hosted GitLab → `glab` prefixed with `GITLAB_HOST=<host>`; Forgejo or Gitea
-  → `agt pr` (`agt` 0.37.0+ with a `tea` login; see [agt.md](../../shared/agt.md));
-  anything else → a matching CLI if installed, else the host's REST API with a token the user approves, else plain `git push`
+- `HOST` — from `git remote get-url origin`: GitHub, GitLab (self-hosted too), Forgejo, or
+  Gitea → `agt pr` (`list`, `view`, `create`, `update`; Forgejo and Gitea need a `tea` login,
+  see [agt.md](../../shared/agt.md)); anything else → a matching CLI if
+  installed, else the host's REST API with a token the user approves, else plain `git push`
   and use the create-MR/PR URL the remote prints on push.
 - `TICKET` — issue/ticket key (e.g. `PUBS-1234`) from the branch name or unpushed commit
   subjects. Unset if none. Also read the repo's conventions for a rule that gives one kind
@@ -21,8 +23,8 @@ remote target details:
 - `REMOTE_DEFAULT` — resolve `origin` through **Remote default name** in
   [default-branch.md](../../shared/default-branch.md).
 - `EXISTING` — find an open MR/PR for `BRANCH` before selecting its target
-  (`glab mr list --source-branch <BRANCH>` / `gh pr list --head <BRANCH>` / `agt pr list` on Forgejo or Gitea).
-  Read its base branch. A failed lookup does not establish that none exists.
+  (`agt pr list --branch <BRANCH>`, which lists open ones).
+  Read its `base_branch`. A failed lookup does not establish that none exists.
 - `TARGET` — the user's explicit target, otherwise `EXISTING`'s base, otherwise
   the verified parent branch for dependent work, otherwise `REMOTE_DEFAULT`.
   For dependent work, read [dependent-branches.md](../../shared/dependent-branches.md).

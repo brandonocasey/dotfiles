@@ -1,5 +1,7 @@
 # Ship through merge
 
+This needs `agt` 0.40.1 or newer ([agt.md](../../shared/agt.md)).
+
 `ship --merge` authorizes shipping, enabling auto-merge, and watching this
 task's MRs/PRs until merged or blocked. `ship --approve` authorizes approval at
 the reviewed head. Neither authorizes marking drafts ready, policy changes, or
@@ -11,8 +13,9 @@ before any mutation. Ordinary `ship` still supports that platform.
 
 After shipping, use the last `HEAD_SHA` from `ship` step 2, after any review fix push.
 Inspect the MR/PR at that head: draft state, fork state, and auto-merge
-configuration. Keep an existing merge method. Otherwise use the user's method
-or the repository convention, checked against its enabled methods.
+configuration. `agt pr view <number>` gives `draft`, `head_sha`, `auto_merge` with
+its method, `queue`, and `mergeable`. Keep an existing merge method. Otherwise use the
+user's method or the repository convention, checked against its enabled methods.
 If several methods remain possible, ask for the method before enabling auto-merge.
 Report a draft, fork, or unavailable auto-merge permission as a blocker.
 
@@ -21,25 +24,31 @@ Report a draft, fork, or unavailable auto-merge permission as a blocker.
 When `ship` runs a review, enable auto-merge only after the review ends, any fix
 push lands, and no blocking finding remains. CI could otherwise merge unreviewed
 code. A method recorded by [auto-merge-pause.md](../../shared/auto-merge-pause.md)
-counts as the existing method. For a chain of dependent PRs on GitHub, do not
+counts as the existing method; `agt pr auto-merge on <number> --sha <HEAD_SHA>`
+re-enables it. For a chain of dependent PRs on GitHub, do not
 enable auto-merge. For a GitLab chain, enable it only on an MR that targets the
 default branch: the bottom MR first, then each child after its parent merges
 and it is retargeted. Merge per **Chains of dependent MRs/PRs** in
 [dependent-branches.md](../../shared/dependent-branches.md).
 
-- GitHub: `gh pr merge <number> --auto --match-head-commit <HEAD_SHA>` with the
-  selected `--merge`, `--squash`, or `--rebase` flag. It merges at once when
-  all required checks already pass; report that.
-- GitLab: `glab mr merge <iid> --auto-merge --sha <HEAD_SHA> --yes`, plus
-  `--squash` or `--rebase` when selected. It merges at once when no pipeline
-  is running. Read the state back with `glab mr view <iid> -F json` and
-  report it.
-- Forgejo or Gitea: `agt pr merge <number> --auto --sha <HEAD_SHA>`, plus `--method merge|squash|rebase`
-  when selected. It schedules the merge for when checks succeed, and the PR never reports
+`agt pr merge <number> --auto --sha <HEAD_SHA>`, plus `--method merge|squash|rebase`
+when selected. It refuses a head other than `<HEAD_SHA>`, and its output is the
+MR/PR read back: report `auto_merge`, `auto_merge_method`, and `state`.
+
+- GitHub: `--method` is required unless auto-merge was already on. It merges at
+  once when all required checks already pass, unless the base requires a merge
+  queue (then it queues the PR); report that.
+- GitLab: it merges at once when no pipeline is running. agt cannot rebase on
+  merge, and refuses `--method merge` when the MR has squash on. For a selected
+  rebase, run `glab mr merge <iid> --auto-merge --rebase --sha <HEAD_SHA> --yes`,
+  then read the state back with `agt pr view <iid>`.
+- Forgejo or Gitea: it schedules the merge for when checks succeed, and the PR never reports
   auto-merge state: read the PR back with `agt pr view <number>`, where `auto_merge` stays `unknown`,
   and report the schedule as unverified.
 
-Outside the repository's checkout, add `-R <owner/repo>` or `-R <group/project>`.
+Outside the repository's checkout, pass the MR/PR URL as `<number>`. The GitLab
+rebase command takes `-R <group/project>` there, and `GITLAB_HOST=<host>` for a
+self-hosted GitLab.
 Never use `--admin`, `--delete-branch`, or `--remove-source-branch`.
 A changed head requires a fresh inspection. Report a blocked command and its
 reason in one line.
