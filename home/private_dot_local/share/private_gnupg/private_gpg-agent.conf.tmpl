@@ -4,3 +4,6 @@ pinentry-program /opt/homebrew/bin/pinentry-tty
 # Match ssh AddKeysToAgent 30d so pass stays unlocked as long as ssh keys.
 default-cache-ttl 2592000
 max-cache-ttl 2592000
+# The log shows what ends the agent early, which drops the cached passphrase.
+verbose
+log-file {{ .chezmoi.homeDir }}/.local/state/gnupg/gpg-agent.log
