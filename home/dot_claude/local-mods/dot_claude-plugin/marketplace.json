@@ -1,5 +1,8 @@
 {
   "name": "local-mods",
   "owner": { "name": "bcasey" },
-  "plugins": [{ "name": "context-lean", "source": "./context-lean" }]
+  "plugins": [
+    { "name": "context-lean", "source": "./context-lean" },
+    { "name": "subagent-row", "source": "./subagent-row" }
+  ]
 }

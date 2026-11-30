@@ -554,14 +554,11 @@ managed=$(
     "command": "bash ~/.claude/statusline-command.sh",
     "refreshInterval": 15
   },
-  "subagentStatusLine": {
-    "type": "command",
-    "command": "bash ~/.claude/subagent-statusline-command.sh"
-  },
   "enabledPlugins": {
     "playwright@claude-plugins-official": false,
     "frontend-design@claude-plugins-official": false,
     "context-lean@local-mods": true,
+    "subagent-row@local-mods": true,
     "cc-plugin-sec-default@builtin": false,
     "typescript-lsp@claude-plugins-official": true,
     "pyright-lsp@claude-plugins-official": true,
