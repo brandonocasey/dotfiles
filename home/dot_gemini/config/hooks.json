@@ -14,5 +14,21 @@
         "timeout": 5
       }
     ]
+  },
+  "tmux-bell": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "sh ~/.claude/hooks/tmux-bell.sh working agy",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "sh ~/.claude/hooks/tmux-bell.sh input agy",
+        "timeout": 5
+      }
+    ]
   }
 }

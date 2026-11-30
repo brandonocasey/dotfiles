@@ -12,10 +12,15 @@
 # another program (an editor, a ! command) holds the pane's terminal.
 state=${1:-input}
 kind=${2:-claude}
-[ "${CLAUDE_CODE_SESSION_ATTENDED:-1}" = 0 ] && exit 0
+# agy hooks are synchronous and expect {} on stdout.
+agy_exit() {
+  [ "$kind" = agy ] && printf '{}\n'
+  exit 0
+}
+[ "${CLAUDE_CODE_SESSION_ATTENDED:-1}" = 0 ] && agy_exit
 [ "$kind" = codex ] && [ -n "${CLAUDECODE:-}" ] && exit 0
-[ -n "$TMUX_PANE" ] || exit 0
-tmux_command=$(sh "$HOME/.config/tmux/scripts/tmux-client.sh" 2>/dev/null) || exit 0
+[ -n "$TMUX_PANE" ] || agy_exit
+tmux_command=$(sh "$HOME/.config/tmux/scripts/tmux-client.sh" 2>/dev/null) || agy_exit
 
 # Codex runs each command in a new session, without the pane's terminal; its MCP
 # servers keep that terminal. Prints the PIDs of commands of Codex process $1
@@ -75,4 +80,4 @@ clear) "$tmux_command" set-option -p -u -t "$TMUX_PANE" @agent_state \; set-opti
 *) "$tmux_command" set-option -p -t "$TMUX_PANE" @agent_state "$state" \; set-option -p -t "$TMUX_PANE" @agent_kind "$kind" 2>/dev/null ;;
 esac
 [ "$state" = input ] && ring
-exit 0
+agy_exit

@@ -5,7 +5,7 @@
 # when any pane needs input, else a yellow ● when any pane waits with
 # background work running, else a green ● when any pane works. Then
 # come its project (green, from project.sh on the active pane's directory)
-# and the agents it runs (claude, codex), from tmux.conf's @agent_tool.
+# and the agents it runs (claude, codex, agy), from tmux.conf's @agent_tool.
 # It reads the state from the colors in tmux.conf's @agent_status; keep them in
 # sync. The state follows a tab, so the picker passes only the part before it on.
 # Usage: sesh-list.sh list [sesh list flags]
