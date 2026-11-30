@@ -586,7 +586,8 @@ def problems(cmd: str, background: bool) -> list[Problem]:
             if seconds >= 10 and READ_CMD.search(fg, m.end()):
                 found.append(Problem(
                     f"Sleep-then-check polling (sleep {m.group(1)}{m.group(2)}, then a read). "
-                    "Wait for the job's exit notification, or run agt wait with "
+                    "Wait for the job's exit notification, or run "
+                    "agt wait --timeout <seconds> -- <check command> with "
                     "run_in_background: true and stop; it wakes you when it exits.",
                     [], True, "It slept, then checked a file."
                 ))
@@ -596,7 +597,9 @@ def problems(cmd: str, background: bool) -> list[Problem]:
         if waits:
             found.append(Problem(
                 "agt wait in the foreground blocks this turn. Rerun it with "
-                "run_in_background: true and stop; it wakes you when it exits.",
+                "run_in_background: true and stop; it wakes you when it exits. "
+                "Form for plain agt wait: agt wait --timeout <seconds> -- <check command>. "
+                "agt ci wait keeps its own arguments; do not wrap it in agt wait.",
                 drop_wait_amp(code, fg, waits), True, "agt wait in the foreground blocks the turn."
             ))
         if GH_WATCH.search(fg):
