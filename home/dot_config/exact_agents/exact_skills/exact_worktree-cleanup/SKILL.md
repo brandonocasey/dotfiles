@@ -26,9 +26,10 @@ each target was retained. "PR" means a GitHub pull request or GitLab merge reque
   worktree it kept, except under the confirmations below.
 - Pass `--offline` only when the forge is unreachable; the plan then trusts local ancestry only.
   Pass `--all-repos` only when the user asked for every repository. Always pass `--dirty` and
-  `--recent`: they only lift guards on merged rows, and the snapshot backup keeps their tracked
-  changes. `--dirty` also lets worktrees go whose `untracked_lost` or `ignored_lost` is not empty,
-  since no backup keeps those files; list both for each row in the plan preview.
+  `--recent`: they only lift guards on landed rows, and the snapshot backup keeps their tracked
+  changes. `--dirty` also lets worktrees go whose `untracked_lost` is not empty, since no backup
+  keeps those files; list it for each row in the plan preview. Ignored files never keep a worktree:
+  agt removes them with it, and `ignored_lost` is for information only, listed per row.
   Report each removed dirty worktree's
   changed files with its backup id.
 - When removal fails with "does not point back", the worktree belongs to another clone: its
@@ -75,11 +76,18 @@ Record the checkout in which the skill is running. Resolve **Local target name**
 
 The plan lists under `worktrees`, per repository, `remove` and `delete` candidates (each with its `verdict`,
 `evidence`, and exact `action`), `kept` rows with reasons, and `warnings`. The verdicts are `merged`,
-`squash-merged`, `open`, `closed`, `diverged`, `unknown`, and `unmerged`. A worktree is kept as `dirty`,
+`squash-merged`, `matched`, `open`, `closed`, `diverged`, `unknown`, and `unmerged`. `matched` means every
+commit of the branch has a commit on the default branch with the same author, subject, and changed files,
+whatever its id (rebase, cherry-pick); it counts as landed. A worktree is kept as `dirty`,
 `recent`, locked, in use by another process or Claude Code session, or holding a submodule `remove`
 refuses. The calling session's own processes do not keep a worktree: agt lists them under the
 repository's `warnings` with `(of the calling session)`. Take every `kept` row as a retained candidate. Also list worktrees (`agt worktree list`) and branches
 (`git branch --list`) the plan did not mention as explicit keeps, never omissions.
+
+Each repository also has `caches` rows: inactive worktrees that stay (nothing changed in 3 days,
+no process or session in them) with their ignored dependency and build-cache directories
+(`node_modules/`, `target/`, and the like) and `bytes`. The cleanup request approves them: only those
+directories go, and the worktree and branch stay. List each in the plan preview with its size.
 
 ### 3. Merge evidence
 
@@ -109,8 +117,8 @@ those task processes per
 [task-resources.md](../host-preflight/references/task-resources.md), or keep a worktree that a
 live preview still needs. Every `keep` row
 then goes through step 5. If the user asked for a dry run, show the step 5 assessment, ask
-nothing, and stop. Otherwise the `remove` and `delete` rows with verdict `merged` or
-`squash-merged` and an empty `untracked_lost` are approved by the cleanup request: run step 6 on
+nothing, and stop. Otherwise the `remove` and `delete` rows with verdict `merged`,
+`squash-merged`, or `matched` and an empty `untracked_lost` are approved by the cleanup request: run step 6 on
 them without asking. Ask approval only for the other rows (naming each one's `untracked_lost`
 files) and exceptions, in the same message as the step 5 question
 when step 5 asks one. Include each named
@@ -134,7 +142,7 @@ Complete its assessment and required confirmations before removing retained cand
 ### 6. Remove
 
 Run the same plan flags with `--yes`, limited to the approved rows. Pass
-`--worktree` once for each approved branch or path. Never run a bare `--yes`: the plan may have
+`--worktree` once for each approved branch or path, including a `caches` row's worktree. Never run a bare `--yes`: the plan may have
 changed since the user approved it. Naming a branch also removes its worktree, because git cannot
 delete a checked-out branch. When the user approved the branch but not its worktree, ask before
 this step. With `--all-repos`, run this step inside each repository without
@@ -180,6 +188,7 @@ End with:
 
 - every removed worktree with its backup id and any detached HEAD details,
   and every deleted local branch with its tip;
+- every `caches` row cleared, with the freed `bytes`;
 - every removed review worktree grouped by PR, including duplicate paths for the same PR;
 - every retained candidate and the reason it was retained;
 - the step 5 verdict for every retained branch, with the evidence behind it and the tip SHA of
