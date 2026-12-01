@@ -1,6 +1,6 @@
 # Watch deploys
 
-Applies after every merge into a branch whose pipeline deploys or releases, and
+Never applies after a merge: do not watch the CI or deploy a merge starts. It applies
 after every deploy or release you start (a manual job, a release pipeline, a
 deploy script, a workflow dispatch), in any skill or none. Watching is read-only:
 start it without asking. Skip it only when the user says not to watch, and say so
@@ -8,7 +8,7 @@ in the report.
 
 ## Find the deploy
 
-Use the merge commit, or the commit the deploy runs on, as `SHA`.
+Use the commit the deploy runs on as `SHA`.
 
 - GitLab: `glab api "projects/:id/pipelines?sha=<SHA>"` lists its pipelines,
   including tag pipelines a release creates. List each one's jobs with
@@ -19,7 +19,7 @@ Use the merge commit, or the commit the deploy runs on, as `SHA`.
   publish, or that use an environment, are the deploy.
 
 When no pipeline for `SHA` deploys, say `Deploy: none for <SHA>` and stop. When
-the pipeline has not started yet, look again once after CI for the merge starts.
+the pipeline has not started yet, look again once after CI for that commit starts.
 
 ## Watch
 
