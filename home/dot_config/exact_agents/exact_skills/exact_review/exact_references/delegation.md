@@ -1,9 +1,9 @@
 ## Delegation
 
-- Always use one `reviewer` per target on the `reviewer` role's pinned model and
-  effort (`claude-opus-5-5`, `xhigh` in Claude Code; `gpt-6-astra`, `xhigh` in
-  Codex), for both full reviews and fix checks. Never downgrade it or fan out
-  multiple code reviewers.
+- Use one `reviewer` per target and pass. In Claude Code, follow the
+  [review model rule](../../sub-agents/references/roles.md#claude-code-review-model).
+  In Codex, follow the [reviewer role pin and overrides](../../sub-agents/references/roles.md#roles).
+  Keep the selected model and effort for the pass.
 - The `writing-reviewer` runs once per target in the first cycle's full review,
   started with the tester, and once more in loop.md's writing pass. It is cheap
   (Haiku `xhigh`) and never sets the risk tier.

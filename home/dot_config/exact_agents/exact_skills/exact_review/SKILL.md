@@ -59,11 +59,8 @@ later passes).
   [output.md](references/output.md). On `empty`, say there is nothing to review; on a blocker, report it to the user. Then stop.
 - Start the testing stage in [testing.md](references/testing.md) and the code
   reviewer in the same turn. Its **Stage order** owns when fixes may start.
-- Start one `reviewer` per target with the filled prompt verbatim, using the
-  `reviewer` role's pinned model and effort (`claude-opus-5-5`, `xhigh` in Claude
-  Code; `gpt-6-astra`, `xhigh` in Codex) per `sub-agents`
-  [roles.md](../sub-agents/references/roles.md) (only an explicit user model
-  override changes it).
+- Start one `reviewer` per target with the filled prompt verbatim. Select its
+  model and effort per [Delegation](references/delegation.md).
 - In the first cycle's full review only, also start one `writing-reviewer` per target with
   setup.md's writing prompt verbatim, in the same turn as the first `tester` and the
   code reviewer, or before testing.md's inline checks when no tester runs. It reviews

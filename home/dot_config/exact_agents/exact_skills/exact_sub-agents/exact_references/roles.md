@@ -2,10 +2,18 @@
 
 ## Overrides (check first)
 
-- A user-named model overrides the role's pin. Keep the role that fits the work; override only its model and effort.
+- A user-named model overrides the role's pin, subject to [Claude Code review model](#claude-code-review-model). Keep the role that fits the work; override only its model and effort.
 - Read effort shorthand: `lo`/`low` low, `med`/`medium` medium, `hi`/`high` high, `xhigh`/`x high` xhigh, `max` max.
 - Use a user-named custom harness agent. Check the loaded roster; ask if the name is unknown.
 - Use a user-requested external tool or agent instead of a sub-agent. Verify its output before acting.
+
+## Claude Code review model
+
+Use [review setup's assessed risk](../../review/references/setup.md#5-risk-tier)
+for the current pass. For `high`, start the `reviewer` with the Agent tool's
+`model: opus` override. For `low` or `medium`, omit the model override and use the
+role's Sonnet default. Both use the role's `xhigh` effort. This rule owns model
+selection for Claude Code review passes.
 
 ## Roles
 
@@ -28,7 +36,7 @@ Workflow `agent()` calls follow [workflows.md](workflows.md#agents).
 | `worker` | Design, debugging, implementation, orchestrated parts, research synthesis | claude-sonnet-5-5, high; default sonnet. Pass `model: opus` only for a design decision with no written plan, or a root-cause hunt after a sonnet worker failed once. Never for review fixes, finishing a PR, CI edits, or commit splitting | gpt-6.1-sol, high |
 | `tester` | Run checks, manual cases, and UX checks; inspect failures and validate evidence; the `review` skill runs it with every review; changes no tracked files | claude-haiku-5-5, high | gpt-6.1-sol, high |
 | `consult` | Main-session escalation, design critique, and open-question picks only; read-only | claude-opus-5-5, xhigh | gpt-6-astra, xhigh |
-| `reviewer` | Independent adversarial review of a change; the `review` skill runs it for every review; read-only | claude-opus-5-5, xhigh | gpt-6-astra, xhigh |
+| `reviewer` | Independent adversarial review of a change; the `review` skill runs it for every review; read-only | claude-sonnet-5-5, xhigh; see [review model](#claude-code-review-model) | gpt-6-astra, xhigh |
 | `writing-reviewer` | Check the public text of a change (docs, code comments, commit messages, MR/PR title and description) against the writing rules; the `review` skill starts it beside the reviewer in the first full review; read-only | claude-haiku-5-5, xhigh | gpt-6-luna, xhigh |
 
 Routing:

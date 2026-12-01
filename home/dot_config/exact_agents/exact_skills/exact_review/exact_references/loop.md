@@ -14,13 +14,12 @@ one full review and up to 3 fix checks. A pass is a full review or a fix check. 
 2. **Fix check.** Run only when the previous pass fixed a major finding or a test
    failure the change caused ([testing.md](testing.md) step 6). The fixes were
    retested before their commit ([fix.md](fix.md) step 4). Continue the same
-   `reviewer` when the harness supports it (Claude Code: `SendMessage`) and its last
-   turn ended under 5 minutes ago; otherwise start a fresh `reviewer` on the delta with
-   surrounding context, since continuing after the cache expires rewrites its whole
-   context. After one failed continuation, start a fresh `reviewer` for that cycle's
-   remaining fix checks. Fresh fix-check reviewers keep the `reviewer` role's pinned
-   model and effort (`claude-opus-5-5`, `xhigh` in Claude Code; `gpt-6-astra`, `xhigh`
-   in Codex). Send the reviewer:
+   `reviewer` when the harness supports it (Claude Code: `SendMessage`), its last
+   turn ended under 5 minutes ago, and its model and effort match this pass's
+   selection per [Delegation](delegation.md). Otherwise start a fresh `reviewer`
+   on the delta with surrounding context. Continuing after the cache expires
+   rewrites its whole context. After one failed continuation, start a fresh
+   `reviewer` for that cycle's remaining fix checks. Send the reviewer:
    - the output of `agt review list --run <run> --cycle <n> --format prompt`
      ([store.md](store.md)): every surviving finding from this cycle, from any reviewer,
      with its applied fix, and each killed finding with its one-line reason;
