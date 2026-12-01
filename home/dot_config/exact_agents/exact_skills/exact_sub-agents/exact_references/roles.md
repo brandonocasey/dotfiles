@@ -15,6 +15,16 @@ for the current pass. For `high`, start the `reviewer` with the Agent tool's
 role's Sonnet default. Both use the role's `xhigh` effort. This rule owns model
 selection for Claude Code review passes.
 
+## Antigravity model defaults
+
+In Antigravity (`agy`), use native swarm agents for `worker` and `reviewer`.
+Pass `model: "Gemini 4 Neon (Low)"` when adding a `worker`, and
+`model: "Gemini 4 Neon (XHigh)"` when adding a `reviewer`.
+These are the user's model overrides; pass them explicitly instead of inheriting
+the coordinator's model. Read `~/.config/agents/agents/<role>.md` and include
+the role's task and boundaries in its spawn brief. These swarm roles do not
+require registered custom-agent files.
+
 ## Roles
 
 Name a role below for every spawn unless the user names another agent.
