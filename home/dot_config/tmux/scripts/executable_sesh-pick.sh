@@ -4,6 +4,26 @@
 # fzf --tmux, not fzf-tmux -p: tmux starts the latter's popup through
 # default-shell (fish), and loading its config delays the picker.
 list=~/.config/tmux/scripts/sesh-list.sh
+# run-shell drops stderr and shows only "returned N". On failure, keep the
+# trace in a log and show its last error line in the status bar instead.
+log=${XDG_STATE_HOME:-$HOME/.local/state}/tmux/sesh-pick.log
+trace=$(mktemp "${TMPDIR:-/tmp}/sesh-pick.XXXXXX") || exit
+exec 2>"$trace"
+on_exit() {
+  rc=$?
+  set +x
+  if [ "$rc" -ne 0 ]; then
+    mkdir -p "${log%/*}"
+    { printf -- '--- %s rc=%s\n' "$(date '+%F %T')" "$rc"; cat "$trace"; } >>"$log"
+    esc=$(printf '\033')
+    reason=$(sed "s/$esc\[[0-9;]*m//g" "$trace" | grep -Ev '^\+|^[[:space:]]*(ERROR)?[[:space:]]*$' | tail -1 | tr -s ' ')
+    tmux display-message "sesh-pick failed (rc $rc):${reason:- no message}  log: $log"
+  fi
+  rm -f "$trace"
+  exit 0
+}
+trap on_exit EXIT
+set -x
 # The popup gets keys before tmux does, so fzf binds tmux.conf's prefix + C
 # itself. ctrl-b turns C on until the search text changes.
 new_session=:new-session
@@ -28,4 +48,6 @@ if [ "$query" = "$new_session" ]; then
   exit
 fi
 choice=$(printf '%s\n' "$picked" | sed -n 2p | cut -f1)
+# Esc or Enter with no match leaves no picked row.
+[ -n "$choice" ] || exit 0
 sesh connect "$choice"
