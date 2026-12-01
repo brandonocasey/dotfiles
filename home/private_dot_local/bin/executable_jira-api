@@ -12,22 +12,23 @@ if [ $# -lt 2 ]; then
     exit 2
 fi
 
-if [ -z "$JIRA_EMAIL" ]; then
-    echo "Error: JIRA_EMAIL not set." >&2
-    exit 1
-fi
+# Fills an unset variable from the first line of a pass entry, or exits.
+require_from_pass() {
+    local name=$1 entry=$2
 
-if [ -z "$JIRA_API_TOKEN" ]; then
-    if command -v pass &>/dev/null; then
-        JIRA_API_TOKEN=$(pass show api/jira 2>/dev/null | head -1)
+    if [ -z "${!name}" ] && command -v pass &>/dev/null; then
+        printf -v "$name" '%s' "$(pass show "$entry" 2>/dev/null | head -1)"
     fi
 
-    if [ -z "$JIRA_API_TOKEN" ]; then
-        echo "Error: JIRA_API_TOKEN not set and could not retrieve from pass." >&2
-        echo "Either set JIRA_API_TOKEN or run: pass insert api/jira" >&2
+    if [ -z "${!name}" ]; then
+        echo "Error: $name not set and could not retrieve from pass." >&2
+        echo "Either set $name or run: pass insert $entry" >&2
         exit 1
     fi
-fi
+}
+
+require_from_pass JIRA_EMAIL api/jira-email
+require_from_pass JIRA_API_TOKEN api/jira
 
 method=$1
 path=${2#/}

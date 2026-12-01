@@ -8,8 +8,9 @@ Use `jira-api` (`~/.local/bin/jira-api`) for all Jira work. It calls the Jira Cl
 
 ## Setup
 
-- `JIRA_EMAIL` comes from the environment (Claude and Codex set it). Never prefix it on
-  the command line. When unset, stop and say so.
+- `JIRA_EMAIL` comes from the environment (Claude and Codex set it), else `jira-api`
+  reads `pass show api/jira-email`. Never prefix it on the command line. When
+  `jira-api` reports it missing, stop and say so.
 - Set `JIRA_SITE` when the site is not the `jira-api` default.
 - The token comes from `JIRA_API_TOKEN` or `pass show api/jira`.
 - The MR/PR label step needs `agt` 0.40.1 or newer ([agt.md](../shared/agt.md)).
