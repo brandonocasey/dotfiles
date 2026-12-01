@@ -1,5 +1,6 @@
-# Start gpg-agent from the login shell, so it never carries an agent session's
-# CLAUDE_PID: `agt cleanup` stops such processes a day after their session
-# ends, which drops the cached passphrases. Does nothing while an agent runs.
+# Start gpg-agent when fish starts, so it usually runs outside agent sessions.
+# One started inside a session carries its CLAUDE_PID, and `agt cleanup` stops
+# it once it is a day old and that session has ended, which drops the cached
+# passphrases.
 type -q gpgconf
 and gpgconf --launch gpg-agent
