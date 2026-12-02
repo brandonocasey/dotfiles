@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+[ "${TAKEHELM_VM:-}" = "1" ] && exit 0
 # Makes the brew-installed fish the login shell. The Dockerfile does this itself.
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin"
 

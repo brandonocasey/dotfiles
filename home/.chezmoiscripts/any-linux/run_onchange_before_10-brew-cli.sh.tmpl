@@ -3,6 +3,7 @@
 # cli.Brewfile {{ include ".chezmoiscripts/.brew/cli.Brewfile" | sha256sum }}
 # brew-env.sh {{ include ".chezmoiscripts/.brew/brew-env.sh" | sha256sum }}
 set -euo pipefail
+[ "${TAKEHELM_VM:-}" = "1" ] && exit 0
 
 . "$CHEZMOI_SOURCE_DIR/.chezmoiscripts/.brew/brew-env.sh"
 

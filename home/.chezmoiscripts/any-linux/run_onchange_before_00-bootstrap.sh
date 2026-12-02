@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+[ "${TAKEHELM_VM:-}" = "1" ] && exit 0
 # Base toolchain and Homebrew itself. Packages live in ../.brew/*.Brewfile and
 # install from their own scripts, so a package edit never reruns this.
 UNAME="$(uname)"

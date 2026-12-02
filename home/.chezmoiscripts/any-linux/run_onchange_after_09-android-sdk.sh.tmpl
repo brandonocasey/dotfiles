@@ -7,6 +7,7 @@
 # adb: {{ lookPath "adb" | not | not }}, android: {{ lookPath "android" | not | not }}
 # emulator: {{ stat (joinPath $data "android/sdk/emulator/emulator") | not | not }}, base AVD: {{ stat (joinPath $data "android/avd/android-base.ini") | not | not }}
 set -euo pipefail
+[ "${TAKEHELM_VM:-}" = "1" ] && exit 0
 
 API=36
 
