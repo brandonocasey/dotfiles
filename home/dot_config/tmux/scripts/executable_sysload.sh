@@ -3,8 +3,9 @@
 # free disk space in GB, on macOS and Linux.
 case $(uname) in
 Darwin)
-  # the first top sample averages since boot, so take the second, one second later
-  cpu=$(top -l 2 -n 0 -s 1 | awk '/CPU usage/ {v = $7} END {sub("%", "", v); printf "%d", 100 - v}')
+  # iostat is far lighter than top; its first sample averages since boot, so take the
+  # second, one second later. The idle percent is the fourth field from the end (before the 3 load averages).
+  cpu=$(iostat -C -c 2 -w 1 | awk 'END {printf "%d", 100 - $(NF - 3)}')
   mem=$(memory_pressure -Q | awk '/free percentage/ {sub("%", "", $NF); print 100 - $NF}')
   # user files live on the Data volume; the read-only system volume at / reports misleading usage
   vol=/System/Volumes/Data
