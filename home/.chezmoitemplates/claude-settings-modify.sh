@@ -186,7 +186,7 @@ managed=$(
     ]
   },
   "model": "sonnet",
-  "autoCompactWindow": 433000,
+  "autoCompactWindow": 400000,
   "idleCompaction": true,
   "promptCacheTtl": "1h",
   "env": {
