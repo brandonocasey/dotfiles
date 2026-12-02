@@ -562,13 +562,20 @@ managed=$(
     "cc-plugin-sec-default@builtin": false,
     "typescript-lsp@claude-plugins-official": true,
     "pyright-lsp@claude-plugins-official": true,
-    "rust-analyzer-lsp@claude-plugins-official": true
+    "rust-analyzer-lsp@claude-plugins-official": true,
+    "prompt-rail@oikon48": true
   },
   "extraKnownMarketplaces": {
     "local-mods": {
       "source": {
         "source": "directory",
         "path": "{{ .chezmoi.homeDir }}/.claude/local-mods"
+      }
+    },
+    "oikon48": {
+      "source": {
+        "source": "github",
+        "repo": "oikon48/prompt-rail"
       }
     }
   },
