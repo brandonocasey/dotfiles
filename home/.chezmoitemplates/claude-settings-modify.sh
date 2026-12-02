@@ -185,7 +185,7 @@ managed=$(
       "When the user asked to test on a LAN device in this session: serve a repo dev server, a local build, or a test page in a scratch directory under <worktree>/.cache/agents/scratch/ or ~/.cache/agents/scratch/ on 0.0.0.0. A static file server never serves a repo root or home directory. Stop the server when testing ends."
     ]
   },
-  "model": "sonnet",
+  "model": "claude-sonnet-5-5",
   "autoCompactWindow": 400000,
   "idleCompaction": true,
   "promptCacheTtl": "1h",
@@ -196,6 +196,7 @@ managed=$(
     "LEFTHOOK_OUTPUT": "failure,summary",
     "NO_COLOR": "1",
     "CLAUDE_CODE_SUBAGENT_MODEL": "claude-sonnet-5-5",
+    "CLAUDE_CODE_SUBAGENT_EFFORT": "medium",
     "CLAUDE_CODE_TMPDIR": "{{ .chezmoi.homeDir }}/.cache/claude-tmp"
 {{- if eq .chezmoi.os "darwin" }},
     "CHROME_BIN": "{{ .chezmoi.homeDir }}/.local/bin/chrome-for-testing"
@@ -581,9 +582,9 @@ managed=$(
   },
   "feedbackSurveyRate": 0,
   "syntaxHighlightingDisabled": true,
-  "effortLevel": "high",
+  "effortLevel": "medium",
   "modelSettings": {
-    "claude-sonnet-5-5": { "effortLevel": "high" },
+    "claude-sonnet-5-5": { "effortLevel": "medium" },
     "claude-opus-5-5": { "effortLevel": "medium" },
     "claude-haiku-5-5": { "effortLevel": "xhigh" }
   },

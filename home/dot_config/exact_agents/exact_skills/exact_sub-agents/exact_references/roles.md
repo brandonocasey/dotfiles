@@ -17,13 +17,22 @@ selection for Claude Code review passes.
 
 ## Antigravity model defaults
 
-In Antigravity (`agy`), use native swarm agents for `worker` and `reviewer`.
-Pass `model: "Gemini 4 Neon (Low)"` when adding a `worker`, and
-`model: "Gemini 4 Neon (XHigh)"` when adding a `reviewer`.
-These are the user's model overrides; pass them explicitly instead of inheriting
-the coordinator's model. Read `~/.config/agents/agents/<role>.md` and include
-the role's task and boundaries in its spawn brief. These swarm roles do not
-require registered custom-agent files.
+In Antigravity (`agy`), use native swarm agents for these roles.
+Pass the listed model explicitly when adding the agent.
+
+| Role | `model` |
+| --- | --- |
+| `cheap` | Gemini 4 Hydrogen (Low) |
+| `explorer` | Gemini 4 Hydrogen (Low) |
+| `worker` | Gemini 4 Neon (Low) |
+| `tester` | Gemini 4 Hydrogen (Medium) |
+| `consult` | Gemini 4 Neon (XHigh) |
+| `reviewer` | Gemini 4 Neon (XHigh) |
+| `writing-reviewer` | Gemini 4 Hydrogen (Low) |
+
+Read `~/.config/agents/agents/<role>.md` and include the role's task and
+boundaries in its spawn brief. The swarm uses these briefs without registered
+custom-agent files.
 
 ## Roles
 
@@ -43,9 +52,9 @@ Workflow `agent()` calls follow [workflows.md](workflows.md#agents).
 | --- | --- | --- | --- |
 | `cheap` | Named command execution, aggregation, formatting, extraction, counting, bulk replacement, factual lookup, watch-and-wait | claude-haiku-5-5, medium | gpt-6-luna, xhigh |
 | `explorer` | Locate usages and trace code paths; escalate to `worker` for judgement; read-only | claude-haiku-5-5, medium | gpt-6-luna, xhigh |
-| `worker` | Design, debugging, implementation, orchestrated parts, research synthesis | claude-sonnet-5-5, high; default sonnet. Pass `model: opus` only for a design decision with no written plan, or a root-cause hunt after a sonnet worker failed once. Never for review fixes, finishing a PR, CI edits, or commit splitting | gpt-6.2-sol, medium |
-| `tester` | Run checks, manual cases, and UX checks; inspect failures and validate evidence; the `review` skill runs it with every review; changes no tracked files | claude-haiku-5-5, high | gpt-6.1-sol, high |
-| `consult` | Main-session escalation, design critique, and open-question picks only; read-only | claude-opus-5-5, xhigh | gpt-6-astra, xhigh |
+| `worker` | Design, debugging, implementation, orchestrated parts, research synthesis | claude-sonnet-5-5, medium; default sonnet. Pass `model: opus` only for a design decision with no written plan, or a root-cause hunt after a sonnet worker failed once. Never for review fixes, finishing a PR, CI edits, or commit splitting | gpt-6.2-sol, medium |
+| `tester` | Run checks, manual cases, and UX checks; inspect failures and validate evidence; the `review` skill runs it with every review; changes no tracked files | claude-haiku-5-5, high | gpt-6-luna, xhigh |
+| `consult` | Main-session escalation, design critique, and open-question picks only; read-only | claude-opus-5-5, xhigh | gpt-6.2-astra, xhigh |
 | `reviewer` | Independent adversarial review of a change; the `review` skill runs it for every review; read-only | claude-sonnet-5-5, xhigh; see [review model](#claude-code-review-model) | gpt-6.2-sol, xhigh |
 | `writing-reviewer` | Check the public text of a change (docs, code comments, commit messages, MR/PR title and description) against the writing rules; the `review` skill starts it beside the reviewer in the first full review; read-only | claude-haiku-5-5, xhigh | gpt-6-luna, xhigh |
 
