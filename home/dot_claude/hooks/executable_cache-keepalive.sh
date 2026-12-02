@@ -3,7 +3,8 @@
 #   prompt: UserPromptSubmit hook; records the last prompt time.
 #   idle:   Notification idle_prompt hook with asyncRewake; sleeps, then exits 2
 #           to wake Claude for a one-word reply that reads the cache.
-#           Skips sessions with an active /goal (latest goal_status unmet).
+#           Skips sessions with an active /goal (latest goal_status unmet),
+#           sessions just idle-compacted, and resumes with no new message.
 #           Skips the wait while a usage limit stays used up past the ping, and
 #           stops after a ping that failed. Writes <sid>.ping ("ok" or "fail")
 #           for the status line; a new prompt clears it.
@@ -66,6 +67,19 @@ idle)
   [ -f "$transcript" ] || exit 0
   find "$state" -type f -mtime +2 -delete 2>/dev/null
   goal_active "$transcript" && exit 0
+
+  # Do nothing after an idle compaction (it rewrote the conversation, and its
+  # notice is the last entry) or on a resume with no new message (the last
+  # entry is old: the idle notification comes about a minute after a turn).
+  fresh_s=${CACHE_KEEPALIVE_FRESH:-600}
+  tail_state=$(tail -n 300 "$transcript" | jq -R -r 'fromjson?
+    | if .type == "system" and .subtype == "informational"
+        and ((.content // "") | startswith("Compacted while idle")) then "idle-compact"
+      elif .type == "user" or .type == "assistant"
+        then (.timestamp // "" | sub("\\.[0-9]+Z$"; "Z") | try fromdateiso8601 catch 0 | tostring)
+      else empty end' | tail -n 1)
+  [ "$tail_state" != idle-compact ] || exit 0
+  [ $(($(date +%s) - ${tail_state:-0})) -lt "$fresh_s" ] || exit 0
 
   # Skip when the latest cache write used the 5-minute TTL; a ping would only rewrite it.
   ttl_1h=$(tail -n 300 "$transcript" | jq -R -r 'fromjson?
