@@ -1,19 +1,19 @@
 #!/bin/sh
-# Feeds the sesh picker (sesh-pick.sh). Colors each tmux session's
-# name with its @session_color, as in the status line, and adds its
-# agent state after the name, colored like the window list: a red ●
-# when any pane needs input, else a yellow ● when any pane waits with
-# background work running, else a green ● when any pane works. Then
-# come its project (green, from project.sh on the active pane's directory)
-# and the agents it runs (claude, codex, agy), from tmux.conf's @agent_tool.
-# It reads the state from the colors in tmux.conf's @agent_status; keep them in
-# sync. The state follows a tab, so the picker passes only the part before it on.
+# Feeds the sesh picker (sesh-pick.sh). Each line is aligned columns, then a
+# tab and the sesh name: <indicator> <tool> <rootdir> <name>. The picker
+# searches the columns and passes only the name on. The indicator is the
+# agent state, colored like the window list: a red ● when any pane needs
+# input, else a yellow ● when any pane waits with background work running,
+# else a green ● when any pane works. The tool is the agents the session runs
+# (claude, codex, agy), from tmux.conf's @agent_tool; blank when none. The
+# rootdir (green) is project.sh on the active pane's directory. The name is
+# colored by @session_color, as in the status line.
+# The state comes from the colors in tmux.conf's @agent_status; keep them in sync.
 # Usage: sesh-list.sh list [sesh list flags]
 #        sesh-list.sh kill <picker line>
 case ${1:-} in
 kill)
-  name=$(printf '%s\n' "$2" | cut -f1)
-  name=${name#* }
+  name=${2#*"$(printf '\t')"}
   tmux kill-session -t "=$name"
   ;;
 list)
@@ -54,24 +54,26 @@ list)
       }
     }
     {
-      line = $0
-      name = line
-      gsub(/\033\[[0-9;]*m/, "", name)
-      sub(/^[^ ]* /, "", name)
+      name = $0
       c = color[name]
-      if (c ~ /^#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]$/ && substr(line, length(line) - length(name) + 1) == name)
-        line = sprintf("%s\033[38;2;%d;%d;%dm%s\033[39m", substr(line, 1, length(line) - length(name)),
-          hex(substr(c, 2, 2)), hex(substr(c, 4, 2)), hex(substr(c, 6, 2)), name)
-      dot = ""
-      if (state[name] == "input") dot = "\033[38;5;160m● "
-      else if (state[name] == "background") dot = "\033[38;5;178m● "
-      else if (state[name] == "working") dot = "\033[38;5;76m● "
-      key = (name in created) ? created[name] : 10000000000 + NR
-      pr = proj[name] == "" ? "" : "\033[38;5;76m" proj[name] (used[name] == "" ? "" : " ")
-      if (dot pr used[name] != "")
-        printf "%s\t%s\t%s%s\033[38;5;245m%s\033[0m\n", key, line, dot, pr, used[name]
-      else
-        printf "%s\t%s\n", key, line
+      line = name
+      if (c ~ /^#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]$/)
+        line = sprintf("\033[38;2;%d;%d;%dm%s\033[39m", hex(substr(c, 2, 2)), hex(substr(c, 4, 2)), hex(substr(c, 6, 2)), name)
+      row++
+      dot[row] = state[name] == "input" ? "\033[38;5;160m●" : state[name] == "background" ? "\033[38;5;178m●" : state[name] == "working" ? "\033[38;5;76m●" : " "
+      tool[row] = used[name]
+      root[row] = proj[name]
+      shown[row] = line
+      raw[row] = name
+      key[row] = (name in created) ? created[name] : 10000000000 + NR
+      if (length(tool[row]) > toolWidth) toolWidth = length(tool[row])
+      if (length(root[row]) > rootWidth) rootWidth = length(root[row])
+    }
+    END {
+      toolFmt = "%-" toolWidth "s"
+      rootFmt = "%-" rootWidth "s"
+      for (i = 1; i <= row; i++)
+        printf "%s\t%s\033[0m \033[38;5;245m" toolFmt "\033[0m \033[38;5;76m" rootFmt "\033[0m %s\t%s\n", key[i], dot[i], tool[i], root[i], shown[i], raw[i]
     }' | sort -n -s -k1,1 | cut -f2-
   ;;
 *) exit 2 ;;

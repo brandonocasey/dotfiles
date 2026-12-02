@@ -27,16 +27,16 @@ set -x
 # The popup gets keys before tmux does, so fzf binds tmux.conf's prefix + C
 # itself. ctrl-b turns C on until the search text changes.
 new_session=:new-session
-picked=$(sh "$list" list -t --icons | fzf --tmux center,80%,70% --print-query \
-  --no-sort --ansi --border-label ' sesh ' --prompt '🪟  ' \
+picked=$(sh "$list" list -t | fzf --tmux center,80%,70% --print-query \
+  --no-sort --ansi --delimiter '\t' --with-nth 1 --border-label ' sesh ' --prompt '🪟  ' \
   --header '  ^a all  ^t tmux  ^g configs  ^x zoxide  ^f find  ^d kill' \
   --bind 'tab:down,btab:up' \
-  --bind "ctrl-a:change-prompt(⚡  )+reload(sh $list list --icons)" \
-  --bind "ctrl-t:change-prompt(🪟  )+reload(sh $list list -t --icons)" \
-  --bind "ctrl-g:change-prompt(⚙️  )+reload(sh $list list -c --icons)" \
-  --bind "ctrl-x:change-prompt(📁  )+reload(sh $list list -z --icons)" \
+  --bind "ctrl-a:change-prompt(⚡  )+reload(sh $list list)" \
+  --bind "ctrl-t:change-prompt(🪟  )+reload(sh $list list -t)" \
+  --bind "ctrl-g:change-prompt(⚙️  )+reload(sh $list list -c)" \
+  --bind "ctrl-x:change-prompt(📁  )+reload(sh $list list -z)" \
   --bind 'ctrl-f:change-prompt(🔎  )+reload(fd -H -d 2 -t d -E .Trash . ~)' \
-  --bind "ctrl-d:execute(sh $list kill {})+change-prompt(🪟  )+reload(sh $list list -t --icons)" \
+  --bind "ctrl-d:execute(sh $list kill {})+change-prompt(🪟  )+reload(sh $list list -t)" \
   --bind 'start:unbind(C)' --bind 'change:unbind(C)' --bind 'ctrl-b:rebind(C)' \
   --bind "C:become(echo $new_session)")
 # --print-query puts the search text on line 1 and the picked row on line 2.
@@ -47,7 +47,9 @@ if [ "$query" = "$new_session" ]; then
   tmux switch-client -t "$session"
   exit
 fi
-choice=$(printf '%s\n' "$picked" | sed -n 2p | cut -f1)
+# The sesh name follows the tab; ctrl-f rows are plain paths without one.
+choice=$(printf '%s\n' "$picked" | sed -n 2p)
+choice=${choice#*"$(printf '\t')"}
 # Esc or Enter with no match leaves no picked row.
 [ -n "$choice" ] || exit 0
 sesh connect "$choice"
