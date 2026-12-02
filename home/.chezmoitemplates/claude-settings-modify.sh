@@ -591,6 +591,7 @@ managed=$(
   "autoMemoryEnabled": false,
   "skipDangerousModePermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
+  "autoContinueAtUsageLimit": true,
   "theme": "custom:onedark",
   "fileCheckpointingEnabled": true,
   "skipAutoPermissionPrompt": true,
