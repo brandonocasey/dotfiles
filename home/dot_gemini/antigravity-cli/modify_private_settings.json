@@ -1,25 +1,15 @@
-#!/bin/sh
-
-command -v jq >/dev/null 2>&1 || {
-  printf '%s\n' 'jq is required to update Antigravity CLI settings.' >&2
-  exit 1
-}
-
-# agy records trusted workspaces on each machine.
-# agy omits its default medium verbosity when saving settings.
-exec jq -s '
-  if length == 0 then {}
-  elif length == 1 and (.[0] | type == "object") then .[0]
-  else error("Expected a JSON object in Antigravity CLI settings")
-  end
-  | with_entries(select(.key == "trustedWorkspaces"))
-  + {
-    "model": "Gemini 4 Neon (Low)",
-    "statusLine": {
-      "type": "command",
-      "command": "~/.gemini/antigravity-cli/statusline.sh",
-      "enabled": true
-    },
-    "toolPermission": "always-proceed"
-  }
-'
+{{- /* chezmoi:modify-template */ -}}
+{{- $settings := dict
+  "model" "Gemini 4 Neon (Low)"
+  "statusLine" (dict "type" "command" "command" "~/.gemini/antigravity-cli/statusline.sh" "enabled" true)
+  "toolPermission" "always-proceed"
+-}}
+{{- $live := trimPrefix "\ufeff" .chezmoi.stdin | trim -}}
+{{- if $live -}}
+  {{- $settings = mustFromJson $live -}}
+  {{- if not (kindIs "map" $settings) -}}
+    {{- fail "Expected a JSON object in Antigravity CLI settings" -}}
+  {{- end -}}
+{{- end -}}
+{{- /* agy omits its default medium verbosity when saving settings. */ -}}
+{{ unset $settings "verbosity" | mustToPrettyJson }}
