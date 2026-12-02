@@ -11,7 +11,15 @@
 # The state comes from the colors in tmux.conf's @agent_status; keep them in sync.
 # Usage: sesh-list.sh list [sesh list flags]
 #        sesh-list.sh kill <picker line>
+#        sesh-list.sh tick <mode file>
 case ${1:-} in
+tick)
+  # Prints the fzf action that reloads the list on screen; the picker runs it
+  # every 15 seconds. The mode file holds that list's flags, or "find" for the
+  # fd list, which is not reloaded.
+  mode=$(cat "$2")
+  [ "$mode" = find ] || printf 'track-current+reload-sync(sh %s list %s)' "$0" "$mode"
+  ;;
 kill)
   name=${2#*"$(printf '\t')"}
   tmux kill-session -t "=$name"
