@@ -563,8 +563,7 @@ managed=$(
     "cc-plugin-sec-default@builtin": false,
     "typescript-lsp@claude-plugins-official": true,
     "pyright-lsp@claude-plugins-official": true,
-    "rust-analyzer-lsp@claude-plugins-official": true,
-    "prompt-rail@oikon48": true
+    "rust-analyzer-lsp@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "local-mods": {
