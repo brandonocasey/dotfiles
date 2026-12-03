@@ -30,7 +30,7 @@ question. Never invent a key, project, status, or version.
 ## Tools
 
 - Remote: `gh` for GitHub, `glab` for GitLab (`GITLAB_HOST` for self-hosted),
-  `fj` or the Forgejo REST API for Forgejo. Other platforms: unsupported; stop
+  `fj` or `tea` (or the Forgejo/Gitea REST API) for Forgejo and Gitea. Other platforms: unsupported; stop
   before any write.
 - Run read-only tracker searches and lookups that take three or more turns through a `cheap` agent. Writes stay in the main session.
 - GitHub, GitLab, Forgejo, and Gitea issues: `agt issue` (`0.18.0` or newer; `0.37.0` for Forgejo/Gitea with a `tea` login) when `agt --version`
@@ -72,13 +72,13 @@ question. Never invent a key, project, status, or version.
    - A repo rule selects another project or no ticket: follow it.
    - Otherwise: create a ticket.
 4. Create the ticket:
-   - Check the issue types first (Jira: `getJiraProjectIssueTypesMetadata`).
+   - Check the issue types first (Jira: `jira-api GET '/issue/createmeta/<PROJECT_KEY>/issuetypes'`).
    - Pick the type from the commit type: `fix` is a bug; `feat` is a feature;
      other types are tasks. Use the names the tracker shows.
    - Summary and description: follow the repo's ticket rules, otherwise use
      **Ticket writing** below. Add the MR/PR URL.
    - Assign the MR/PR author. For Jira, use the `atlassian` account type.
-     Find the accountId with `lookupJiraAccountId`: the author's commit email
+     Find the accountId with `jira-api GET '/user/search?query=<url-encoded email or display name>'`: the author's commit email
      first, then the display name. On zero or several matches, leave the
      ticket unassigned and report it.
    - Never hand creation back to the user. Report a failed write with its error.
@@ -102,6 +102,7 @@ question. Never invent a key, project, status, or version.
    - On success, the `local-` key becomes a number. Take `number` from the
      `sent` entry with kind create. Use `<owner/repo>#<number>` from then on.
      Never put a `local-` key in an MR/PR title.
+   - Jira: create with `jira-api POST /issue '{"fields":{"project":{"key":"<PROJECT_KEY>"},"issuetype":{"id":"<id>"},"summary":"<title>","description":<ADF doc>,"assignee":{"id":"<accountId>"}}}'` (omit `assignee` when none matched). In step 5, link with `jira-api POST /issueLink '{"type":{"name":"Relates"},"inwardIssue":{"key":"<KEY>"},"outwardIssue":{"key":"<OTHER>"}}'`. In step 6, list transitions with `jira-api GET /issue/<KEY>/transitions` and move with `jira-api POST /issue/<KEY>/transitions '{"transition":{"id":"<id>"}}'`.
    - With no tracker, create the ticket with `gh`, `glab`, or `fj`/`tea`.
 5. Link related keys from step 2 with the tracker's "relates" link.
    - On a GitHub, GitLab, Forgejo, or Gitea tracker, `agt issue link` is local only. It does not

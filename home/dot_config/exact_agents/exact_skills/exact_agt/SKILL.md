@@ -10,13 +10,13 @@ Global flags: `-C <dir>` (like `git -C`), `--offline`, `--pick <path>` (print on
 
 | Need | Command |
 |---|---|
-| Isolated checkout for a branch | `agt worktree create <branch>`; also `prepare`, `port`, `list`, `remove` (backs up first), `restore` |
-| Record findings, threads, replies, resolutions | `agt review` (`pass start/end`, `comment`, `reply`, `resolve`, `list`, `show`, `status`, `edit`, `delete`, `publish`, `sync`) |
+| Isolated checkout for a branch | `agt worktree create <branch>`; also `prepare`, `port`, `list`, `remove` (backs up first), `restore`, `backups`, `trust` |
+| Record findings, threads, replies, resolutions | `agt review` (`pass start/end`, `run end`, `finding kill`, `comment`, `reply`, `resolve`, `list`, `show`, `status`, `edit`, `delete`, `publish`, `sync`) |
 | What is reviewed at this head, after fixes or rebases | `agt review status` |
-| Record what was tested, where, outcome, bugs found | `agt qa` (`run`, `check`, `finding`, `comment`, `list`, `status`) |
+| Record what was tested, where, outcome, bugs found | `agt qa` (`run`, `check`, `finding`, `comment`, `reply`, `list`, `show`, `status`, `approve`, `publish`) |
 | Review and QA state of a PR/MR, worktree, or every open one | `agt status` (`--all`) |
 | Durable task records | `agt task` (`create`, `list`, `show`, `update`) |
-| Local issues, optional GitHub/GitLab/Forgejo sync | `agt issue` (`create`, `list`, `show`, `edit`, `comment`, `link`, `sync`, `status`) |
+| Local issues, optional GitHub/GitLab/Forgejo/Gitea sync | `agt issue` (`create`, `list`, `show`, `edit`, `comment`, `link`, `discard`, `push`, `sync`, `status`) |
 | View, list, create, update, merge a PR/MR | `agt pr` (`view`, `list`, `create`, `update`, `merge --sha`, `auto-merge off\|on`, `upload` images); `--local` for no forge |
 | Wait on CI, list failed jobs, read a job log, retry | `agt ci` (`wait`, `failures`, `log`, `retry`) |
 | Run tests or lint, skipped if they passed on this exact git tree | `agt check run --name <name> -- <cmd>` |

@@ -8,7 +8,7 @@ description: "Find processes using lots of memory or CPU that are probably no lo
 Find user-owned processes that hold memory or CPU, judge from evidence whether anything
 still uses them, preview the likely-stale ones, and stop the approved ones. Work locally.
 A request only to find or list heavy processes ends at the report. Stopping a process loses
-its unsaved state and cannot be undone, so every stop needs approval that names the PID.
+its unsaved state and cannot be undone, so every stop needs approval that names the PIDs, or a listed category and root.
 
 Run `sh ~/.config/agents/skills/process-cleanup/scripts/proc-audit` (add `--min-mb N` or
 `--top N`). It is read-only, lists only the current user's processes, and takes about 5 s,

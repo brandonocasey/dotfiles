@@ -7,8 +7,10 @@ steps, or the output format. Return candidate findings as raw data.
 ## 0. Get the target
 
 When the prompt pins a range or a diff path, use exactly that. For a remote target,
-and for each MR/PR on the prompt's `MR/PR` line, read only the fetch commands at the
-top of [remote-target.md](remote-target.md), for the title and description.
+and for each MR/PR on the prompt's `MR/PR` line, read only the title and description
+(`GITLAB_HOST=<host> glab mr view <iid> --repo <project-path>`,
+`gh pr view <n> --repo <owner>/<repo>`, or `agt pr view <n>` / `fj -H <host> pr view <id>`),
+never comments, discussions, or threads.
 
 ## 1. Collect the text
 

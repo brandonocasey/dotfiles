@@ -31,7 +31,7 @@ own fallback instead.
 From 0.37.0 it also covers Forgejo and Gitea (target keys `fg-<n>`): reviews, issues, `agt pr`,
 `agt ci wait` (name the PR `#<n>[@SHA]`), and `agt branch check`, through a logged-in `tea`
 (`tea login add`; `agt doctor` checks it). A Forgejo host cannot resolve threads, so a resolve stays
-local until the host resolves it; `auto_merge` reads `unknown`; `agt ci failures` stays GitLab only.
+local until the host resolves it; `auto_merge` reads `unknown`; `agt ci failures` also lists failed checks on GitHub and Forgejo PRs (no verdicts there); verdicts and `--limit` stay GitLab only.
 
 From 0.10.0, `agt issue` and `agt review` reads first sync from GitHub, GitLab, Forgejo, or Gitea (0.37.0+) when
 the local copy is over 5 minutes old. When that sync fails, agt prints

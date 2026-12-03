@@ -20,7 +20,7 @@ other way.
 Authorization and execution follow **Preview, approve, remove, verify**. Every removal
 keeps its audit preview and pre-deletion rechecks.
 
-Check installed inventory tools inline (`command -v dust gdu-go gdu ncdu agt docker`); run
+Check installed inventory tools inline (`for t in dust gdu-go gdu ncdu agt docker; do command -v "$t"; done`); run
 `host-preflight` (`agent-preflight --remote user@host`) only for an SSH host. Do not
 install tools merely to expand cleanup coverage. Read
 [tools.md](references/tools.md) when selecting inventory or cleanup commands, and read

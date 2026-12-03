@@ -4,6 +4,6 @@
 - No `pkill`, `killall`, `kill $(pgrep …)`, or `pgrep … | xargs kill` by name: `kill` the PID you saved at start, or `pkill -F <pidfile>`. Use `pgrep -f '[n]ame'` in a call with no other copy of the name.
 - Start a job that may run past 10 minutes detached (`nohup setsid sh -c '<cmd> > <log> 2>&1; echo $? > <done-file>' >/dev/null 2>&1 &`), then hand off at once: write a handoff file in your scratch directory with your assignment as given (task, owned files, checks, acceptance criteria), what is done, findings so far, uncommitted changes, the next step, and each running job's log path and done condition, and end your report with `HANDOFF: <path>`.
 {{- end }}
-- No unquoted words starting with `=` (use `printf '--- %s\n'`) and no `; echo $?`. Tool names are case-sensitive: `Bash`.
+- No unquoted words starting with `=` (use `printf -- '--- %s\n'`), no `; echo $?`, and no leading `cd` in compound commands (use absolute paths or `git -C`). Tool names are case-sensitive: `Bash`.
 - Keep each Bash call's total output under 6,000 characters; above that it is saved to a file and a second call must read it. Cap each command with quiet flags, `head`, `tail`, `cut -c`, or `rg`.
 - Never search `env`, `~/.netrc`, or config for credentials. Only secret-leak scans of tracked or unignored repository files are exempt; report matches as `path:line` with values redacted.

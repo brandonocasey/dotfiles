@@ -1,1 +1,1 @@
-- Monitor and TaskStop are deferred: load them first with the ToolSearch tool (`select:Monitor,TaskStop`), a ToolSearch call and not a Monitor call. Then call Monitor with `description`, `command`, and `timeout_ms`.
+- Background Bash jobs wake you on exit without Monitor. Monitor starts a new event-stream command; load Monitor or TaskStop first via ToolSearch (`select:Monitor,TaskStop`, a ToolSearch call and not a Monitor call), then pass Monitor `description`, `command`, and `timeout_ms`.

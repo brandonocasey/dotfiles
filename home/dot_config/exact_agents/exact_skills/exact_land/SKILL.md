@@ -136,7 +136,7 @@ defer worktree removal until the preview ends.
 ## 6. Report
 
 End by stating, plainly: which commits landed (`<short> <subject>` each), the `Checked:` line
-from the commit gate, the new `TARGET` tip,
+from step 2, the new `TARGET` tip,
 what was cleaned up (branch deleted, worktree removed), and — if you stashed — that the target's
 local changes were restored (and whether restoration needed conflict resolution).
 

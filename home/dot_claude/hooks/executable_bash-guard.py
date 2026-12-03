@@ -55,7 +55,7 @@ class Problem(NamedTuple):
 
 
 BACKGROUND_NOTE = ("It now runs in the background, so stop and wait for its exit "
-                   "notification instead of polling.")
+                   "notification instead of polling or calling Monitor.")
 
 POLL_LOOP = re.compile(
     r"(?:^|[;&|({\n'\"]|\b(?:do|then|else)\b)\s*(until|while|for)\b"
@@ -614,7 +614,7 @@ def problems(cmd: str, background: bool) -> list[Problem]:
         found.append(Problem(
             "An unquoted word starting with = is a zsh path expansion "
             "(`echo ===` fails with \"= not found\"). Print separators with "
-            "printf '--- %s\\n' and quote any other word that starts with =.",
+            "printf -- '--- %s\\n' and quote any other word that starts with =.",
             equals_edits(cmd, analysed), False,
             "Words starting with = are now single-quoted; zsh expands an unquoted =word to a path."
         ))

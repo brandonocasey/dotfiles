@@ -94,8 +94,7 @@ A running Android emulator restarts to switch (installs vanish), so run it in th
 ## Cleanup
 
 Close task-owned MCP resources, stop servers and background processes, and free
-their ports before deleting their resources. Leave task dirs in place: `agt cleanup` removes `.cache/agents/scratch/<task>/`, in the
-cache root and in checkouts, after 30 days untouched, and `agents/output/<task>/` after 7.
+their ports before deleting their resources. Leave task scratch and `agents/output/<task>/` dirs in place for `agt cleanup` per AGENTS.md.
 Outside them, remove only known task-owned helpers, test data, debug output, and logs, even
 when an open-PR worktree stays. Inspect contents first: a Git ignore match alone is not
 evidence that a file is disposable. Preserve unknown files and other tasks' directories.

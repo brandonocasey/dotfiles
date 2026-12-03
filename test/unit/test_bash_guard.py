@@ -115,7 +115,7 @@ class ZshEqualsTests(GuardTestCase):
     def test_equals_words_that_cannot_be_quoted_are_blocked(self):
         for command in ("echo ===\\\n", "echo =$HOME", "echo =a'b'", 'echo ="x"'):
             with self.subTest(command=command):
-                self.assertBlocked(command, "printf '--- %s\\n'")
+                self.assertBlocked(command, "printf -- '--- %s\\n'")
 
     def test_allowed_equals_forms(self):
         for command in ("[ a = b ]", "[[ a == b ]]", "[[ $x == =foo ]] && echo ok", "echo '==='",

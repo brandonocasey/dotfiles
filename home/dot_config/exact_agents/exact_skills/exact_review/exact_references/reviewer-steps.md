@@ -10,10 +10,10 @@ returns candidate findings as raw data and does not run review steps 3–4.
 When the prompt pins a range or a diff path, review exactly that: `git diff
 <range>` or the saved diff file. Otherwise classify the argument:
 
-- **GitLab, GitHub, Forgejo, or Gitea URL** → remote review. Parse host, project path, and MR/PR number.
-  GitLab (any host) → `glab`, prefixed with `GITLAB_HOST=<host>` when self-hosted;
-  GitHub → `gh`; Forgejo or Gitea → `agt pr view <n>` or `fj -H <host>` (see [remote-target.md](remote-target.md);
-  check `fj pr view --help` for the ID format).
+- **GitLab, GitHub, Forgejo, or Gitea URL** → remote review. Parse host, project path, and MR/PR number:
+  GitLab `GITLAB_HOST=<host> glab mr view|diff <iid> --repo <project-path>` (prefix `GITLAB_HOST` when self-hosted);
+  GitHub `gh pr view|diff <n> --repo <owner>/<repo>`;
+  Forgejo or Gitea `agt pr view <n>`, or `fj -H <host> pr view <id> [diff]` (check `fj pr view --help` for the ID format).
 - **Branch name** → local branch review against **Newest default base** in
   [default-branch.md](../../shared/default-branch.md), unless the user supplied a base.
   Use `git log <base-commit>..<branch>` for commits and
@@ -29,11 +29,9 @@ Get the full code, not just the diff — the diff alone is rarely enough context
   setup recorded) and create no other. Never install in it; report missing
   dependencies instead. When none is named, read the pinned commits in the
   current checkout with `git show` and `git diff`, without switching branches.
-- **Remote target**: read only the fetch commands at the top of
-  [remote-target.md](remote-target.md), for the title, description, and diff.
-  Never read MR/PR comments, discussions, threads, or review records; skip its
-  discussion commands and **Source checkout**. The main session reports CI and
-  mergeability.
+- **Remote target**: run only the `view` and `diff` commands above for the title,
+  description, and diff. Never read MR/PR comments, discussions, threads, or
+  review records. The main session reports CI and mergeability.
 - An inline fallback also runs no checks; the testing stage runs them.
 
 Read the surrounding code of every changed hunk you intend to comment on.

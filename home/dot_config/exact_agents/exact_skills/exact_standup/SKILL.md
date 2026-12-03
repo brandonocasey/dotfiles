@@ -10,7 +10,7 @@ description: "Explicit-only: draft today's standup from Claude sessions, edit it
 2. **Show.** Print the draft verbatim in a `text` code block, so the user sees
    the exact Slack markup. Under the block, add one line: the count of linked worktrees
    whose oldest unpushed commit is older than 14 days (read-only):
-   `find ~/Projects -maxdepth 6 \( -name node_modules -o -name .worktrees \) -prune -o -name .git -type d -print -prune | while read -r g; do git -C "${g%/.git}" worktree list --porcelain | sed -n 's/^worktree //p' | tail -n +2; done | while read -r w; do t=$(git -C "$w" log HEAD --not --remotes --format=%ct 2>/dev/null | tail -1); [ -n "$t" ] && [ $(($(date +%s)-t)) -gt 1209600 ] && echo "$w"; done | wc -l`.
+   `for r in ~/Projects ~/projects; do [ -d "$r" ] && find "$r" -maxdepth 6 \( -name node_modules -o -name .worktrees \) -prune -o -name .git -type d -print -prune; done | while read -r g; do git -C "${g%/.git}" worktree list --porcelain | sed -n 's/^worktree //p' | tail -n +2; done | while read -r w; do t=$(git -C "$w" log HEAD --not --remotes --format=%ct 2>/dev/null | tail -1); [ -n "$t" ] && [ $(($(date +%s)-t)) -gt 1209600 ] && echo "$w"; done | wc -l`.
    Keep it out of the Slack text. Say the user can run `worktree-cleanup` to review the list.
    Then ask for edits or `send`.
 3. **Edit.** Apply each requested edit to the draft and show it again. Keep
