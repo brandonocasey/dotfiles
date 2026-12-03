@@ -54,7 +54,13 @@ remote_agents() {
       [ -n "$host" ] || continue
       n=$((n + 1))
       (
-        ssh -o BatchMode=yes -o ConnectTimeout=2 "$host" \
+        set -- -T -o RemoteCommand=none -o BatchMode=yes -o ConnectTimeout=2
+        control_path=$(ssh -n "$@" -G "$host" 2>/dev/null | awk '$1 == "controlpath" { sub(/^[^ ]+ /, ""); print }')
+        if [ -n "$control_path" ]; then
+          # A configured control socket is the only transport for this query.
+          set -- "$@" -S "$control_path" -o ProxyCommand=false
+        fi
+        ssh -n "$@" "$host" \
           "tmux list-panes -a -F '#{session_attached}|#{@agent_state}|#{@agent_kind}|#{pane_current_command}'" 2>/dev/null |
           awk -F'|' -v s="$session" '
             $1 > 0 {
