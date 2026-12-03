@@ -40,6 +40,8 @@ class TmuxBellTests(unittest.TestCase):
         hook = self.home / ".claude/hooks/tmux-bell.sh"
         hook.parent.mkdir(parents=True)
         shutil.copyfile(REPO / "home/dot_claude/hooks/executable_tmux-bell.sh", hook)
+        watcher = REPO / "home/dot_claude/hooks/codex-tmux-turn.py"
+        shutil.copyfile(watcher, hook.with_name(watcher.name))
         client = self.home / ".config/tmux/scripts/tmux-client.sh"
         client.parent.mkdir(parents=True)
         shutil.copyfile(REPO / "home/dot_config/tmux/scripts/executable_tmux-client.sh", client)
@@ -48,10 +50,12 @@ class TmuxBellTests(unittest.TestCase):
         return subprocess.check_output([TMUX, "-S", self.socket, *args],
                                        env=self.env, text=True, timeout=5).strip()
 
+    def command(self, event):
+        return next(hook["command"] for group in HOOKS[event] for hook in group["hooks"]
+                    if "tmux-bell.sh" in hook["command"])
+
     def fire(self, event):
-        command = next(hook["command"] for group in HOOKS[event] for hook in group["hooks"]
-                       if "tmux-bell.sh" in hook["command"])
-        result = subprocess.run(["sh", "-c", command], env=self.env, text=True,
+        result = subprocess.run(["sh", "-c", self.command(event)], env=self.env, text=True,
                                 input=json.dumps(dict(hook_event_name=event, session_id="test")),
                                 capture_output=True, timeout=5, check=True)
         self.assertEqual((result.stdout, result.stderr), ("", ""))
@@ -105,6 +109,40 @@ class TmuxBellTests(unittest.TestCase):
                 self.tmux("set-option", "-p", "-t", self.pane, "@agent_state", "input")
                 self.fire(event)
                 self.assertEqual(self.state(), "working")
+
+    def test_codex_usage_limit_marks_only_the_current_turn_input(self):
+        transcript = self.home / "session transcript.jsonl"
+        codex = self.home / "codex"
+        codex.symlink_to("/bin/sh")
+
+        def completion(turn_id):
+            return json.dumps({"type": "event_msg", "payload": {
+                "type": "task_complete", "turn_id": turn_id,
+                "error": {"codex_error_info": "usage_limit_exceeded"},
+            }}) + "\n"
+
+        transcript.write_text(completion("old-turn"))
+        for turn in ("first-turn", "next-turn"):
+            payload = self.home / f"{turn}.json"
+            payload.write_text(json.dumps(dict(hook_event_name="UserPromptSubmit",
+                                               turn_id=turn, transcript_path=str(transcript))))
+            command = self.command("UserPromptSubmit")
+            process = subprocess.Popen(
+                [str(codex), "-c", f'{command} <"$1"; printf "ready\\n"; read -r line', "codex", str(payload)],
+                env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            )
+            self.addCleanup(process.communicate, timeout=5)
+            self.assertEqual(process.stdout.readline(), "ready\n")
+        with transcript.open("a") as stream:
+            stream.write(completion("first-turn"))
+            stream.flush()
+            self.assertFalse(self.wait_for(lambda: self.state() != "working", 1.3))
+            record = completion("next-turn")
+            stream.write(record[:-3])
+            stream.flush()
+            self.assertFalse(self.wait_for(lambda: self.state() != "working", 1.3))
+            stream.write(record[-3:])
+        self.assertEqual(self.wait_for_state("input", 5), "input")
 
     def test_permission_marks_input(self):
         self.fire("PermissionRequest")

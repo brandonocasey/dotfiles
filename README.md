@@ -38,9 +38,10 @@ Outside a remote tmux server, SSH title forwarding still runs only at hook time.
 
 Agent status hooks select a tmux client that can reach the running server,
 including Homebrew installations absent from a hook shell's PATH.
-Configuration reload uses the same client selection helper. Finished
-turns and permission prompts mark the pane yellow; prompts and tool completion
-mark it green. The idle hook also sets tmux's bell flag.
+Configuration reload uses the same client selection helper. Finished turns,
+permission prompts, and Codex usage-limit errors mark the pane red. Background
+work is yellow. Prompts and tool completion mark the pane green. The idle hook
+also sets tmux's bell flag.
 
 ## Agent skills
 

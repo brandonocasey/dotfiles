@@ -22,6 +22,35 @@ agy_exit() {
 [ -n "$TMUX_PANE" ] || agy_exit
 tmux_command=$(sh "$HOME/.config/tmux/scripts/tmux-client.sh" 2>/dev/null) || agy_exit
 
+find_codex_parent() {
+  hook=$$
+  parent=$PPID
+  while [ "$parent" -gt 1 ] 2>/dev/null; do
+    case $(ps -p "$parent" -o comm= 2>/dev/null) in
+      codex | */codex) return 0 ;;
+    esac
+    hook=$parent
+    parent=$(ps -p "$parent" -o ppid= 2>/dev/null | tr -d ' ')
+  done
+  return 1
+}
+
+watch_codex_turn() {
+  prompt=$(jq -c 'select(.hook_event_name == "UserPromptSubmit")' 2>/dev/null)
+  [ -n "$prompt" ] || return 0
+  turn=$(printf '%s\n' "$prompt" | jq -r '.turn_id // empty')
+  "$tmux_command" set-option -p -t "$TMUX_PANE" @codex_turn "$turn" 2>/dev/null || return 0
+  transcript=$(printf '%s\n' "$prompt" | jq -r '.transcript_path // empty')
+  [ -n "$turn" ] && [ -n "$transcript" ] && find_codex_parent || return 0
+  offset=0
+  if [ -f "$transcript" ]; then
+    offset=$(wc -c <"$transcript") || return 0
+  fi
+  # The prompt hook runs before Codex can write the turn's completion record.
+  nohup python3 "$(dirname "$0")/codex-tmux-turn.py" \
+    "$tmux_command" "$TMUX_PANE" "$turn" "$parent" "$transcript" "$offset" </dev/null >/dev/null 2>&1 &
+}
+
 # Codex runs each command in a new session, without the pane's terminal; its MCP
 # servers keep that terminal. Prints the PIDs of commands of Codex process $1
 # still running (not zombies), apart from hooks and process $2.
@@ -53,21 +82,14 @@ if [ "$state" = watch-codex ]; then
   exit 0
 fi
 
-if [ "$state" = input ] && [ ! -t 0 ]; then
+if [ "$state" = working ] && [ "$kind" = codex ] && [ ! -t 0 ]; then
+  watch_codex_turn
+elif [ "$state" = input ] && [ ! -t 0 ]; then
   background_tasks=$(jq -r 'select(.hook_event_name == "Stop") | (.background_tasks // []) | length' 2>/dev/null)
   if [ "${background_tasks:-0}" -gt 0 ] 2>/dev/null; then
     state=background
   elif [ -n "$background_tasks" ] && [ "$kind" = codex ]; then
-    hook=$$
-    parent=$PPID
-    while [ "$parent" -gt 1 ] 2>/dev/null; do
-      case $(ps -p "$parent" -o comm= 2>/dev/null) in
-      codex | */codex) break ;;
-      esac
-      hook=$parent
-      parent=$(ps -p "$parent" -o ppid= 2>/dev/null | tr -d ' ')
-    done
-    if [ "$parent" -gt 1 ] 2>/dev/null && [ -n "$(codex_terminals "$parent" "$hook")" ]; then
+    if find_codex_parent && [ -n "$(codex_terminals "$parent" "$hook")" ]; then
       state=background
       "$tmux_command" set-option -p -t "$TMUX_PANE" @agent_watch "$$" 2>/dev/null
       nohup sh "$0" watch-codex "$parent" "$$" </dev/null >/dev/null 2>&1 &
