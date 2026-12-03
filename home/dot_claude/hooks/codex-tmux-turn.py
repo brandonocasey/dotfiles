@@ -31,9 +31,13 @@ def turn_outcome(transcript, turn, offset):
     return None, offset
 
 
-def watch_turn(tmux, pane, turn, owner, transcript, offset):
+def watch_turn(arguments):
+    tmux, pane, turn, owner_pid, transcript_path, start_offset = arguments
     if not re.fullmatch(r"%[0-9]+", pane) or not re.fullmatch(r"[a-zA-Z0-9-]+", turn):
         return
+    owner = int(owner_pid)
+    transcript = Path(transcript_path)
+    offset = int(start_offset)
     while True:
         os.kill(owner, 0)
         current_turn = subprocess.check_output([tmux, "show-options", "-pqv", "-t", pane, "@codex_turn"], text=True)
@@ -52,8 +56,7 @@ def watch_turn(tmux, pane, turn, owner, transcript, offset):
 
 
 if __name__ == "__main__":
-    tmux, pane, turn, owner, transcript, offset = sys.argv[1:]
     try:
-        watch_turn(tmux, pane, turn, int(owner), Path(transcript), int(offset))
+        watch_turn(sys.argv[1:])
     except (OSError, subprocess.CalledProcessError):
         pass

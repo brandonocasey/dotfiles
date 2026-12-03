@@ -39,6 +39,8 @@ watch_codex_turn() {
   prompt=$(jq -c 'select(.hook_event_name == "UserPromptSubmit")' 2>/dev/null)
   [ -n "$prompt" ] || return 0
   turn=$(printf '%s\n' "$prompt" | jq -r '.turn_id // empty')
+  current_turn=$("$tmux_command" show-options -pqv -t "$TMUX_PANE" @codex_turn 2>/dev/null) || return 0
+  [ "$turn" != "$current_turn" ] || return 0
   "$tmux_command" set-option -p -t "$TMUX_PANE" @codex_turn "$turn" 2>/dev/null || return 0
   transcript=$(printf '%s\n' "$prompt" | jq -r '.transcript_path // empty')
   [ -n "$turn" ] && [ -n "$transcript" ] && find_codex_parent || return 0

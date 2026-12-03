@@ -76,9 +76,9 @@ class TmuxBellTests(unittest.TestCase):
         self.wait_for(lambda: self.state() == expected, seconds)
         return self.state()
 
-    def watchers(self):
+    def watchers(self, command="watch-codex"):
         return [line for line in subprocess.check_output(["ps", "-A", "-o", "args="], text=True).splitlines()
-                if "watch-codex" in line and str(self.home) in line]
+                if command in line and str(self.home) in line]
 
     def start_codex(self, terminal_seconds):
         """Runs the registered Codex Stop hook in the pane under a process named
@@ -122,8 +122,8 @@ class TmuxBellTests(unittest.TestCase):
             }}) + "\n"
 
         transcript.write_text(completion("old-turn"))
-        for turn in ("first-turn", "next-turn"):
-            payload = self.home / f"{turn}.json"
+        for prompt_number, turn in enumerate(("first-turn", "first-turn", "next-turn")):
+            payload = self.home / f"prompt-{prompt_number}.json"
             payload.write_text(json.dumps(dict(hook_event_name="UserPromptSubmit",
                                                turn_id=turn, transcript_path=str(transcript))))
             command = self.command("UserPromptSubmit")
@@ -133,6 +133,9 @@ class TmuxBellTests(unittest.TestCase):
             )
             self.addCleanup(process.communicate, timeout=5)
             self.assertEqual(process.stdout.readline(), "ready\n")
+            if prompt_number == 1:
+                self.assertTrue(self.wait_for(lambda: self.watchers("codex-tmux-turn.py"), 5))
+                self.assertFalse(self.wait_for(lambda: len(self.watchers("codex-tmux-turn.py")) > 1, 1.3))
         with transcript.open("a") as stream:
             stream.write(completion("first-turn"))
             stream.flush()
