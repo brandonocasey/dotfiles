@@ -528,6 +528,83 @@ class RuleReadTests(RuleGateTestCase):
         self.assertEqual(self.state_files(), [])
 
 
+class SourceReadTests(RuleGateTestCase):
+    NAMES = ("code-quality.md", "tests-and-lint.md", "comments.md")
+
+    def setUp(self):
+        super().setUp()
+        self.rule("code-standards.md", ["**/*.py"])
+        self.skills = self.home / ".config/agents/skills"
+        self.sources = []
+        for name in self.NAMES:
+            source = self.skills / "code-standards/references" / name
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text(f"# {name}\n\nFirst rule of {name}.\nSecond rule of {name}.\n")
+            self.sources.append(source)
+        self.file = self.work / "a.py"
+
+    def test_all_three_sources_read_whole_in_one_batch_allow_the_edit(self):
+        self.batch_done(*(self.read(source) for source in self.sources))
+        self.assertPasses(self.edit(self.file))
+
+    def test_sources_read_across_batches_allow_the_edit(self):
+        for number, source in enumerate(self.sources[:-1]):
+            self.batch_done(self.read(source))
+            partial = self.work / f"partial{number}.py"
+            self.assertDenied(self.edit(partial), partial, "~/.claude/rules/code-standards.md")
+        self.batch_done(self.read(self.sources[-1]))
+        self.assertPasses(self.edit(self.file))
+
+    def test_sources_read_through_symlinked_skill_directories_allow_the_edit(self):
+        for link in (".claude/skills", ".agents/skills"):
+            with self.subTest(link):
+                self.session = next(self.sessions)
+                (self.home / link).parent.mkdir(parents=True, exist_ok=True)
+                if not (self.home / link).exists():
+                    (self.home / link).symlink_to(self.skills)
+                self.batch_done(*(self.read(self.home / link / "code-standards/references" / s.name)
+                                  for s in self.sources))
+                self.assertPasses(self.edit(self.file))
+
+    def test_two_sources_or_a_partial_read_leave_the_edit_denied(self):
+        whole = [self.read(source) for source in self.sources]
+        text = self.sources[2].read_text()
+        partial = self.read(self.sources[2], self.numbered("\n".join(text.split("\n")[:3])))
+        cases = {"two of three": whole[:2], "one partial": [*whole[:2], partial]}
+        for name, calls in cases.items():
+            with self.subTest(name):
+                self.session = next(self.sessions)
+                self.batch_done(*calls)
+                self.assertDenied(self.edit(self.file), self.file, "~/.claude/rules/code-standards.md")
+
+    def test_sources_read_by_another_agent_do_not_count(self):
+        self.batch_done(*(self.read(source) for source in self.sources), agent_id="agent-1")
+        self.assertPasses(self.edit(self.file, agent_id="agent-1"))
+        self.assertDenied(self.edit(self.file), self.file, "~/.claude/rules/code-standards.md")
+
+    def test_pre_compact_clears_source_reads(self):
+        self.batch_done(*(self.read(source) for source in self.sources[:2]))
+        self.pre_compact()
+        self.batch_done(self.read(self.sources[2]))
+        self.assertDenied(self.edit(self.file), self.file, "~/.claude/rules/code-standards.md")
+        self.session = next(self.sessions)
+        self.batch_done(*(self.read(source) for source in self.sources))
+        self.assertPasses(self.edit(self.file))
+        self.pre_compact()
+        self.assertDenied(self.edit(self.file), self.file, "~/.claude/rules/code-standards.md")
+
+    def test_a_batch_without_rule_or_source_reads_writes_no_state(self):
+        copy = self.work / "comments.md"
+        copy.write_text(self.sources[2].read_text())
+        self.batch_done(self.read(copy), self.read(self.sources[0], "File does not exist."))
+        self.assertEqual(self.state_files(), [])
+
+    def test_all_sources_read_without_the_rule_file_change_no_edit(self):
+        (self.home / ".claude/rules/code-standards.md").unlink()
+        self.batch_done(*(self.read(source) for source in self.sources))
+        self.assertPasses(self.edit(self.file))
+
+
 class WorkingFolderTests(RuleGateTestCase):
     def test_claude_project_dir_wins_over_cwd(self):
         self.rule("src.md", ["src/*.py"])

@@ -24,7 +24,7 @@ managed=$(cat <<'JSON'
         "@mozilla/firefox-devtools-mcp@0.10.1",
         "--headless"
       ],
-      "enabled": true
+      "enabled": false
     }
   }
 }

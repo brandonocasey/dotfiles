@@ -13,9 +13,11 @@ KEEP_KEYS=(model model_reasoning_effort)
 KEEP_SECTIONS=(projects hooks.state mcp_servers.godot-mcp mcp_servers.cubicle tui)
 
 notify_line=""
-notify_command="/Users/bcasey/.codex/computer-use/Codex Computer Use.app/Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient"
+notify_command="$HOME/.codex/computer-use/Codex Computer Use.app/Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient"
 if [[ -x "$notify_command" ]]; then
-  notify_line="notify = [\"$notify_command\", \"turn-ended\"]"
+  escaped_notify=${notify_command//\\/\\\\}
+  escaped_notify=${escaped_notify//\"/\\\"}
+  notify_line="notify = [\"$escaped_notify\", \"turn-ended\"]"
 fi
 export NOTIFY_LINE="$notify_line"
 
@@ -115,8 +117,8 @@ startup_timeout_sec = 120
 NODE_REPL_NATIVE_PIPE_CONNECT_TIMEOUT_MS = "1000"
 NODE_REPL_NODE_MODULE_DIRS = "/Applications/ChatGPT.app/Contents/Resources/cua_node/lib/node_modules"
 NODE_REPL_NODE_PATH = "/Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node"
-NODE_REPL_TRUSTED_CODE_PATHS = "/Users/bcasey/.codex:/Applications/ChatGPT.app/Contents/Resources/cua_node/lib/node_modules"
-CODEX_HOME = "/Users/bcasey/.codex"
+NODE_REPL_TRUSTED_CODE_PATHS = "@HOME_DIR@/.codex:/Applications/ChatGPT.app/Contents/Resources/cua_node/lib/node_modules"
+CODEX_HOME = "@HOME_DIR@/.codex"
 BROWSER_USE_AVAILABLE_BACKENDS = "chrome,iab,mcpapps"
 BROWSER_USE_TINYSKY_ENABLED = "1"
 NODE_REPL_INSTRUCTIONS_USE_CASE_BROWSER = ""
@@ -124,8 +126,8 @@ NODE_REPL_INSTRUCTIONS_USE_CASE_CHROME = ""
 NODE_REPL_INSTRUCTIONS_USE_CASE_COMPUTER_USE = ""
 BROWSER_USE_CODEX_APP_BUILD_FLAVOR = "prod"
 BROWSER_USE_CODEX_APP_VERSION = "26.1103.60933"
-NODE_REPL_TRUSTED_SERVICES = '{"browser":"/Users/bcasey/.codex/plugins/cache/openai-bundled/browser/26.1103.60933/scripts/browser-service.mjs","sky":"@oai/sky/service"}'
-SKY_CUA_SERVICE_PATH = "/Users/bcasey/.codex/computer-use/Codex Computer Use.app"
+NODE_REPL_TRUSTED_SERVICES = '{"browser":"@HOME_JSON@/.codex/plugins/cache/openai-bundled/browser/26.1103.60933/scripts/browser-service.mjs","sky":"@oai/sky/service"}'
+SKY_CUA_SERVICE_PATH = "@HOME_DIR@/.codex/computer-use/Codex Computer Use.app"
 CODEX_CLI_PATH = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
 
 [mcp_servers.chrome-devtools]
@@ -167,6 +169,7 @@ enabled = false
 @SAFARI_NATIVE@
 [mcp_servers.openaiDeveloperDocs]
 url = "https://developers.openai.com/mcp"
+enabled = false
 enabled_tools = ["search_openai_docs", "fetch_openai_doc", "get_openapi_spec"]
 
 [desktop]
@@ -176,11 +179,11 @@ migratedFollowUpQueueToSteer = true
 
 [marketplaces.openai-bundled]
 source_type = "local"
-source = "/Users/bcasey/.codex/.tmp/bundled-marketplaces/openai-bundled"
+source = "@HOME_DIR@/.codex/.tmp/bundled-marketplaces/openai-bundled"
 
 [marketplaces.openai-primary-runtime]
 source_type = "local"
-source = "/Users/bcasey/.cache/codex-runtimes/codex-primary-runtime/plugins/openai-primary-runtime"
+source = "@HOME_DIR@/.cache/codex-runtimes/codex-primary-runtime/plugins/openai-primary-runtime"
 
 [plugins."visualize@openai-bundled"]
 enabled = true
@@ -293,10 +296,13 @@ for key in "${KEEP_KEYS[@]}"; do
 done
 
 # TOML does not expand ~, so the absolute path is filled in per host.
-playwright_output_dir="$HOME/.cache/agents/playwright-mcp"
-playwright_output_dir=${playwright_output_dir//\\/\\\\}
-playwright_output_dir=${playwright_output_dir//\"/\\\"}
+home_dir="$HOME"
+home_dir=${home_dir//\\/\\\\}
+home_dir=${home_dir//\"/\\\"}
+playwright_output_dir="$home_dir/.cache/agents/playwright-mcp"
 body=${body//@PLAYWRIGHT_OUTPUT_DIR@/$playwright_output_dir}
+body=${body//@HOME_DIR@/$home_dir}
+body=${body//@HOME_JSON@/$home_dir}
 
 printf '%s\n' "$body" | awk -v keys="${KEEP_KEYS[*]}" '
   BEGIN {

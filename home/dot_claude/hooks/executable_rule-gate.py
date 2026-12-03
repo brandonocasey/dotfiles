@@ -32,6 +32,9 @@ SCRATCH_PARTS = (".cache", "agents", "scratch")
 LIST_ITEM = re.compile(r"\s*-\s+(.*?)\s*")
 PATHS_KEY = re.compile(r"paths\s*:\s*(.*?)\s*")
 QUOTES = "\"'"
+CODE_STANDARDS_RULE = ".claude/rules/code-standards.md"
+CODE_STANDARDS_SOURCES = ("code-quality.md", "tests-and-lint.md", "comments.md")
+SOURCE_OWNER = "src"
 
 
 def home() -> Path:
@@ -379,7 +382,7 @@ def forget_agent(data: dict) -> None:
     session, key = agent_ids(data)
     if session and key:
         with locked_records(state_dir() / session) as records:
-            records.difference_update({r for r in records if r[0].split("/", 1)[0] == key})
+            records.difference_update({r for r in records if r[0] == key or r[0].startswith(f"{key}/")})
 
 
 def mark_loaded(records: set[tuple[str, ...]], key: str, rule: str) -> None:
@@ -463,6 +466,33 @@ def rules_read_whole(data: dict) -> set[str]:
     return {real for real, shown in reads if real in rules and "\n" not in real and shows_whole_rule(shown, real)}
 
 
+def code_standards_sources() -> set[str]:
+    """The realpaths of the code-standards reference files whose whole text the code-standards rule repeats."""
+    directory = home() / ".config/agents/skills/code-standards/references"
+    return {os.path.realpath(directory / name) for name in CODE_STANDARDS_SOURCES}
+
+
+def sources_read_whole(data: dict) -> set[str]:
+    """The realpaths of the code-standards reference files whose whole text a Read call in the tool batch returned."""
+    reads = read_calls(data)
+    if not reads:
+        return set()
+    sources = code_standards_sources()
+    return {real for real, shown in reads if real in sources and "\n" not in real and shows_whole_rule(shown, real)}
+
+
+def record_source_reads(records: set[tuple[str, ...]], key: str, read: set[str]) -> None:
+    """Record the reference files read whole, and mark the code-standards rule loaded once all of them have been.
+
+    The reads may come in different tool batches; PreCompact clears the records with the agent's others.
+    """
+    owner = f"{key}/{SOURCE_OWNER}"
+    records.update((owner, source) for source in read)
+    rule = os.path.realpath(home() / CODE_STANDARDS_RULE)
+    if "\n" not in rule and os.path.isfile(rule) and code_standards_sources() <= {s for o, s in records if o == owner}:
+        mark_loaded(records, key, rule)
+
+
 def end_denied_batch(records: set[tuple[str, ...]], key: str) -> None:
     """Mark the edits denied in the agent's ended batch as shown to it, so its next edit of such a file is a retry."""
     ended = {(owner, rule) for owner, rule in records if owner.startswith(f"{key}/") and owner.endswith("/batch")}
@@ -480,9 +510,9 @@ def on_post_tool_batch(data: dict) -> None:
     if not (session and key):
         return
     path = state_dir() / session
-    read = rules_read_whole(data)
-    # Sessions without denied edits or rule reads keep no state file; any other error must surface.
-    if not read:
+    read, sources = rules_read_whole(data), sources_read_whole(data)
+    # Sessions without denied edits or rule or source reads keep no state file; any other error must surface.
+    if not (read or sources):
         try:
             path.stat()
         except FileNotFoundError:
@@ -491,6 +521,8 @@ def on_post_tool_batch(data: dict) -> None:
         end_denied_batch(records, key)
         for rule in read:
             mark_loaded(records, key, rule)
+        if sources:
+            record_source_reads(records, key, sources)
 
 
 def record_unread_rules(records: set[tuple[str, ...]], key: str, denied: str,

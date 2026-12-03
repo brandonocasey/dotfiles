@@ -223,6 +223,8 @@ managed=$(
     "anthropic-skills:skill-creator": "name-only",
     "skill-creator": "name-only",
     "anthropic-skills:morning": "user-invocable-only",
+    "anthropic-skills:artifact-emulator": "user-invocable-only",
+    "anthropic-skills:scalable-recipe-writer": "user-invocable-only",
     "anthropic-skills:import-memory": "user-invocable-only",
     "keybindings-help": "user-invocable-only",
     "fewer-permission-prompts": "user-invocable-only",

@@ -49,11 +49,8 @@ if (!hasBrowser && !("chrome-devtools" in servers)) {
   chrome.command = chromeCommand;
   chrome.args = chromeArgs;
 }
-if (!("openaiDeveloperDocs" in servers)) {
-  servers.openaiDeveloperDocs = {
-    type: "http",
-    url: "https://developers.openai.com/mcp",
-  };
+if (servers.openaiDeveloperDocs?.url === "https://developers.openai.com/mcp") {
+  delete servers.openaiDeveloperDocs;
 }
 
 config.mcpServers = servers;
