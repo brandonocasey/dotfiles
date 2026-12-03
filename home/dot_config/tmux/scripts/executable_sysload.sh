@@ -1,6 +1,55 @@
 #!/bin/sh
 # tmux status: CPU busy percent over one second (all cores, 0-100), percent of memory in use, and
 # free disk space in GB, on macOS and Linux.
+# Usage: sysload.sh [<pane tty> <pane command>]
+# When the pane runs ssh, it shows "<host> <same stats>" for that host instead. The
+# remote stats come from running this script there over ssh (BatchMode, 3s timeout),
+# cached for 10s under $XDG_CACHE_HOME/tmux-sysload and refreshed in the background,
+# so the status line never waits on the network; "unreachable" when ssh fails.
+if [ "${2:-}" = ssh ]; then
+  line=$(ps -t "${1#/dev/}" -o args= 2>/dev/null | awk '$1 ~ /(^|\/)ssh$/ { print; exit }')
+  # shellcheck disable=SC2086
+  set -- $line
+  shift
+  host=
+  skip=
+  for a in "$@"; do
+    if [ -n "$skip" ]; then
+      skip=
+      continue
+    fi
+    case $a in
+    -[bcDEeFIiJLlmOopQRSWw]) skip=1 ;;
+    -*) ;;
+    *)
+      host=$a
+      break
+      ;;
+    esac
+  done
+  if [ -n "$host" ]; then
+    dir=${XDG_CACHE_HOME:-$HOME/.cache}/tmux-sysload
+    mkdir -p "$dir"
+    file=$dir/$(printf '%s' "$host" | tr -c 'A-Za-z0-9._@-' _)
+    now=$(date +%s)
+    stamp=$(head -n 1 "$file" 2>/dev/null)
+    lock=$(cat "$file.lock" 2>/dev/null)
+    if [ $((now - ${stamp:-0})) -ge 10 ] && [ $((now - ${lock:-0})) -ge 30 ]; then
+      printf '%s\n' "$now" >"$file.lock"
+      self=$0
+      (
+        text=$(ssh -o BatchMode=yes -o ConnectTimeout=3 "$host" 'sh -s' <"$self" 2>/dev/null) || text=unreachable
+        [ -n "$text" ] || text=unreachable
+        printf '%s\n%s\n' "$(date +%s)" "$text" >"$file.tmp" && mv "$file.tmp" "$file"
+        find "$file.lock" -delete 2>/dev/null
+      ) >/dev/null 2>&1 &
+    fi
+    text=$(tail -n +2 "$file" 2>/dev/null)
+    printf '%s %s' "$host" "${text:-…}"
+    exit 0
+  fi
+fi
+
 case $(uname) in
 Darwin)
   # iostat is far lighter than top; its first sample averages since boot, so take the
