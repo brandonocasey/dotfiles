@@ -122,7 +122,7 @@ managed=$(
       "Read(~/.aws/**)"
     ],
     "additionalDirectories": ["~/.cache/agents", "~/Projects", "~/projects"],
-    "defaultMode": "auto"
+    "defaultMode": "{{ if eq .chezmoi.hostname "bcasey-dev" }}bypassPermissions{{ else }}auto{{ end }}"
   },
   "sandbox": {
     "enabled": false
