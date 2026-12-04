@@ -599,7 +599,7 @@ managed=$(
   "skipAutoPermissionPrompt": true,
   "inputNeededNotifEnabled": true,
   "outputStyle": "main",
-  "remoteControlAtStartup": false
+  "remoteControlAtStartup": true
 }
 JSON
 )
