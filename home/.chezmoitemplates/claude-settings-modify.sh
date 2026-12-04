@@ -1,8 +1,8 @@
 #!/bin/bash
 # chezmoi modify_ script, shared by ~/.claude and ~/.claude-two via .chezmoitemplates. It reads the live settings.json on stdin and
 # prints the file chezmoi should apply. Every key below is enforced from this
-# file EXCEPT the ones in KEEP_KEYS, whose live values are carried through, so
-# changing them in the TUI never shows up as chezmoi drift.
+# file except for live preferences in KEEP_KEYS. The shared auto-compact window
+# applies to every model.
 # To hand another key to the app, add its name to KEEP_KEYS.
 set -euo pipefail
 
@@ -659,4 +659,4 @@ jq -n \
      | to_entries
      | map(select(.key as $k | ($live | has($k) | not)))
      | from_entries
-   )'
+   ) | del(.modelSettings[]? | objects | .autoCompactWindow)'
