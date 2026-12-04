@@ -1,9 +1,6 @@
 #!/bin/bash
-# chezmoi modify_ script, shared by ~/.claude and ~/.claude-two via .chezmoitemplates. It reads the live settings.json on stdin and
-# prints the file chezmoi should apply. Every key below is enforced from this
-# file except for live preferences in KEEP_KEYS. The shared auto-compact window
-# applies to every model.
-# To hand another key to the app, add its name to KEEP_KEYS.
+# Merge live and managed settings for ~/.claude and ~/.claude-two.
+# KEEP_KEYS preserves live preferences except per-model auto-compact windows.
 set -euo pipefail
 
 KEEP_KEYS='["model", "effortLevel", "modelSettings", "agentPushNotifEnabled"]'
