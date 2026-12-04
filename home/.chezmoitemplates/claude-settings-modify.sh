@@ -8,6 +8,7 @@ set -euo pipefail
 
 KEEP_KEYS='["model", "effortLevel", "modelSettings", "agentPushNotifEnabled"]'
 
+{{ $defaultPermissionMode := ternary "bypassPermissions" "auto" (eq .chezmoi.hostname "bcasey-dev") -}}
 # Values here are the fallback for a machine that has no settings.json yet.
 managed=$(
   cat <<'JSON'
@@ -122,7 +123,7 @@ managed=$(
       "Read(~/.aws/**)"
     ],
     "additionalDirectories": ["~/.cache/agents", "~/Projects", "~/projects"],
-    "defaultMode": "{{ if eq .chezmoi.hostname "bcasey-dev" }}bypassPermissions{{ else }}auto{{ end }}"
+    "defaultMode": "{{ $defaultPermissionMode }}"
   },
   "sandbox": {
     "enabled": false
@@ -197,10 +198,10 @@ managed=$(
     "NO_COLOR": "1",
     "CLAUDE_CODE_SUBAGENT_MODEL": "claude-sonnet-5-5",
     "CLAUDE_CODE_SUBAGENT_EFFORT": "medium",
-    "CLAUDE_CODE_TMPDIR": "{{ .chezmoi.homeDir }}/.cache/claude-tmp"
-{{- if eq .chezmoi.os "darwin" }},
-    "CHROME_BIN": "{{ .chezmoi.homeDir }}/.local/bin/chrome-for-testing"
+{{- if eq .chezmoi.os "darwin" }}
+    "CHROME_BIN": "{{ .chezmoi.homeDir }}/.local/bin/chrome-for-testing",
 {{- end }}
+    "CLAUDE_CODE_TMPDIR": "{{ .chezmoi.homeDir }}/.cache/claude-tmp"
   },
   "skillOverrides": {
     "frontend-design": "name-only",
