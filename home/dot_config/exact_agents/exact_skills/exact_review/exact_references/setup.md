@@ -116,10 +116,11 @@ If the pinned diff is empty, report `empty` and stop.
 Set the tier from the pinned diff; the highest matching rule wins. When a path's role
 is unclear, choose the higher tier.
 
-- `high`: auth, permissions, payments, database migrations, CI or deploy config
-  (`.github/workflows`, `.gitlab-ci.yml`, `Jenkinsfile`, Dockerfiles, infra),
-  dependency manifests or lockfiles, or secret handling; or a path under a REVIEW.md
-  `High risk:` glob.
+- `high`: auth, permissions, payments, database migrations, secret handling, or a
+  change to what CI or deploy config can access, publish, or deploy (permissions,
+  secrets, release or deploy steps, production infra); or a path under a REVIEW.md
+  `High risk:` glob. A dependency version bump or lockfile-only change, or a CI step
+  change that touches none of those, is `medium`.
 - `low`: only documentation, Markdown, comments, test files, or REVIEW.md `Low risk:`
   globs changed, in under 400 changed lines.
 - `medium`: everything else.

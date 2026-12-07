@@ -50,8 +50,7 @@ retrying on that page hangs again.
 
 ## Proof
 
-Check the observable that proves the claim: frames, pixels, or DOM state, not `currentTime`.
-Assert preconditions, and run a control that must fail. See `ux-verify`.
+Prove claims by frames, pixels, or DOM state, not `currentTime`, per `ux-verify` **Exercise the UI** (preconditions, a control that must fail).
 
 ## Screenshots
 

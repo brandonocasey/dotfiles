@@ -28,6 +28,7 @@ other parts.
 1. Write the plan to a file, per the long-output rule in
    [writing-details.md](../shared/writing-details.md): parts, non-overlapping
    owned files, acceptance criteria, and scoped checks for each part.
+   Use at most 4 parts; merge the smallest parts when the plan has more.
 2. Pick one base commit. Create one worktree per part yourself, per
    `worktree/SKILL.md`: `agt worktree create <task>-<n> --base <base> --prepare --background`.
    Collect each with `agt worktree prepare --wait <worktree>`, in the background, before spawning into it.

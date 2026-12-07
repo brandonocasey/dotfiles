@@ -28,6 +28,7 @@ Arguments: the task, `--rounds N` (most rounds, default 6), and `--angles N`
 
 1. Write the shared prompt once to `<ledger-dir>/brief.md`: task, scope, end
    check, ledger path, repository constraints, and the instructions below.
+   Create `<ledger-dir>/round-<k>/` first; a shell heredoc does not create it.
    Spawn one agent per angle, in one message, with "read <ledger-dir>/brief.md; your
    angle: X", using the absolute path. Use `explorer` for read-only search (in Claude Code,
    tell it to write its result via a shell heredoc; on Codex, where macOS `explorer` is

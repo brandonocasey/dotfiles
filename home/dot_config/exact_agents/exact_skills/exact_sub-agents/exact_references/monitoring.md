@@ -7,13 +7,10 @@ Use a `cheap` agent when the harness cannot monitor the process or interpretatio
 While the watcher runs, the main session never polls the same target.
 
 For a long run (workflow, build, or watcher), identify the running work at the start.
-Report a phase change in one line only when it changes the plan; a review reports each stage change (`review` **Progress**).
 Answer "status?" from the run's own log or journal, in three lines or fewer, state first.
 For a Workflow, use `agent-wf-status` per [workflows.md](workflows.md).
 Print timed progress lines (done/total, failures) only when the user asks for them.
 When background jobs start, give one line: `Waiting on: <thing>, about <expected duration>`.
-When a job finishes while others still run and nothing needs the user or changes the plan, end the turn with no text. When the last job finishes, report the outcome.
-If something needs the user while jobs still run, report it and end with `Next:`.
 
 A sub-agent's prompt cache expires after an idle period set by its harness and model; its next request rewrites its whole context.
 A waiting sub-agent wakes before that expiry: every 4.5 minutes in Claude Code (5-minute cache; the `subagent-wait` hook enforces it), every 25 minutes only on a verified API-billed OpenAI GPT-5.6 or later cache (30-minute minimum), and every 4 minutes on any other harness or model, or when unsure.

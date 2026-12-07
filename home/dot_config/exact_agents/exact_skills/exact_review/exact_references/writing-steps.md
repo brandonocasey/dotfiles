@@ -11,6 +11,7 @@ and for each MR/PR on the prompt's `MR/PR` line, read only the title and descrip
 (`GITLAB_HOST=<host> glab mr view <iid> --repo <project-path>`,
 `gh pr view <n> --repo <owner>/<repo>`, or `agt pr view <n>` / `fj -H <host> pr view <id>`),
 never comments, discussions, or threads.
+Read no other review reference; remote-target.md is for the main session.
 
 ## 1. Collect the text
 

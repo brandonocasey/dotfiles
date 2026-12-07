@@ -62,13 +62,10 @@ Take a before screenshot. A phone screenshot from the user means a phone width.
 
 Check each state the change affects, not only the main one: empty, loading,
 error, paused, static, and populated, plus frames in the middle of an
-animation. Follow `browser` **Screenshots**: check text, state, and layout in
-the DOM first, capture screenshots only for visual judgments or requested
-evidence (at most one per state; do not multiply states by viewports), save
-them with `filePath`, and `Read` back only the ones you must judge by eye,
-naming what you checked (legible, aligned, matching nearby UI and any user
-reference). In the main session, delegate more than three visual checks to
-`tester`. Screenshots show
+animation. Follow `browser` **Screenshots** (DOM first, `filePath`, tester
+delegation), with at most one screenshot per state and no states-times-viewports
+multiplication. When you `Read` one back, name what you checked (legible,
+aligned, matching nearby UI and any user reference). Screenshots show
 appearance, so back layout claims with the measurements below. For responsive
 changes, check narrow and wide layouts and sizes immediately around the actual
 CSS breakpoints, with long content. Check every shipped locale at the narrowest

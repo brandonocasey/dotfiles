@@ -23,6 +23,7 @@ and label its limitations. If neither is possible, explain the blocker;
 do not substitute unsolicited screenshots or a choice gallery.
 
 Keep the server running after the response while the user needs the URL.
+Stop it per `task-resources.md` when the user is done or the task ends.
 
 ## Requested screenshots
 

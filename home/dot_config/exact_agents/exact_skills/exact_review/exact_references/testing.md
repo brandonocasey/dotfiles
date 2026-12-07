@@ -77,7 +77,9 @@ pass; they never start another review cycle.
 
 ## Tester prompt
 
-Fill this template and add nothing else. `<scope>` is one of:
+Fill this template and add nothing else: the `tester` role and tester-steps.md own the
+read-only limits, server and browser cleanup, the `agt qa`/`agt review` ban, and the return
+format, so never restate them in the prompt. `<scope>` is one of:
 
 - `whole change` for step 1;
 - `changed code only: uncommitted fixes on <last-tested-sha>` for a retest of
