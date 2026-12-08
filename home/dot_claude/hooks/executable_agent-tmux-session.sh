@@ -1,6 +1,6 @@
 #!/bin/sh
 # Renames the tmux session that holds an agent after the worktree it works in,
-# else to the agent's session title, in plain words (Fix stop-hook loop). A name
+# else to the agent's session title, in plain words (fix stop-hook loop). A name
 # the user chose (Claude /rename or -n, a Codex thread rename) beats both. The
 # name never carries the session's port. Usage:
 #   agent-tmux-session.sh claude|codex   SessionStart or Stop hook, JSON on stdin
@@ -14,6 +14,8 @@
 #                                        print the cleaned title only
 #   agent-tmux-session.sh plain <title>  print the title as words, without a port
 #   agent-tmux-session.sh bare <title>   print the title without a port in front
+#   agent-tmux-session.sh uncap <title>  print an automatic title with its first
+#                                        word in lowercase
 #   agent-tmux-session.sh part <title>   print the name for work continued after
 #                                        /clear: the title with the next Part N
 #   agent-tmux-session.sh worktree <sid> print the worktree name of Claude session
@@ -95,6 +97,15 @@ headless() {
 # ("47950 Fix login"). The pattern MUST match session-port.sh's block layout.
 bare() {
   printf '%s' "$1" | LC_ALL=C sed -E 's/^4[0-8][0-9][0-9]0([ -]+|$)//'
+}
+
+# Automatic titles start in lowercase. Only a first word that is a capital plus
+# lowercase letters ("Fix") changes; "PROJ-123", "GitHub", and "iOS" stay.
+uncap() {
+  printf '%s' "$1" | LC_ALL=C awk '{
+    if ($0 ~ /^[A-Z][a-z]*([^A-Za-z]|$)/) $0 = tolower(substr($0, 1, 1)) substr($0, 2)
+    print
+  }'
 }
 
 # The title as Claude shows it: words joined by hyphens, no port, no closing period.
@@ -198,6 +209,10 @@ tidy)
   ;;
 bare)
   bare "${2:-}"
+  exit 0
+  ;;
+uncap)
+  uncap "${2:-}"
   exit 0
   ;;
 plain)
@@ -440,7 +455,7 @@ EOF
     haiku=
     [ -n "$sid" ] && [ -s "$haiku_file" ] && haiku=$(cat "$haiku_file")
     no_title "$custom" "$cleared" && custom=
-    title=${custom:-${haiku:-$ai}}
+    title=${custom:-$(uncap "${haiku:-$ai}")}
     [ -n "$title" ] || title=$(part "$cleared")
     printf '%s' "$title"
     return 0

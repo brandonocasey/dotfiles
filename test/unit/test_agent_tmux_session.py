@@ -421,10 +421,10 @@ class ClaudePortNameTests(TmuxCase):
                               '{"type":"custom-title","customTitle":"47950"}\n')
         payload = dict(session_id="one", transcript_path=str(transcript))
         self.run_hook("agent-tmux-session", "claude", payload=payload)
-        self.assertEqual(self.name(), "Native-title")
+        self.assertEqual(self.name(), "native-title")
         (self.state / "one.haiku").write_text("Haiku title\n")
         self.run_hook("agent-tmux-session", "claude", payload=payload)
-        self.assertEqual(self.name(), "Haiku-title")
+        self.assertEqual(self.name(), "haiku-title")
 
     def test_set_and_sync_drop_port(self):
         self.run_hook("agent-tmux-session", "set", "Haiku title", "one")
@@ -464,6 +464,20 @@ class ClaudePortNameTests(TmuxCase):
         (self.state / "one").unlink()
         self.assertEqual(self.prompt("47950-Fix-login"), "Fix-login")
         self.assertIsNone(self.prompt("Fix-login"))
+
+    def test_haiku_title_starts_lowercase_but_keeps_names(self):
+        cases = {"Fix login page": "fix-login-page", "GitHub sync fails": "GitHub-sync-fails",
+                 "PROJ-123 is open": "PROJ-123-is-open", "iOS build breaks": "iOS-build-breaks"}
+        for answer, expected in cases.items():
+            (self.home / "bin/claude").write_text(f"#!/bin/sh\necho {answer}\n")
+            for leftover in self.state.glob("one*"):
+                leftover.unlink()
+            self.prompt("47950", text="please fix the login page bug")
+            deadline = time.monotonic() + 4
+            while not (self.state / "one.haiku").read_text() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertEqual((self.state / "one.haiku").read_text(), expected + "\n", answer)
+            self.wait_name(expected)
 
     def test_part_names(self):
         cases = {"45060 Fix login": "Fix-login-Part-2", "Fix login Part 2": "Fix-login-Part-3",
@@ -703,7 +717,7 @@ class ClaudePortNameTests(TmuxCase):
         while not (self.state / "one.haiku").read_text() and time.monotonic() < deadline:
             time.sleep(0.05)
         time.sleep(0.3)
-        self.assertEqual((self.state / "one.haiku").read_text(), "Haiku-title\n")
+        self.assertEqual((self.state / "one.haiku").read_text(), "haiku-title\n")
         self.assertEqual(self.name(), "feat/a")
 
     def stop(self, transcript, sid="one", **extra):
