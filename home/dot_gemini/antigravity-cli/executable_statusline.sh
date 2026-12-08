@@ -230,17 +230,11 @@ if [ -n "$ctx_total" ] && [ "$ctx_total" != "null" ] && [ "$ctx_total" != "0" ];
 fi
 
 # --- LAN IP ---
-lan_ip() {
-  local host=""
-  host=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit } }')
-  [ -z "$host" ] && host=$(hostname -I 2>/dev/null | awk '{ print $1 }')
-  printf '%s' "$host"
-}
 plain_text() {
   printf '%s' "$1" | sed -E $'s/\033\\[[0-9;]*m//g; s/\033\\]8;;[^\a]*\a//g'
 }
 
-srv_ip=$(lan_ip)
+srv_ip=$(sh "$HOME/.local/bin/lan-ip")
 srv_seg=""
 [ -n "$srv_ip" ] && srv_seg=$(printf '\033[35m@.IP@\033[0m')
 

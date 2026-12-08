@@ -1,0 +1,22 @@
+#!/bin/sh
+# Prints the machine's LAN IPv4 address, or nothing when it has none, for the
+# Claude Code and Antigravity status lines.
+# macOS: the default route's interface. A VPN's utun default route often has no
+# IPv4 address; then the first Ethernet or Wi-Fi interface that has one.
+# Linux: the source address of the route to 1.1.1.1, else `hostname -I`.
+# route, ipconfig, ifconfig, and ip live in /sbin or /usr/sbin, which hook and
+# status line PATHs can lack.
+PATH=$PATH:/usr/sbin:/sbin
+host=""
+if command -v ipconfig >/dev/null 2>&1; then
+  iface=$(route -n get default 2>/dev/null | awk '/interface:/ { print $2 }')
+  [ -n "$iface" ] && host=$(ipconfig getifaddr "$iface" 2>/dev/null)
+  if [ -z "$host" ]; then
+    for iface in $(ifconfig -l 2>/dev/null); do
+      case $iface in en*) host=$(ipconfig getifaddr "$iface" 2>/dev/null) && [ -n "$host" ] && break ;; esac
+    done
+  fi
+fi
+[ -n "$host" ] || host=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit } }')
+[ -n "$host" ] || host=$(hostname -I 2>/dev/null | awk '{ print $1 }')
+printf '%s' "$host"

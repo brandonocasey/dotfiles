@@ -596,20 +596,6 @@ sep=$(printf '\033[38;5;245m|\033[0m')
 # The segment holds the markers "@IP@" and "@.IP@" for the address; the last
 # step fills them with the full address, or only its last octet when the line
 # would not fit the terminal.
-lan_ip() {
-  local iface host=""
-  iface=$(route -n get default 2>/dev/null | awk '/interface:/ { print $2 }')
-  [ -n "$iface" ] && host=$(ipconfig getifaddr "$iface" 2>/dev/null)
-  # A VPN's utun default route often has no IPv4 address; use the first
-  # Ethernet or Wi-Fi interface that has one.
-  if [ -z "$host" ]; then
-    for iface in $(ifconfig -l 2>/dev/null); do
-      case $iface in en*) host=$(ipconfig getifaddr "$iface" 2>/dev/null) && [ -n "$host" ] && break ;; esac
-    done
-  fi
-  [ -z "$host" ] && host=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit } }')
-  printf '%s' "$host"
-}
 # SGR colours of the segment: a listening port or no port, a port nothing
 # listens on, and a port held outside the session.
 srv_sgr_live=35
@@ -626,7 +612,7 @@ plain_text() {
 }
 srv_detect() {
   local listen pids cwds titles procs rows ports host assigned shown row
-  host=$(lan_ip)
+  host=$(sh "$HOME/.local/bin/lan-ip")
   # The first output line is the address; the segment follows.
   printf '%s\n' "$host"
   listen=$(lsof -nP -iTCP -sTCP:LISTEN -Fpn 2>/dev/null | awk '
@@ -740,7 +726,7 @@ srv_link() {
 srv_seg=""
 srv_ip=""
 if [ -z "$rl_sid" ]; then
-  srv_ip=$(lan_ip)
+  srv_ip=$(sh "$HOME/.local/bin/lan-ip")
   [ -n "$srv_ip" ] && srv_seg=$(printf '\033[%sm@.IP@\033[0m' "$srv_sgr_live")
 else
   srv_cache="$rl_dir/servers-ip-$rl_sid"
