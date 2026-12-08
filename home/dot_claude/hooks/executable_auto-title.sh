@@ -5,17 +5,20 @@
 # soon as Haiku answers; Claude shows it above the prompt from the next prompt.
 # Skips unattended runs (claude -p), sessions the user named, slash commands,
 # and prompts under 4 words.
-# SessionStart hook with `new` (startup or /clear): /clear carries the old
-# name over, so it records that name, and the next prompt names the session
-# "<old name> Part N" (agent-tmux-session.sh part).
+# SessionStart hook with `new` (startup, resume, or /clear): /clear carries the
+# old name over, so it records that name, and the next prompt names the session
+# "<old name> Part N" (agent-tmux-session.sh part), unless the session has a
+# worktree name.
 # PostToolUse (Bash) and CwdChanged hook with `branch`: the branch the session
 # moves to, from `agt worktree create` output or a cwd in a linked worktree,
-# names the session at the next prompt, over any earlier name; tmux takes it
-# at once. A session that starts in a linked worktree takes its branch too.
+# names the session at the next prompt, and tmux takes it at once. A session
+# that starts or resumes in a linked worktree takes its branch too. The branch
+# beats every automatic name, keeps the session after it leaves the worktree
+# until it enters another, and loses only to a name the user chose, before or
+# after (agent-tmux-session.sh own).
 # SessionEnd hook with `end` (/clear): a branch not yet taken carries over to
 # the session /clear starts in the same Claude process.
-# Every name, the user's too, keeps the session's port in front (see
-# agent-tmux-session.sh ported); titles are compared without it.
+# Titles are compared without a port, which earlier versions put in front.
 [ "${CLAUDE_CODE_SESSION_ATTENDED:-1}" = 0 ] && exit 0
 state=${XDG_STATE_HOME:-$HOME/.local/state}/agents/auto-title
 mkdir -p "$state"
@@ -29,7 +32,6 @@ sid=$(printf '%s' "$input" | jq -r '.session_id // empty')
 old=$(printf '%s' "$input" | jq -r '.session_title // empty')
 transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty')
 tmux_hook=$(cd "$(dirname "$0")" && pwd)/agent-tmux-session.sh
-base=$(sh "$tmux_hook" bare "$old")
 # Sets the name when it differs from the current one, then ends the hook.
 finish() {
   [ -n "$1" ] && [ "$1" != "$old" ] &&
@@ -37,32 +39,25 @@ finish() {
   exit 0
 }
 
-# The branch checked out at <dir> when <dir> is in a linked worktree.
-worktree_branch() {
-  [ -n "$1" ] || return 0
-  dirs=$(git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null) || return 0
-  [ "$(printf '%s\n' "$dirs" | sed -n 1p)" != "$(printf '%s\n' "$dirs" | sed -n 2p)" ] || return 0
-  git -C "$1" symbolic-ref --short -q HEAD
-}
-
 # Claude's PID stays the same across /clear; the session ID does not.
 handoff=
-named=$state/$sid.named
+pid_named=
 case ${CLAUDE_PID:-} in '' | *[!0-9]*) ;; *)
   handoff=$state/pid-$CLAUDE_PID.branch
-  named=$state/pid-$CLAUDE_PID.named
+  pid_named=$state/pid-$CLAUDE_PID.named
   ;;
 esac
 
-# Keeps the branch as the pending name, cut so it fits beside the port: a
-# branch has no spaces, so the 60-character cut would drop all of it. Only a
-# move to another branch renames, so work in the same branch keeps a name
-# from `claude -n`, /rename, or Part N. The custom title now is kept, so a
-# /rename before the next prompt wins (agent-tmux-session.sh pending).
+# Keeps the branch <1> as the session's worktree name and the pending name,
+# unless it is the name already taken or the user chose the title <2>. Only a
+# move to another branch renames. The custom title now is kept, so a /rename
+# before the next prompt still wins (agent-tmux-session.sh own).
 save_branch() {
-  cut=$(sh "$tmux_hook" tidy "$1" 54)
-  [ -n "$cut" ] && [ "$cut" != "$(cat "$named" 2>/dev/null)" ] || return 1
-  printf '%s\n' "$cut" >"$named"
+  cut=$(sh "$tmux_hook" tidy "$1")
+  [ -n "$cut" ] && [ "$cut" != "$(sh "$tmux_hook" worktree "$sid")" ] || return 1
+  [ -z "$(sh "$tmux_hook" own "$sid" "$2" "$transcript")" ] || return 1
+  printf '%s\n' "$cut" >"$state/$sid.named"
+  [ -z "$pid_named" ] || printf '%s\n' "$cut" >"$pid_named"
   sh "$tmux_hook" custom "$transcript" >"$state/$sid.branch-from"
   printf '%s\n' "$cut" >"$state/$sid.branch"
 }
@@ -76,7 +71,7 @@ if [ "$1" = branch ]; then
   # A sub-agent's worktree is not the branch the session works in.
   [ -z "$(printf '%s' "$input" | jq -r '.agent_id // empty')" ] || exit 0
   if [ "$(printf '%s' "$input" | jq -r '.hook_event_name // empty')" = CwdChanged ]; then
-    branch=$(worktree_branch "$(printf '%s' "$input" | jq -r '.new_cwd // empty')")
+    branch=$(sh "$tmux_hook" worktree-branch "$(printf '%s' "$input" | jq -r '.new_cwd // empty')")
   else
     # `agt worktree create` prints one JSON line with path, branch, and reused.
     created=$(printf '%s' "$input" | jq -c '.tool_response.stdout // "" | strings | split("\n")[] |
@@ -84,62 +79,59 @@ if [ "$1" = branch ]; then
       (.reused | type) == "boolean")' 2>/dev/null | tail -n 1)
     [ -n "$created" ] || exit 0
     branch=$(printf '%s' "$created" | jq -r .branch)
-    [ "$(worktree_branch "$(printf '%s' "$created" | jq -r .path)")" = "$branch" ] || exit 0
+    [ "$(sh "$tmux_hook" worktree-branch "$(printf '%s' "$created" | jq -r .path)")" = "$branch" ] || exit 0
   fi
   [ -n "$branch" ] || exit 0
-  save_branch "$branch" || exit 0
+  save_branch "$branch" "$(sh "$tmux_hook" custom "$transcript")" || exit 0
   sh "$tmux_hook" set "$(cat "$state/$sid.branch")" "$sid"
   exit 0
 fi
 
 if [ "$1" = new ]; then
-  rm -f "$state/$sid" "$state/$sid.haiku" "$state/$sid.branch" "$state/$sid.branch-from"
-  if [ "$(printf '%s' "$input" | jq -r '.source // empty')" = clear ]; then
+  source=$(printf '%s' "$input" | jq -r '.source // empty')
+  # A resumed session keeps its flags and Haiku title, which tell its own name
+  # from an automatic one.
+  [ "$source" = resume ] ||
+    rm -f "$state/$sid" "$state/$sid.haiku" "$state/$sid.branch" "$state/$sid.branch-from"
+  if [ "$source" = clear ]; then
     [ -n "$old" ] && printf '%s\n' "$old" >"$state/$sid.cleared"
     mv -f "$handoff" "$state/$sid.branch" 2>/dev/null
     exit 0
   fi
-  rm -f "$handoff" "$named"
-  branch=$(worktree_branch "$(printf '%s' "$input" | jq -r '.cwd // empty')")
-  [ -n "$branch" ] || exit 0
-  save_branch "$branch"
-  # A name from `claude -n` wins over the branch it starts in.
-  [ -z "$base" ] || rm -f "$state/$sid.branch"
+  [ "$source" = resume ] || rm -f "$handoff" "$pid_named" "$state/$sid.named"
+  branch=$(sh "$tmux_hook" worktree-branch "$(printf '%s' "$input" | jq -r '.cwd // empty')")
+  [ -n "$branch" ] && save_branch "$branch" "$old"
   exit 0
 fi
 
-title=$(sh "$tmux_hook" pending "$sid" "$transcript")
+# A branch found mid-turn, or the worktree name taken before, names the session
+# unless the user chose another title since. The branch-from record, which the
+# check reads, goes first.
+own=$(sh "$tmux_hook" own "$sid" "$old" "$transcript")
+title=$(sh "$tmux_hook" worktree "$sid")
+[ -z "$own" ] || title=
 rm -f "$state/$sid.branch" "$state/$sid.branch-from"
 if [ -n "$title" ]; then
   rm -f "$state/$sid.cleared"
   touch "$state/$sid"
-  finish "$(sh "$tmux_hook" ported "$title" "$sid")"
+  finish "$(sh "$tmux_hook" plain "$title")"
 fi
 if [ -f "$state/$sid.cleared" ] && [ "$old" = "$(cat "$state/$sid.cleared")" ]; then
   title=$(sh "$tmux_hook" part "$old")
   if [ -n "$title" ]; then
     touch "$state/$sid"
-    finish "$(sh "$tmux_hook" ported "$title" "$sid")"
+    finish "$(sh "$tmux_hook" plain "$title")"
   fi
-  base=
-  current=$(sh "$tmux_hook" ported '' "$sid")
+  current=
 else
   rm -f "$state/$sid.cleared"
-  current=$(sh "$tmux_hook" ported "$old" "$sid")
+  current=$(sh "$tmux_hook" plain "$old")
 fi
 [ -f "$state/$sid" ] && finish "$current"
 
 # Set by `claude -n`, /rename, or a resumed session's earlier name; keep it.
 # Claude's own generated title and this hook's Haiku title may be replaced.
-native=
-[ -r "$transcript" ] && native=$(grep '"type":"ai-title"' "$transcript" | tail -n 1 | jq -r '.aiTitle // empty' | tr ' ' '-')
-user_named() {
-  [ -n "$base" ] || return 1
-  [ "$base" = "$native" ] && return 1
-  [ "$base" = "$(cat "$state/$sid.haiku" 2>/dev/null)" ] && return 1
-  return 0
-}
-if user_named; then
+if [ -n "$own" ]; then
   touch "$state/$sid"
   finish "$current"
 fi
@@ -188,7 +180,7 @@ fi
 # Haiku has not answered yet; try again on the next prompt.
 title=$(cat "$state/$sid.haiku")
 [ -n "$title" ] || finish "$current"
-[ "$base" = "$title" ] && {
+[ "$(sh "$tmux_hook" plain "$old")" = "$title" ] && {
   touch "$state/$sid"
   finish "$current"
 }
@@ -196,4 +188,4 @@ title=$(cat "$state/$sid.haiku")
 touch "$state/$sid"
 find "$state" -type f -mtime +30 -delete 2>/dev/null
 
-finish "$(sh "$tmux_hook" ported "$title" "$sid")"
+finish "$(sh "$tmux_hook" plain "$title")"

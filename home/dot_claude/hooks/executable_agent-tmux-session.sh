@@ -1,6 +1,8 @@
 #!/bin/sh
-# Renames the tmux session that holds an agent to the agent's session title, in
-# plain words (Fix stop-hook loop). Usage:
+# Renames the tmux session that holds an agent after the worktree it works in,
+# else to the agent's session title, in plain words (Fix stop-hook loop). A name
+# the user chose (Claude /rename or -n, a Codex thread rename) beats both. The
+# name never carries the session's port. Usage:
 #   agent-tmux-session.sh claude|codex   SessionStart or Stop hook, JSON on stdin
 #   agent-tmux-session.sh set <title> [sid]
 #                                        from auto-title.sh, right after Haiku
@@ -10,13 +12,19 @@
 #                                        renames only when the title changed
 #   agent-tmux-session.sh tidy <title> [max]
 #                                        print the cleaned title only
-#   agent-tmux-session.sh ported <title> <sid>
-#                                        print the title with the session's port
+#   agent-tmux-session.sh plain <title>  print the title as words, without a port
 #   agent-tmux-session.sh bare <title>   print the title without a port in front
 #   agent-tmux-session.sh part <title>   print the name for work continued after
 #                                        /clear: the title with the next Part N
-#   agent-tmux-session.sh pending <sid> <transcript>
-#                                        print the branch waiting to name <sid>
+#   agent-tmux-session.sh worktree <sid> print the worktree name of Claude session
+#                                        <sid>: a branch not yet taken, else the last
+#                                        one taken
+#   agent-tmux-session.sh own <sid> <title> <transcript>
+#                                        print <title> when the user chose it, not
+#                                        Haiku, Claude, or a worktree
+#   agent-tmux-session.sh worktree-branch <dir>
+#                                        print the branch (detached: the folder name)
+#                                        of the linked worktree <dir> is in
 #   agent-tmux-session.sh custom <transcript>
 #                                        print the last custom title
 # The first rename saves the session's old name; restore puts it back when the
@@ -55,20 +63,26 @@ tidy() {
     }' | hyphenate
 }
 
-# The branch checked out at <dir> when <dir> is in a linked git worktree.
+# The branch checked out at <dir> when <dir> is in a linked git worktree; a
+# detached worktree has no branch, so it gets its folder name.
 worktree_branch() {
   [ -n "$1" ] && [ -d "$1" ] || return 0
   git_dir=$(git -C "$1" rev-parse --path-format=absolute --git-dir 2>/dev/null) || return 0
   common_dir=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 0
   [ "$git_dir" != "$common_dir" ] || return 0
-  git -C "$1" symbolic-ref --short -q HEAD 2>/dev/null
+  branch=$(git -C "$1" symbolic-ref --short -q HEAD 2>/dev/null)
+  if [ -z "$branch" ]; then
+    top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)
+    branch=${top##*/}
+  fi
+  printf '%s' "$branch"
 }
 
 # The tmux form: tmux treats ':' and '#' specially in names and turns '.' into
 # '_', so 8.51.14 becomes 8_51_14 here but stays exact in Claude.
 # Each run of ':' or '#' with its neighboring hyphens becomes one hyphen.
 safe() {
-  tidy "$1" | LC_ALL=C sed -e 's/-*[:#][-:#]*/-/g' -e 's/\./_/g' -e 's/^-//' -e 's/-$//'
+  tidy "$(bare "$1")" | LC_ALL=C sed -e 's/-*[:#][-:#]*/-/g' -e 's/\./_/g' -e 's/^-//' -e 's/-$//'
 }
 
 # Headless Claude runs (claude -p, the SDK) are unattended without a job dir;
@@ -77,23 +91,20 @@ headless() {
   [ "${CLAUDE_CODE_SESSION_ATTENDED:-1}" = 0 ] && [ -z "${CLAUDE_JOB_DIR:-}" ]
 }
 
-# Agent session names start with the session's port ("47950 Fix
-# login"). A block port already in front is replaced; the pattern MUST match
-# session-port.sh's block layout.
+# Titles saved before ports left session names start with the session's port
+# ("47950 Fix login"). The pattern MUST match session-port.sh's block layout.
 bare() {
   printf '%s' "$1" | LC_ALL=C sed -E 's/^4[0-8][0-9][0-9]0([ -]+|$)//'
 }
 
-# Headless runs keep Claude's own title.
-session_port() {
-  [ -n "$1" ] && ! headless || return 0
-  sid_file=$(printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '_')
-  port=$(cat "${XDG_CACHE_HOME:-$HOME/.cache}/claude-statusline/port-$sid_file" 2>/dev/null)
-  case $port in '' | *[!0-9]*) ;; *) printf '%s' "$port" ;; esac
+# The title as Claude shows it: words joined by hyphens, no port, no closing period.
+plain() {
+  bare "$1" | LC_ALL=C sed 's/[.!?]*[[:space:]]*$//' | hyphenate
 }
 
 # After /clear, Claude carries the old name over and auto-title.sh records it.
-# That name, and the port-only name from session start, count as no title.
+# That name, and a port-only name saved before ports left session names, count
+# as no title.
 cleared_name() {
   [ -n "$1" ] || return 0
   cat "$title_state/$1.cleared" 2>/dev/null
@@ -101,28 +112,67 @@ cleared_name() {
 
 # A branch auto-title.sh found mid-turn names session <sid> until Claude takes
 # it as the title at the next prompt. Right after /clear, it may still be in the
-# Claude process's handoff file. A /rename since it was found (<custom> differs
-# from the custom title then) wins over it.
+# Claude process's handoff file.
 pending_branch() {
   [ -n "$1" ] || return 0
-  if [ -f "$title_state/$1.branch-from" ] &&
-    [ "$(bare "$2")" != "$(bare "$(cat "$title_state/$1.branch-from")")" ]; then
-    return 0
-  fi
   cat "$title_state/$1.branch" 2>/dev/null && return 0
   case ${CLAUDE_PID:-} in '' | *[!0-9]*) ;; *) cat "$title_state/pid-$CLAUDE_PID.branch" 2>/dev/null ;; esac
   return 0
 }
 
-# The last custom title (/rename or a hook's) in a Claude transcript.
-custom_title() {
+# The last worktree name auto-title.sh took for Claude session <sid>. The
+# process's record survives /clear; the session's own survives a resume.
+taken_branch() {
+  [ -n "$1" ] || return 0
+  case ${CLAUDE_PID:-} in '' | *[!0-9]*) ;; *)
+    [ -s "$title_state/pid-$CLAUDE_PID.named" ] && {
+      cat "$title_state/pid-$CLAUDE_PID.named"
+      return 0
+    }
+    ;;
+  esac
+  cat "$title_state/$1.named" 2>/dev/null
+  return 0
+}
+
+worktree_name() {
+  name=$(pending_branch "$1")
+  printf '%s' "${name:-$(taken_branch "$1")}"
+}
+
+# The last custom title (/rename or a hook's) and the last ai-title (Claude's
+# own), one per line, in a Claude transcript.
+transcript_titles() {
   [ -r "$1" ] || return 0
-  jq -rn 'reduce (inputs | select(.type == "custom-title")) as $e (""; $e.customTitle // "")' "$1" 2>/dev/null
+  jq -rn '
+    reduce (inputs | select(.type == "custom-title" or .type == "ai-title")) as $e
+      ({}; .[$e.type] = ($e.customTitle // $e.aiTitle)) |
+    .["custom-title"] // "", .["ai-title"] // ""
+  ' "$1" 2>/dev/null
+}
+
+# Prints <title>, the custom title of Claude session <sid>, when the user chose
+# it. A title is automatic when it is the carried name after /clear (<cleared>),
+# Claude's own ai-title, this session's Haiku title, or a worktree name, taken
+# or still the title when one was found.
+own_title() {
+  [ -n "$(bare "$2")" ] && [ "$2" != "$4" ] || return 0
+  name=$(plain "$2")
+  for automatic in "$3" "$(cat "$title_state/$1.haiku" 2>/dev/null)" \
+    "$(worktree_name "$1")" "$(cat "$title_state/$1.branch-from" 2>/dev/null)"; do
+    [ "$name" != "$(plain "$automatic")" ] || return 0
+  done
+  printf '%s' "$2"
+}
+
+# The last custom title in a Claude transcript.
+custom_title() {
+  transcript_titles "$1" | sed -n 1p
 }
 
 # "Fix-login" becomes "Fix-login-Part-2", and "Fix-login-Part-2" becomes
 # "Fix-login-Part-3". The base is cut so the part number survives the 60-character
-# cut of the name with its port in front.
+# cut.
 part() {
   t=$(tidy "$(bare "$1")" 1000)
   [ -n "$t" ] || return 0
@@ -134,22 +184,11 @@ part() {
     n=2
   fi
   suffix="-Part-$n"
-  printf '%s%s' "$(tidy "$t" $((54 - ${#suffix})))" "$suffix"
+  printf '%s%s' "$(tidy "$t" $((60 - ${#suffix})))" "$suffix"
 }
 
 no_title() {
   [ -z "$(bare "$1")" ] || [ "$1" = "$2" ]
-}
-
-# The title with the port of session <sid> in front; unchanged without a port.
-ported() {
-  port=$(session_port "$2")
-  if [ -z "$port" ]; then
-    printf '%s' "$1"
-    return 0
-  fi
-  rest=$(bare "$1" | LC_ALL=C sed 's/[.!?]*[[:space:]]*$//' | hyphenate)
-  printf '%s%s' "$port" "${rest:+-$rest}"
 }
 
 case $agent in
@@ -161,16 +200,24 @@ bare)
   bare "${2:-}"
   exit 0
   ;;
-ported)
-  ported "${2:-}" "${3:-}"
+plain)
+  plain "${2:-}"
   exit 0
   ;;
 part)
   part "${2:-}"
   exit 0
   ;;
-pending)
-  pending_branch "${2:-}" "$(custom_title "${3:-}")"
+worktree)
+  worktree_name "${2:-}"
+  exit 0
+  ;;
+own)
+  own_title "${2:-}" "${3:-}" "$(transcript_titles "${4:-}" | sed -n 2p)" "$(cleared_name "${2:-}")"
+  exit 0
+  ;;
+worktree-branch)
+  worktree_branch "${2:-}"
   exit 0
   ;;
 custom)
@@ -227,7 +274,7 @@ rename() {
 }
 
 if [ "$agent" = set ]; then
-  rename "$(ported "${2:-}" "${3:-}")"
+  rename "${2:-}"
   exit 0
 fi
 
@@ -236,9 +283,12 @@ fi
 if [ "$agent" = sync ]; then
   [ "$target" = tmux ] || exit 0
   no_title "${2:-}" "$(cleared_name "${3:-}")" && exit 0
-  [ -z "$(pending_branch "${3:-}" "${2:-}")" ] || exit 0
+  title=${2:-}
+  if [ -z "$(own_title "${3:-}" "$title" '' "$(cleared_name "${3:-}")")" ]; then
+    branch=$(worktree_name "${3:-}")
+    title=${branch:-$title}
+  fi
   session=$(tmux display-message -p -t "$TMUX_PANE" '#{session_id}' 2>/dev/null) || exit 0
-  title=$(ported "${2:-}" "${3:-}")
   [ "$(safe "$title")" = "$(tmux show-options -qv -t "$session" @agent_name)" ] && exit 0
   rename "$title"
   exit 0
@@ -372,26 +422,23 @@ watch-agy)
   ;;
 esac
 
-# Claude: a pending branch wins; then /rename's custom-title, then auto-title.sh's
-# Haiku title, then Claude's own ai-title. After /clear with none of them, the
-# carried name with its next Part N.
+# Claude: a title the user chose wins; then the worktree name; then
+# auto-title.sh's Haiku title, then Claude's own ai-title. After /clear with none
+# of them, the carried name with its next Part N.
 session_title() {
   if [ "$agent" = claude ]; then
-    branch=$(pending_branch "$sid" "$(custom_title "$transcript")")
-    if [ -n "$branch" ]; then
-      printf '%s' "$branch"
+    { IFS= read -r custom; IFS= read -r ai; } <<EOF
+$(transcript_titles "$transcript")
+EOF
+    chosen=$(own_title "$sid" "$custom" "$ai" "$cleared")
+    [ -n "$chosen" ] || chosen=$(worktree_name "$sid")
+    if [ -n "$chosen" ]; then
+      printf '%s' "$chosen"
       return 0
     fi
     [ -r "$transcript" ] || return 0
     haiku=
     [ -n "$sid" ] && [ -s "$haiku_file" ] && haiku=$(cat "$haiku_file")
-    { IFS= read -r custom; IFS= read -r ai; } <<EOF
-$(jq -rn '
-      reduce (inputs | select(.type == "custom-title" or .type == "ai-title")) as $e
-        ({}; .[$e.type] = ($e.customTitle // $e.aiTitle)) |
-      .["custom-title"] // "", .["ai-title"] // ""
-    ' "$transcript" 2>/dev/null)
-EOF
     no_title "$custom" "$cleared" && custom=
     title=${custom:-${haiku:-$ai}}
     [ -n "$title" ] || title=$(part "$cleared")
@@ -412,6 +459,16 @@ EOF
   ' "$index_file" 2>/dev/null
 }
 
+# Codex thread names are the user's own renames, so they beat the worktree name.
+# agy summary titles are automatic, so the worktree name beats them.
+worktree_title() {
+  branch_title=$(tidy "$2")
+  case $agent in
+  agy | watch-agy) printf '%s' "${branch_title:-$1}" ;;
+  *) printf '%s' "${1:-$branch_title}" ;;
+  esac
+}
+
 if [ "$agent" = watch-codex ] || [ "$agent" = watch-agy ]; then
   if [ "$agent" = watch-agy ]; then
     owner_opt=@agy_title_owner
@@ -423,10 +480,8 @@ if [ "$agent" = watch-codex ] || [ "$agent" = watch-agy ]; then
   pane_opt=@codex_title_pane
   mkdir -p "$title_state" 2>/dev/null
   wt_branch_file=$title_state/$sid_file.wt-branch
-  wt_base_file=$title_state/$sid_file.wt-base
   last_title=
   last_branch=$(cat "$wt_branch_file" 2>/dev/null)
-  branch_base_title=$(cat "$wt_base_file" 2>/dev/null)
   while kill -0 "$owner" 2>/dev/null &&
     [ "$(tmux show-options -pqv -t "$TMUX_PANE" "$owner_opt" 2>/dev/null)" = "$token" ]; do
     if [ ! -f "$port_file" ]; then
@@ -436,30 +491,13 @@ if [ "$agent" = watch-codex ] || [ "$agent" = watch-agy ]; then
     touch -c "$port_file" 2>/dev/null
     active=$(tmux display-message -p -t "$TMUX_PANE" '#{pane_active} #{window_active}' 2>/dev/null)
     if [ "$active" = '1 1' ]; then
-      raw_title=$(session_title)
       pane_path=$(tmux display-message -p -t "$TMUX_PANE" '#{pane_current_path}' 2>/dev/null)
       branch=$(worktree_branch "${hook_cwd:-$pane_path}")
-      if [ -n "$branch" ]; then
-        if [ "$branch" != "$last_branch" ]; then
-          last_branch=$branch
-          branch_base_title=$raw_title
-          printf '%s' "$last_branch" >"$wt_branch_file" 2>/dev/null
-          printf '%s' "$branch_base_title" >"$wt_base_file" 2>/dev/null
-        fi
-        if [ -z "$raw_title" ] || [ "$raw_title" = "$branch_base_title" ]; then
-          effective=$(tidy "$branch" 54)
-        else
-          effective=$raw_title
-        fi
-      else
-        if [ -n "$last_branch" ]; then
-          last_branch=
-          branch_base_title=
-          rm -f "$wt_branch_file" "$wt_base_file" 2>/dev/null
-        fi
-        effective=$raw_title
+      if [ -n "$branch" ] && [ "$branch" != "$last_branch" ]; then
+        last_branch=$branch
+        printf '%s' "$last_branch" >"$wt_branch_file" 2>/dev/null
       fi
-      title=$(ported "$effective" "$session_id")
+      title=$(worktree_title "$(session_title)" "$last_branch")
       title_pane=$(tmux display-message -p -t "$TMUX_PANE" "#{$pane_opt}" 2>/dev/null)
       if [ -n "$title" ] && { [ "$title" != "$last_title" ] || [ "$title_pane" != "$TMUX_PANE" ]; }; then
         [ "$(tmux show-options -pqv -t "$TMUX_PANE" "$owner_opt" 2>/dev/null)" = "$token" ] || break
@@ -479,20 +517,15 @@ if [ "$agent" = watch-codex ] || [ "$agent" = watch-agy ]; then
 fi
 
 # The title entry can land just after the hook fires, so retry briefly. A
-# Claude session without a title yet is named by its port alone.
+# session without a title or worktree keeps its tmux name.
 attempt=0
 while [ "$attempt" -lt 10 ]; do
-  title=$(session_title)
-  if [ -z "$title" ] && [ -n "${hook_cwd:-}" ]; then
-    branch=$(worktree_branch "$hook_cwd")
-    [ -n "$branch" ] && title=$(tidy "$branch" 54)
-  fi
+  title=$(worktree_title "$(session_title)" "$(worktree_branch "${hook_cwd:-}")")
   if [ -n "$title" ]; then
-    rename "$(ported "$title" "${sid:-}")"
+    rename "$title"
     agy_exit
   fi
   attempt=$((attempt + 1))
   sleep 0.1
 done
-rename "$(ported '' "${sid:-}")"
 agy_exit

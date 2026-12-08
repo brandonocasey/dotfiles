@@ -81,6 +81,15 @@ class AgentConfigurationTests(unittest.TestCase):
         self.assertTrue(any(command.startswith("nohup ") and "--only files" in command
                             for command in session_end), session_end)
 
+    def test_claude_worktree_naming_runs_at_resume(self):
+        settings = managed_settings()
+        for event, expected in (("startup", True), ("resume", True), ("clear", True), ("compact", False)):
+            with self.subTest(event=event):
+                commands = [hook["command"] for group in settings["hooks"]["SessionStart"]
+                            if re.search(group.get("matcher", ".*"), event)
+                            for hook in group["hooks"]]
+                self.assertEqual("sh ~/.claude/hooks/auto-title.sh new" in commands, expected)
+
     def test_codex_visibility_preserves_live_settings(self):
         scratch = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "agents/scratch"
         scratch.mkdir(parents=True, exist_ok=True)

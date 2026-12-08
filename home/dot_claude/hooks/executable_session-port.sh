@@ -12,8 +12,7 @@
 # gets its old block back. When the statusline saw an outside process on the
 # session's port, it leaves a .conflict file and resuming picks a new block.
 # Compaction keeps the block: the session's exported PORT MUST NOT change
-# mid-session. The session's name gets the port in front, through
-# agent-tmux-session.sh ported.
+# mid-session. The port is not part of the session's name.
 input=$(cat)
 sid=$(printf '%s' "$input" | jq -j '.session_id // empty' 2>/dev/null | tr -c 'A-Za-z0-9._-' '_')
 source=$(printf '%s' "$input" | jq -r '.source // empty' 2>/dev/null)
@@ -92,7 +91,7 @@ if [ -z "$port" ]; then
 fi
 printf '%s\n' "$port" > "$file"
 
-# Codex and agy share reservations, but do not consume Claude's environment or title output.
+# Codex and agy share reservations, but do not consume Claude's environment.
 case ${1:-} in codex | agy) exit 0 ;; esac
 
 if [ -n "$CLAUDE_ENV_FILE" ]; then
@@ -106,9 +105,4 @@ if [ -n "$CLAUDE_ENV_FILE" ]; then
   } >> "$CLAUDE_ENV_FILE"
 fi
 
-# Every attended session's name starts with its port, from the first screen on.
-title=$(printf '%s' "$input" | jq -r '.session_title // empty' 2>/dev/null)
-named=$(sh "$(dirname "$0")/agent-tmux-session.sh" ported "$title" "$sid")
-[ -n "$named" ] && [ "$named" != "$title" ] &&
-  jq -n --arg t "$named" '{hookSpecificOutput: {hookEventName: "SessionStart", sessionTitle: $t}}'
 exit 0
