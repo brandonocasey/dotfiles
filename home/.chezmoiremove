@@ -7,6 +7,7 @@
 .gemini/hooks/lean-ctx-redirect-gemini.sh
 .gemini/hooks/lean-ctx-rewrite-gemini.sh
 .config/tmux/scripts/ipaddr.sh
+.config/tmux/scripts/project.sh
 .local/bin/mr-overview
 .local/bin/agent-review
 .local/bin/agent-task

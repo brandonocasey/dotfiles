@@ -27,33 +27,12 @@ account_name="${email%%@*}"
 [ -z "$cwd" ] && cwd="$PWD"
 git_info=""
 git_status=""
-git_root_name=""
 git_top=""
-repo_url=""
-if cd "$cwd" 2>/dev/null &&
-  git_dirs=$(git --no-optional-locks rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null); then
-  common_dir=${git_dirs#*$'\n'}
+if cd "$cwd" 2>/dev/null && git --no-optional-locks rev-parse --git-dir >/dev/null 2>&1; then
   git_top=$(git --no-optional-locks rev-parse --show-toplevel 2>/dev/null)
   branch=$(git --no-optional-locks branch --show-current 2>/dev/null)
   [ -z "$branch" ] && branch="detached"
   git_info="$branch"
-
-  if [ -n "$common_dir" ]; then
-    if [ "$(basename "$common_dir")" = ".git" ]; then
-      git_root_name=$(basename "$(cd "$common_dir/.." 2>/dev/null && pwd -P)")
-    else
-      git_root_name=$(basename "$common_dir" .git)
-    fi
-  fi
-
-  repo_url=$(git --no-optional-locks config --get-regexp '^remote\..*\.url$' 2>/dev/null |
-    awk '$1 == "remote.origin.url" { u = $2; exit } !u { u = $2 } END { print u }' |
-    sed -E -e 's#^(git\+)?ssh://([^@/]*@)?([^:/]+)(:[0-9]*)?/#https://\3/#' \
-      -e 's#^git://([^/]+)/#https://\1/#' \
-      -e '\#://#!s#^([^/:@]+@)?([^/:]+):/?#https://\2/#' \
-      -e 's#^(https?://)[^@/]*@#\1#' \
-      -e 's#(\.git)?/*$##' \
-      -e '\#^https?://[^/]+/.#!d')
 
   default_branch=$(git --no-optional-locks symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
   default_branch="${default_branch#origin/}"
@@ -289,19 +268,12 @@ if [ -n "$ctx_used_pct" ]; then
 fi
 [ -n "$ctx_seg" ] && parts="$parts$sep$ctx_seg"
 
-dir_base="$git_root_name"
-if [ -z "$dir_base" ]; then
-  if [ "$cwd" = "$HOME" ]; then dir_base=HOME; else dir_base=$(basename "$cwd" 2>/dev/null); fi
-fi
 loc_path=${git_top:-$cwd}
 loc_path=${loc_path//%/%25}
 loc_link="file://${loc_path// /%20}"
 loc_seg=""
-[ -n "$dir_base" ] && loc_seg=$(printf '\033]8;;%s\a\033[32m%s\033[0m\033]8;;\a' "${repo_url:-$loc_link}" "$dir_base")
-if [ -n "$git_info" ]; then
-  loc_seg=$(printf '%s\033[38;5;245m#\033[0m\033]8;;%s\a\033[97m%s\033[0m\033]8;;\a' "$loc_seg" "$loc_link" "$git_info")
-fi
-[ -n "$git_status" ] && loc_seg=$(printf '\033[36m%s\033[0m %s' "$git_status" "$loc_seg")
+[ -n "$git_info" ] && loc_seg=$(printf '\033]8;;%s\a\033[97m%s\033[0m\033]8;;\a' "$loc_link" "$git_info")
+[ -n "$git_status" ] && loc_seg=$(printf '\033[36m%s\033[0m%s' "$git_status" "${loc_seg:+ $loc_seg}")
 [ -n "$loc_seg" ] && parts="$parts$sep$loc_seg"
 
 # Fit IP address to terminal width

@@ -49,7 +49,8 @@ case ${CLAUDE_PID:-} in '' | *[!0-9]*) ;; *)
 esac
 
 # Keeps the branch <1> as the session's worktree name and the pending name,
-# unless it is the name already taken or the user chose the title <2>. Only a
+# with the project of worktree <3>, unless it is the name already taken or the
+# user chose the title <2>. Only a
 # move to another branch renames. The custom title now is kept, so a /rename
 # before the next prompt still wins (agent-tmux-session.sh own).
 save_branch() {
@@ -58,6 +59,9 @@ save_branch() {
   [ -z "$(sh "$tmux_hook" own "$sid" "$2" "$transcript")" ] || return 1
   printf '%s\n' "$cut" >"$state/$sid.named"
   [ -z "$pid_named" ] || printf '%s\n' "$cut" >"$pid_named"
+  project=$(sh "$tmux_hook" project "$3")
+  printf '%s\n' "$project" >"$state/$sid.named-project"
+  [ -z "$pid_named" ] || printf '%s\n' "$project" >"$pid_named-project"
   sh "$tmux_hook" custom "$transcript" >"$state/$sid.branch-from"
   printf '%s\n' "$cut" >"$state/$sid.branch"
 }
@@ -71,7 +75,8 @@ if [ "$1" = branch ]; then
   # A sub-agent's worktree is not the branch the session works in.
   [ -z "$(printf '%s' "$input" | jq -r '.agent_id // empty')" ] || exit 0
   if [ "$(printf '%s' "$input" | jq -r '.hook_event_name // empty')" = CwdChanged ]; then
-    branch=$(sh "$tmux_hook" worktree-branch "$(printf '%s' "$input" | jq -r '.new_cwd // empty')")
+    wt_dir=$(printf '%s' "$input" | jq -r '.new_cwd // empty')
+    branch=$(sh "$tmux_hook" worktree-branch "$wt_dir")
   else
     # `agt worktree create` prints one JSON line with path, branch, and reused.
     created=$(printf '%s' "$input" | jq -c '.tool_response.stdout // "" | strings | split("\n")[] |
@@ -79,10 +84,11 @@ if [ "$1" = branch ]; then
       (.reused | type) == "boolean")' 2>/dev/null | tail -n 1)
     [ -n "$created" ] || exit 0
     branch=$(printf '%s' "$created" | jq -r .branch)
-    [ "$(sh "$tmux_hook" worktree-branch "$(printf '%s' "$created" | jq -r .path)")" = "$branch" ] || exit 0
+    wt_dir=$(printf '%s' "$created" | jq -r .path)
+    [ "$(sh "$tmux_hook" worktree-branch "$wt_dir")" = "$branch" ] || exit 0
   fi
   [ -n "$branch" ] || exit 0
-  save_branch "$branch" "$(sh "$tmux_hook" custom "$transcript")" || exit 0
+  save_branch "$branch" "$(sh "$tmux_hook" custom "$transcript")" "$wt_dir" || exit 0
   sh "$tmux_hook" set "$(cat "$state/$sid.branch")" "$sid"
   exit 0
 fi
@@ -98,9 +104,10 @@ if [ "$1" = new ]; then
     mv -f "$handoff" "$state/$sid.branch" 2>/dev/null
     exit 0
   fi
-  [ "$source" = resume ] || rm -f "$handoff" "$pid_named" "$state/$sid.named"
-  branch=$(sh "$tmux_hook" worktree-branch "$(printf '%s' "$input" | jq -r '.cwd // empty')")
-  [ -n "$branch" ] && save_branch "$branch" "$old"
+  [ "$source" = resume ] || rm -f "$handoff" "$pid_named" "$pid_named-project" "$state/$sid.named" "$state/$sid.named-project"
+  wt_dir=$(printf '%s' "$input" | jq -r '.cwd // empty')
+  branch=$(sh "$tmux_hook" worktree-branch "$wt_dir")
+  [ -n "$branch" ] && save_branch "$branch" "$old" "$wt_dir"
   exit 0
 fi
 
@@ -153,6 +160,7 @@ Examples:
 can you see why PROJ-123 is still open in my-app -> check why PROJ-123 is open in my-app
 is there any way we can have haiku auto title give better titles -> improve Haiku auto-title prompt
 the stop hook keeps blocking me over and over -> fix repeated stop-hook blocks'
+  session_dir=$(printf '%s' "$input" | jq -r '.cwd // empty')
   # No settings sources means no hooks, so this call cannot trigger itself.
   (
     cd "$state" || exit 0
@@ -172,7 +180,7 @@ the stop hook keeps blocking me over and over -> fix repeated stop-hook blocks'
     fi
     printf '%s\n' "$title" >"$state/$sid.haiku"
     # A branch or name that arrived meanwhile keeps tmux.
-    [ -f "$state/$sid" ] || [ -f "$state/$sid.branch" ] || sh "$tmux_hook" set "$title" "$sid"
+    [ -f "$state/$sid" ] || [ -f "$state/$sid.branch" ] || sh "$tmux_hook" set "$title" "$sid" "$session_dir"
   ) </dev/null >/dev/null 2>&1 &
   finish "$current"
 fi

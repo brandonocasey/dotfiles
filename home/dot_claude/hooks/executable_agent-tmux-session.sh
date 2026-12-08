@@ -1,11 +1,15 @@
 #!/bin/sh
-# Renames the tmux session that holds an agent after the worktree it works in,
-# else to the agent's session title, in plain words (fix stop-hook loop). A name
-# the user chose (Claude /rename or -n, a Codex thread rename) beats both. The
-# name never carries the session's port. Usage:
+# Renames the tmux session that holds an agent "<project>#<name>". <name> is the
+# worktree it works in, else the agent's session title, in plain words (fix
+# stop-hook loop). A name the user chose (Claude /rename or -n, a Codex thread
+# rename) beats both. A session with neither is named "<project>" alone. The
+# project is the repository of the worktree (kept after the session leaves it),
+# else of the session's directory. The name never carries the session's port.
+# The agent's own title never carries the project. Usage:
 #   agent-tmux-session.sh claude|codex   SessionStart or Stop hook, JSON on stdin
-#   agent-tmux-session.sh set <title> [sid]
-#                                        from auto-title.sh, right after Haiku
+#   agent-tmux-session.sh set <title> [sid] [dir]
+#                                        from auto-title.sh, right after Haiku; <dir> is
+#                                        the session's directory
 #   agent-tmux-session.sh restore        SessionEnd hook, JSON on stdin
 #   agent-tmux-session.sh sync <title> [sid]
 #                                        from the Claude status line after /rename;
@@ -29,6 +33,9 @@
 #                                        of the linked worktree <dir> is in
 #   agent-tmux-session.sh custom <transcript>
 #                                        print the last custom title
+#   agent-tmux-session.sh project <dir>  print the project of <dir>: its git
+#                                        repository (a worktree's parent repo), else
+#                                        the folder name; the home folder is HOME
 # The first rename saves the session's old name; restore puts it back when the
 # agent exits, unless the user renamed the session since or another agent pane
 # still uses it. /clear does not restore it. Over ssh it never restores.
@@ -78,6 +85,26 @@ worktree_branch() {
     branch=${top##*/}
   fi
   printf '%s' "$branch"
+}
+
+# The project of <dir>: the repository's folder (a bare repo without ".git"), so
+# a linked worktree names its parent repo; outside git, the folder name.
+project_of() {
+  dir=${1:-$PWD}
+  [ -d "$dir" ] || dir=$PWD
+  if common=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+    if [ "${common##*/}" = .git ]; then
+      parent=$(cd "$common/.." && pwd -P)
+      printf '%s' "${parent##*/}"
+    else
+      base=${common##*/}
+      printf '%s' "${base%.git}"
+    fi
+  elif [ "$dir" = "$HOME" ]; then
+    printf HOME
+  else
+    printf '%s' "$(basename "$dir")"
+  fi
 }
 
 # The tmux form: tmux treats ':' and '#' specially in names and turns '.' into
@@ -149,6 +176,47 @@ taken_branch() {
 worktree_name() {
   name=$(pending_branch "$1")
   printf '%s' "${name:-$(taken_branch "$1")}"
+}
+
+# The project auto-title.sh saved with the worktree name, like taken_branch.
+taken_project() {
+  [ -n "$1" ] || return 0
+  case ${CLAUDE_PID:-} in '' | *[!0-9]*) ;; *)
+    [ -s "$title_state/pid-$CLAUDE_PID.named-project" ] && {
+      cat "$title_state/pid-$CLAUDE_PID.named-project"
+      return 0
+    }
+    ;;
+  esac
+  cat "$title_state/$1.named-project" 2>/dev/null
+  return 0
+}
+
+# The project for the name <1>: the worktree's <3> when <1> is the worktree name
+# <2>, else the project of the current directory <4>.
+naming_project() {
+  if [ -n "$2" ] && [ -n "$3" ] && [ "$(safe "$1")" = "$(safe "$2")" ]; then
+    printf '%s' "$3"
+  else
+    project_of "$4"
+  fi
+}
+
+# "<project>#<name>", or "<project>" for an empty name. tmux turns '.' and ':'
+# in a name into '_', and '#' separates the project, so the project loses them
+# too. A name the user already typed with the project in front stays as is.
+full_name() {
+  project=$(printf '%s' "$2" | LC_ALL=C tr -d '[:cntrl:]' | LC_ALL=C tr '.:#' '___')
+  t=$1
+  case $t in "$project#"*) t=${t#"$project#"} ;; "$2#"*) t=${t#"$2#"} ;; esac
+  t=$(safe "$t")
+  if [ -z "$project" ]; then
+    printf '%s' "$t"
+  elif [ -z "$t" ]; then
+    printf '%s' "$project"
+  else
+    printf '%s#%s' "$project" "$t"
+  fi
 }
 
 # The last custom title (/rename or a hook's) and the last ai-title (Claude's
@@ -235,6 +303,10 @@ worktree-branch)
   worktree_branch "${2:-}"
   exit 0
   ;;
+project)
+  project_of "${2:-}"
+  exit 0
+  ;;
 custom)
   custom_title "${2:-}"
   exit 0
@@ -264,8 +336,15 @@ else
   agy_exit
 fi
 
+# rename-session expands formats in its argument ("#H" is the host name), so a
+# literal '#' is written '##'.
+tmux_literal() {
+  printf '%s' "$1" | sed 's/#/##/g'
+}
+
+# Renames to <1>, the full name from full_name.
 rename() {
-  name=$(safe "$1")
+  name=$1
   [ -n "$name" ] || return 0
   if [ "$target" = ssh ]; then
     printf '\033k%s%s\033\134' "$marker" "$name" >"$SSH_TTY" 2>/dev/null
@@ -283,13 +362,14 @@ rename() {
   [ "$name" = "$current" ] && return 0
   [ -n "$(tmux show-options -qv -t "$session" @agent_orig_name)" ] ||
     tmux set-option -t "$session" @agent_orig_name "$current"
-  tmux rename-session -t "$session" "$name" 2>/dev/null &&
+  tmux rename-session -t "$session" "$(tmux_literal "$name")" 2>/dev/null &&
     tmux set-option -t "$session" @agent_name "$name"
   return 0
 }
 
 if [ "$agent" = set ]; then
-  rename "${2:-}"
+  title=${2:-}
+  rename "$(full_name "$title" "$(naming_project "$title" "$(worktree_name "${3:-}")" "$(taken_project "${3:-}")" "${4:-$PWD}")")"
   exit 0
 fi
 
@@ -304,8 +384,9 @@ if [ "$agent" = sync ]; then
     title=${branch:-$title}
   fi
   session=$(tmux display-message -p -t "$TMUX_PANE" '#{session_id}' 2>/dev/null) || exit 0
-  [ "$(safe "$title")" = "$(tmux show-options -qv -t "$session" @agent_name)" ] && exit 0
-  rename "$title"
+  name=$(full_name "$title" "$(naming_project "$title" "$(worktree_name "${3:-}")" "$(taken_project "${3:-}")" "$PWD")")
+  [ "$name" = "$(tmux show-options -qv -t "$session" @agent_name)" ] && exit 0
+  rename "$name"
   exit 0
 fi
 
@@ -327,7 +408,7 @@ if [ "$agent" = restore ]; then
   tmux set-option -u -t "$session" @agent_name
   [ "$current" = "$set_name" ] || exit 0
   tmux has-session -t "=$orig" 2>/dev/null && exit 0
-  tmux rename-session -t "$session" "$orig" 2>/dev/null
+  tmux rename-session -t "$session" "$(tmux_literal "$orig")" 2>/dev/null
   exit 0
 fi
 
@@ -337,6 +418,7 @@ claude)
   [ -n "$transcript" ] || exit 0
   sid=$(printf '%s' "$hook_input" | jq -r '.session_id // empty' 2>/dev/null)
   haiku_file=$title_state/$sid.haiku
+  project_dir=$(printf '%s' "$hook_input" | jq -r '.cwd // empty' 2>/dev/null)
   cleared=$(cleared_name "$sid")
   # At /clear, auto-title.sh may not have recorded the carried name yet.
   [ "$(printf '%s' "$hook_input" | jq -r '.source // empty' 2>/dev/null)" = clear ] &&
@@ -346,6 +428,7 @@ codex)
   session_id=$(printf '%s' "$hook_input" | jq -r '.session_id // empty' 2>/dev/null)
   [ -n "$session_id" ] || exit 0
   hook_cwd=$(printf '%s' "$hook_input" | jq -r '.cwd // empty' 2>/dev/null)
+  project_dir=$hook_cwd
   printf '%s' "$hook_input" | sh "$(dirname "$0")/session-port.sh" codex >/dev/null
   sid=$session_id
   index_file="${CODEX_HOME:-$HOME/.codex}/session_index.jsonl"
@@ -400,6 +483,7 @@ agy)
   session_id=$(printf '%s' "$hook_input" | jq -r '.conversationId // empty' 2>/dev/null)
   [ -n "$session_id" ] || agy_exit
   hook_cwd=$(printf '%s' "$hook_input" | jq -r '.cwd // .workspacePaths[0] // empty' 2>/dev/null)
+  project_dir=$hook_cwd
   jq -cn --arg id "$session_id" '{session_id: $id}' | sh "$(dirname "$0")/session-port.sh" agy >/dev/null
   sid=$session_id
   agy_db="${AGY_HOME:-$HOME/.gemini/antigravity-cli}/conversation_summaries.db"
@@ -495,8 +579,10 @@ if [ "$agent" = watch-codex ] || [ "$agent" = watch-agy ]; then
   pane_opt=@codex_title_pane
   mkdir -p "$title_state" 2>/dev/null
   wt_branch_file=$title_state/$sid_file.wt-branch
-  last_title=
+  wt_project_file=$title_state/$sid_file.wt-project
+  last_name=
   last_branch=$(cat "$wt_branch_file" 2>/dev/null)
+  last_project=$(cat "$wt_project_file" 2>/dev/null)
   while kill -0 "$owner" 2>/dev/null &&
     [ "$(tmux show-options -pqv -t "$TMUX_PANE" "$owner_opt" 2>/dev/null)" = "$token" ]; do
     if [ ! -f "$port_file" ]; then
@@ -507,24 +593,28 @@ if [ "$agent" = watch-codex ] || [ "$agent" = watch-agy ]; then
     active=$(tmux display-message -p -t "$TMUX_PANE" '#{pane_active} #{window_active}' 2>/dev/null)
     if [ "$active" = '1 1' ]; then
       pane_path=$(tmux display-message -p -t "$TMUX_PANE" '#{pane_current_path}' 2>/dev/null)
-      branch=$(worktree_branch "${hook_cwd:-$pane_path}")
+      watch_dir=${hook_cwd:-$pane_path}
+      branch=$(worktree_branch "$watch_dir")
       if [ -n "$branch" ] && [ "$branch" != "$last_branch" ]; then
         last_branch=$branch
+        last_project=$(project_of "$watch_dir")
         printf '%s' "$last_branch" >"$wt_branch_file" 2>/dev/null
+        printf '%s' "$last_project" >"$wt_project_file" 2>/dev/null
       fi
       title=$(worktree_title "$(session_title)" "$last_branch")
+      watch_name=$(full_name "$title" "$(naming_project "$title" "$last_branch" "$last_project" "$watch_dir")")
       title_pane=$(tmux display-message -p -t "$TMUX_PANE" "#{$pane_opt}" 2>/dev/null)
-      if [ -n "$title" ] && { [ "$title" != "$last_title" ] || [ "$title_pane" != "$TMUX_PANE" ]; }; then
+      if [ -n "$watch_name" ] && { [ "$watch_name" != "$last_name" ] || [ "$title_pane" != "$TMUX_PANE" ]; }; then
         [ "$(tmux show-options -pqv -t "$TMUX_PANE" "$owner_opt" 2>/dev/null)" = "$token" ] || break
         session=
-        rename "$title"
+        rename "$watch_name"
         if [ -n "$session" ] && [ "$(tmux show-options -pqv -t "$TMUX_PANE" "$owner_opt" 2>/dev/null)" = "$token" ]; then
           tmux set-option -t "$session" "$pane_opt" "$TMUX_PANE" 2>/dev/null
         fi
-        last_title=$title
+        last_name=$watch_name
       fi
     else
-      last_title=
+      last_name=
     fi
     sleep 1
   done
@@ -532,15 +622,21 @@ if [ "$agent" = watch-codex ] || [ "$agent" = watch-agy ]; then
 fi
 
 # The title entry can land just after the hook fires, so retry briefly. A
-# session without a title or worktree keeps its tmux name.
+# session without a title or worktree is named after its project alone.
+if [ "$agent" = claude ]; then
+  project_for() { naming_project "$1" "$(worktree_name "$sid")" "$(taken_project "$sid")" "${project_dir:-$PWD}"; }
+else
+  project_for() { project_of "${project_dir:-$PWD}"; }
+fi
 attempt=0
 while [ "$attempt" -lt 10 ]; do
   title=$(worktree_title "$(session_title)" "$(worktree_branch "${hook_cwd:-}")")
   if [ -n "$title" ]; then
-    rename "$title"
+    rename "$(full_name "$title" "$(project_for "$title")")"
     agy_exit
   fi
   attempt=$((attempt + 1))
   sleep 0.1
 done
+rename "$(full_name '' "$(project_for '')")"
 agy_exit

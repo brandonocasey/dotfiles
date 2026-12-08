@@ -1,13 +1,13 @@
 #!/bin/sh
 # Feeds the sesh picker (sesh-pick.sh). Each line is aligned columns, then a
-# tab and the sesh name: <indicator> <tool> <rootdir> <name>. The picker
+# tab and the sesh name: <indicator> <tool> <name>. The picker
 # searches the columns and passes only the name on. The indicator is the
 # agent state, colored like the session tabs: a red ● when any pane needs
 # input, else a yellow ● when any pane waits with background work running,
 # else a green ● when any pane works. The tool is the agents the session runs
-# (claude, codex, agy), from tmux.conf's @agent_tool; blank when none. The
-# rootdir (green) is project.sh on the active pane's directory. The name is
-# colored by @session_color and drops a leading port, as in the session tabs; a
+# (claude, codex, agy), from tmux.conf's @agent_tool; blank when none. Agent
+# session names start with their project ("web-player#fix-login"), so no
+# project column shows. The name is colored by @session_color and drops a leading port, as in the session tabs; a
 # name that is only a port shows the active pane's folder.
 # A session whose pane runs ssh shows the state and tools of the remote tmux's
 # attached sessions instead, read over ssh (BatchMode, 2s timeout, one query per
@@ -97,22 +97,13 @@ list)
   # process per line made the picker wait seconds for its list.
   panes=$(tmux list-panes -a -F '#{session_name}	#{session_created}	#{@session_color}	#{E:@agent_status}	#{E:@agent_tool}	#{?#{&&:#{window_active},#{pane_active}},#{pane_current_path},}	#{?#{==:#{pane_current_command},ssh},#{pane_tty},}' 2>/dev/null)
   remote=$(remote_agents "$panes")
-  # One project.sh run per distinct directory, not per session.
-  projects=$(printf '%s\n' "$panes" | cut -f6 | sort -u | while IFS= read -r d; do
-    [ -z "$d" ] || printf '%s\t%s\n' "$d" "$(sh "$(dirname "$0")/project.sh" --name "$d")"
-  done)
   # sesh sorts tmux sessions by activity, so they jump around on every
   # switch. Put them in a fixed order (by creation time); other entries keep theirs.
-  sesh list "$@" | PANES=$panes PROJECTS=$projects REMOTE=$remote awk '
+  sesh list "$@" | PANES=$panes REMOTE=$remote awk '
     function hex(h) {
       return (index("0123456789abcdef", substr(h, 1, 1)) - 1) * 16 + index("0123456789abcdef", substr(h, 2, 1)) - 1
     }
     BEGIN {
-      n = split(ENVIRON["PROJECTS"], p, "\n")
-      for (i = 1; i <= n; i++) {
-        split(p[i], f, "\t")
-        project[f[1]] = f[2]
-      }
       n = split(ENVIRON["PANES"], p, "\n")
       for (i = 1; i <= n; i++) {
         split(p[i], f, "\t")
@@ -122,10 +113,7 @@ list)
         if (f[4] ~ /D70000/) state[s] = "input"
         else if (f[4] ~ /D7AF00/ && state[s] != "input") state[s] = "background"
         else if (f[4] ~ /5FD700/ && state[s] == "") state[s] = "working"
-        if (f[6] != "") {
-          proj[s] = project[f[6]]
-          dir[s] = f[6]
-        }
+        if (f[6] != "") dir[s] = f[6]
         if (f[5] != "" && !((s, f[5]) in seen)) {
           seen[s, f[5]] = 1
           used[s] = used[s] (used[s] == "" ? "" : " ") f[5]
@@ -161,18 +149,15 @@ list)
       row++
       dot[row] = state[name] == "input" ? "\033[38;5;160m●" : state[name] == "background" ? "\033[38;5;178m●" : state[name] == "working" ? "\033[38;5;76m●" : " "
       tool[row] = used[name]
-      root[row] = proj[name]
       shown[row] = line
       raw[row] = name
       key[row] = (name in created) ? created[name] : 10000000000 + NR
       if (length(tool[row]) > toolWidth) toolWidth = length(tool[row])
-      if (length(root[row]) > rootWidth) rootWidth = length(root[row])
     }
     END {
       toolFmt = "%-" toolWidth "s"
-      rootFmt = "%-" rootWidth "s"
       for (i = 1; i <= row; i++)
-        printf "%s\t%s\033[0m \033[38;5;245m" toolFmt "\033[0m \033[38;5;76m" rootFmt "\033[0m %s\t%s\n", key[i], dot[i], tool[i], root[i], shown[i], raw[i]
+        printf "%s\t%s\033[0m \033[38;5;245m" toolFmt "\033[0m %s\t%s\n", key[i], dot[i], tool[i], shown[i], raw[i]
     }' | sort -n -s -k1,1 | cut -f2-
   ;;
 *) exit 2 ;;

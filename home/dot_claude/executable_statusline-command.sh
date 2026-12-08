@@ -52,9 +52,7 @@ fi
 [ -z "$cwd" ] && cwd="$PWD"
 git_info=""
 git_status=""
-git_root_name=""
 git_top=""
-repo_url=""
 # Absolute git-dir and common dir in one call. --git-common-dir points at the
 # main repo's .git even from a linked worktree or a submodule whose gitdir
 # lives elsewhere; the two match only in the main checkout.
@@ -66,29 +64,6 @@ if cd "$cwd" 2>/dev/null &&
   branch=$(git --no-optional-locks branch --show-current 2>/dev/null)
   [ -z "$branch" ] && branch="detached"
   git_info="$branch"
-
-  # Name the repository, not the checkout, so worktrees report the parent repo
-  # instead of ".worktrees/<x>".
-  if [ -n "$common_dir" ]; then
-    if [ "$(basename "$common_dir")" = ".git" ]; then
-      git_root_name=$(basename "$(cd "$common_dir/.." 2>/dev/null && pwd -P)")
-    else
-      # Bare repo: the gitdir itself is the project (e.g. "web-player.git").
-      git_root_name=$(basename "$common_dir" .git)
-    fi
-  fi
-
-  # Web page of the origin remote, else the first remote. Raw config skips
-  # insteadOf rewrites, which often turn https into ssh. SSH and git URLs map to
-  # https without their port; credentials are dropped; local paths give none.
-  repo_url=$(git --no-optional-locks config --get-regexp '^remote\..*\.url$' 2>/dev/null |
-    awk '$1 == "remote.origin.url" { u = $2; exit } !u { u = $2 } END { print u }' |
-    sed -E -e 's#^(git\+)?ssh://([^@/]*@)?([^:/]+)(:[0-9]*)?/#https://\3/#' \
-      -e 's#^git://([^/]+)/#https://\1/#' \
-      -e '\#://#!s#^([^/:@]+@)?([^/:]+):/?#https://\2/#' \
-      -e 's#^(https?://)[^@/]*@#\1#' \
-      -e 's#(\.git)?/*$##' \
-      -e '\#^https?://[^/]+/.#!d')
 
   # Claude often works in a linked worktree by absolute path while the session
   # stays in the main checkout. From the main checkout, show the branch of the
@@ -128,7 +103,7 @@ if cd "$cwd" 2>/dev/null &&
     fi
   fi
 
-  # Hide the default branch; a bare project name means "on the default branch".
+  # Hide the default branch; no branch means "on the default branch".
   # Without a remote HEAD, fall back to the common default names.
   default_branch=$(git --no-optional-locks symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
   default_branch="${default_branch#origin/}"
@@ -1012,25 +987,16 @@ done
 parts="$parts$tps_val"
 [ -n "$ctx_seg" ] && parts="$parts$sep$ctx_seg"
 
-# Project and branch as "project#branch": the project (green) is the git
-# repository root, falling back to the cwd; the branch is bright white because
-# yellow and red are reserved for usage warnings. Each part is an OSC 8 link:
-# the project to its repository's web page, else to the shown checkout's
-# absolute path; the branch to that path, so terminals can open or copy it.
-dir_base="$git_root_name"
-if [ -z "$dir_base" ]; then
-  if [ "$cwd" = "$HOME" ]; then dir_base=HOME; else dir_base=$(basename "$cwd" 2>/dev/null); fi
-fi
+# The branch, without the project (the tmux session name carries it). It is
+# bright white because yellow and red are reserved for usage warnings, and an
+# OSC 8 link to the checkout's absolute path, so terminals can open or copy it.
 loc_path=${git_top:-$cwd}
 loc_path=${loc_path//%/%25}
 loc_link="file://${loc_path// /%20}"
 loc_seg=""
-[ -n "$dir_base" ] && loc_seg=$(printf '\033]8;;%s\a\033[32m%s\033[0m\033]8;;\a' "${repo_url:-$loc_link}" "$dir_base")
-if [ -n "$git_info" ]; then
-  loc_seg=$(printf '%s\033[38;5;245m#\033[0m\033]8;;%s\a\033[97m%s\033[0m\033]8;;\a' "$loc_seg" "$loc_link" "$git_info")
-fi
+[ -n "$git_info" ] && loc_seg=$(printf '\033]8;;%s\a\033[97m%s\033[0m\033]8;;\a' "$loc_link" "$git_info")
 # The git status goes in front, in cyan, so a narrow terminal cuts the branch first.
-[ -n "$git_status" ] && loc_seg=$(printf '\033[36m%s\033[0m %s' "$git_status" "$loc_seg")
+[ -n "$git_status" ] && loc_seg=$(printf '\033[36m%s\033[0m%s' "$git_status" "${loc_seg:+ $loc_seg}")
 
 # 5-hour and 7-day windows: "<countdown> <gauge>" each, no labels, one line
 # each so their bars line up. Each links to the claude.ai usage page.
@@ -1090,8 +1056,8 @@ if [ -n "$sp_seg" ]; then
   parts=$(printf '%s%s\033[38;5;245mspend\033[0m %s' "$parts" "$sep" "$sp_seg")
 fi
 
-# The first line is "<account>|<IP>:<port>|" (the address only outside tmux), the model, context, and any
-# spend limit, then "<git status> <project>#<branch>", which ends the line since a long
+# The first line is "<account>|<IP>:<port>|", the model, context, and any
+# spend limit, then "<git status> <branch>", which ends the line since a long
 # branch name runs longest. The gauge lines follow.
 [ -n "$loc_seg" ] && parts="$parts$sep$loc_seg"
 
