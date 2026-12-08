@@ -2,7 +2,7 @@
 # Feeds the sesh picker (sesh-pick.sh). Each line is aligned columns, then a
 # tab and the sesh name: <indicator> <tool> <rootdir> <name>. The picker
 # searches the columns and passes only the name on. The indicator is the
-# agent state, colored like the window list: a red ● when any pane needs
+# agent state, colored like the session tabs: a red ● when any pane needs
 # input, else a yellow ● when any pane waits with background work running,
 # else a green ● when any pane works. The tool is the agents the session runs
 # (claude, codex, agy), from tmux.conf's @agent_tool; blank when none. The

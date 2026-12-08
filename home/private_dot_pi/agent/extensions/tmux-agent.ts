@@ -1,6 +1,6 @@
 /**
  * /clear and /rename commands, plus tmux state: runs the same hook as Claude
- * and Codex (~/.claude/hooks/tmux-bell.sh) so the window list shows the state
+ * and Codex (~/.claude/hooks/tmux-bell.sh) so the session tabs show the state
  * and the bell rings when pi waits for input. tmux.conf names the window from
  * the terminal title that pi sets (includes the /rename name).
  */
