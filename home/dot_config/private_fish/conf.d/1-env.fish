@@ -101,15 +101,7 @@ end
 
 set -gx FORCE_AUTOUPDATE_PLUGINS 1
 
-# Stop Claude Code's per-agent status summaries; see env.sh.
-set -l no_agent_summary "$HOME/.local/share/no-agent-summary.js"
-# Bun splits BUN_OPTIONS at whitespace, so it cannot load a path that contains any.
-if string match -qr '\s' -- "$no_agent_summary"
-    set no_agent_summary ''
-end
-if test -r "$no_agent_summary"; and not string match -q -- "* --preload=$no_agent_summary *" " $BUN_OPTIONS "
-    set -gx BUN_OPTIONS (string trim -- "$BUN_OPTIONS --preload=$no_agent_summary")
-end
+set -gx CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES 1
 
 # ~/.local/bin must resolve before Homebrew — its `brew` wrapper (and other
 # shims) live there and need to shadow the real binaries. Prepend + move so it
