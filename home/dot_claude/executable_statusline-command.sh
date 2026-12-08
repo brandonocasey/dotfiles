@@ -776,6 +776,23 @@ else
   srv_ip=${srv_out%%$'\n'*}
   [ "$srv_out" = "$srv_ip" ] || srv_seg=${srv_out#*$'\n'}
 fi
+# In tmux the address goes to the pane option @agent_addr, in the segment's
+# colour, instead of this line.
+if [ -n "$TMUX_PANE" ]; then
+  if [ -n "$srv_seg" ]; then
+    srv_tmux=$(plain_text "$(srv_fill "$srv_seg" "$srv_ip")")
+    case $srv_seg in
+      *$'\033['"$srv_sgr_conflict"m*) srv_style="fg=red" ;;
+      *$'\033['"$srv_sgr_idle"m*) srv_style="fg=magenta,dim" ;;
+      *) srv_style="fg=magenta" ;;
+    esac
+    srv_tmux_args=(set-option -p -t "$TMUX_PANE" @agent_addr "#[$srv_style]$srv_tmux")
+  else
+    srv_tmux_args=(set-option -p -u -t "$TMUX_PANE" @agent_addr)
+  fi
+  # Hook shells may find a system tmux client incompatible with the server.
+  { srv_tmux_cmd=$(sh "$HOME/.config/tmux/scripts/tmux-client.sh") && "$srv_tmux_cmd" "${srv_tmux_args[@]}"; } </dev/null >/dev/null 2>&1 &
+fi
 
 # The account (grey) leads the first line and links to claude.ai.
 who_seg=""

@@ -237,6 +237,11 @@ plain_text() {
 srv_ip=$(sh "$HOME/.local/bin/lan-ip")
 srv_seg=""
 [ -n "$srv_ip" ] && srv_seg=$(printf '\033[35m@.IP@\033[0m')
+# In tmux the address also goes to the pane option @agent_addr, for the pane border.
+if [ -n "$TMUX_PANE" ] && [ -n "$srv_ip" ]; then
+  { srv_tmux_cmd=$(sh "$HOME/.config/tmux/scripts/tmux-client.sh" 2>/dev/null || command -v tmux) &&
+    "$srv_tmux_cmd" set-option -p -t "$TMUX_PANE" @agent_addr "#[fg=magenta]$srv_ip"; } </dev/null >/dev/null 2>&1 &
+fi
 
 # --- Assemble line 1 ---
 sep=$(printf '\033[38;5;245m|\033[0m')
