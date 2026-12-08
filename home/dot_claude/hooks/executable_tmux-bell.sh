@@ -101,7 +101,12 @@ fi
 
 case $state in
 clear) "$tmux_command" set-option -p -u -t "$TMUX_PANE" @agent_state \; set-option -p -u -t "$TMUX_PANE" @agent_kind 2>/dev/null ;;
-*) "$tmux_command" set-option -p -t "$TMUX_PANE" @agent_state "$state" \; set-option -p -t "$TMUX_PANE" @agent_kind "$kind" 2>/dev/null ;;
+*)
+  # Every set-option redraws every client's status line, and hooks fire on each tool call,
+  # so skip the write when the pane already has this state and kind.
+  "$tmux_command" if-shell -F -t "$TMUX_PANE" "#{&&:#{==:#{@agent_state},$state},#{==:#{@agent_kind},$kind}}" '' \
+    "set-option -p -t \"$TMUX_PANE\" @agent_state \"$state\" ; set-option -p -t \"$TMUX_PANE\" @agent_kind \"$kind\"" 2>/dev/null
+  ;;
 esac
 [ "$state" = input ] && ring
 agy_exit

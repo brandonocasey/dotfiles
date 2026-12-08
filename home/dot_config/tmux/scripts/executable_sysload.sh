@@ -50,6 +50,17 @@ if [ "${2:-}" = ssh ]; then
   fi
 fi
 
+# tmux reruns this about once a second per pane and redraws every client whenever the
+# text changes, which then reruns it: a changing CPU figure kept the tabs redrawing
+# several times a second. Reuse the last text for 10s so the text changes at most that often.
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/tmux-sysload/local
+now=$(date +%s)
+stamp=$(head -n 1 "$cache" 2>/dev/null)
+if [ $((now - ${stamp:-0})) -lt 10 ]; then
+  tail -n +2 "$cache"
+  exit 0
+fi
+
 case $(uname) in
 Darwin)
   # iostat is far lighter than top; its first sample averages since boot, so take the
@@ -82,4 +93,7 @@ mem_color=$base
 [ "$mem" -ge 90 ] && mem_color=$red
 disk_color=$base
 [ "$disk_free_pct" -lt 10 ] && disk_color=$red
-printf 'c%s%% %sm%s%%%s %s%sG%s' "$cpu" "$mem_color" "$mem" "$base" "$disk_color" "$disk" "$base"
+text=$(printf 'c%s%% %sm%s%%%s %s%sG%s' "$cpu" "$mem_color" "$mem" "$base" "$disk_color" "$disk" "$base")
+mkdir -p "${cache%/*}"
+printf '%s\n%s' "$(date +%s)" "$text" >"$cache.$$" && mv "$cache.$$" "$cache"
+printf '%s' "$text"
