@@ -250,7 +250,7 @@ if [ -n "$ctx_total" ] && [ "$ctx_total" != "null" ] && [ "$ctx_total" != "0" ];
   }')
 fi
 
-# --- LAN IP (shown outside tmux; in tmux, set @agent_addr pane option) ---
+# --- LAN IP ---
 lan_ip() {
   local host=""
   host=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit } }')
@@ -263,14 +263,7 @@ plain_text() {
 
 srv_ip=$(lan_ip)
 srv_seg=""
-if [ -n "$TMUX_PANE" ]; then
-  if [ -n "$srv_ip" ]; then
-    { srv_tmux_cmd=$(sh "$HOME/.config/tmux/scripts/tmux-client.sh" 2>/dev/null || command -v tmux) &&
-      "$srv_tmux_cmd" set-option -p -t "$TMUX_PANE" @agent_addr "#[fg=magenta]$srv_ip"; } </dev/null >/dev/null 2>&1 &
-  fi
-elif [ -n "$srv_ip" ]; then
-  srv_seg=$(printf '\033[35m@.IP@\033[0m')
-fi
+[ -n "$srv_ip" ] && srv_seg=$(printf '\033[35m@.IP@\033[0m')
 
 # --- Assemble line 1 ---
 sep=$(printf '\033[38;5;245m|\033[0m')
