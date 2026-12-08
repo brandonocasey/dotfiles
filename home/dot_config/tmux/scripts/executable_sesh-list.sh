@@ -11,7 +11,8 @@
 # A session whose pane runs ssh shows the state and tools of the remote tmux's
 # attached sessions instead, read over ssh (BatchMode, 2s timeout, one query per
 # ssh pane, in parallel). A host that is down or has no tmux shows nothing.
-# The state comes from the colors in tmux.conf's @agent_status; keep them in sync.
+# The state comes from the colors in tmux.conf's @agent_status, ranked like its
+# @session_state; keep them in sync.
 # Usage: sesh-list.sh list [sesh list flags]
 #        sesh-list.sh kill <picker line>
 #        sesh-list.sh tick <mode file>
