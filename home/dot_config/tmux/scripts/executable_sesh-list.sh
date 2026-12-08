@@ -7,7 +7,8 @@
 # else a green ● when any pane works. The tool is the agents the session runs
 # (claude, codex, agy), from tmux.conf's @agent_tool; blank when none. The
 # rootdir (green) is project.sh on the active pane's directory. The name is
-# colored by @session_color, as in the status line.
+# colored by @session_color and drops a leading port, as in the session tabs; a
+# name that is only a port shows the active pane's folder.
 # A session whose pane runs ssh shows the state and tools of the remote tmux's
 # attached sessions instead, read over ssh (BatchMode, 2s timeout, one query per
 # ssh pane, in parallel). A host that is down or has no tmux shows nothing.
@@ -121,7 +122,10 @@ list)
         if (f[4] ~ /D70000/) state[s] = "input"
         else if (f[4] ~ /D7AF00/ && state[s] != "input") state[s] = "background"
         else if (f[4] ~ /5FD700/ && state[s] == "") state[s] = "working"
-        if (f[6] != "") proj[s] = project[f[6]]
+        if (f[6] != "") {
+          proj[s] = project[f[6]]
+          dir[s] = f[6]
+        }
         if (f[5] != "" && !((s, f[5]) in seen)) {
           seen[s, f[5]] = 1
           used[s] = used[s] (used[s] == "" ? "" : " ") f[5]
@@ -144,10 +148,16 @@ list)
     }
     {
       name = $0
+      label = name
+      if (name in created) sub(/^4[0-8][0-9][0-9]0([ -]+|$)/, "", label)
+      if (label == "") {
+        label = dir[name]
+        sub(/.*\//, "", label)
+      }
       c = color[name]
-      line = name
+      line = label
       if (c ~ /^#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]$/)
-        line = sprintf("\033[38;2;%d;%d;%dm%s\033[39m", hex(substr(c, 2, 2)), hex(substr(c, 4, 2)), hex(substr(c, 6, 2)), name)
+        line = sprintf("\033[38;2;%d;%d;%dm%s\033[39m", hex(substr(c, 2, 2)), hex(substr(c, 4, 2)), hex(substr(c, 6, 2)), label)
       row++
       dot[row] = state[name] == "input" ? "\033[38;5;160m●" : state[name] == "background" ? "\033[38;5;178m●" : state[name] == "working" ? "\033[38;5;76m●" : " "
       tool[row] = used[name]
