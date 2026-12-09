@@ -97,7 +97,7 @@ list)
   # process per line made the picker wait seconds for its list.
   panes=$(tmux list-panes -a -F '#{session_name}	#{session_created}	#{@session_color}	#{E:@agent_status}	#{E:@agent_tool}	#{?#{&&:#{window_active},#{pane_active}},#{pane_current_path},}	#{?#{==:#{pane_current_command},ssh},#{pane_tty},}' 2>/dev/null)
   remote=$(remote_agents "$panes")
-  ids=$(tmux list-sessions -F '#{session_name}	#{session_id}' 2>/dev/null)
+  ids=$(tmux list-sessions -F '#{session_name}	#{@session_number}' 2>/dev/null)
   # sesh sorts tmux sessions by activity, so they jump around on every
   # switch. Put them in a fixed order (by creation time); other entries keep theirs.
   sesh list "$@" | PANES=$panes REMOTE=$remote IDS=$ids awk '
@@ -109,7 +109,7 @@ list)
       n = split(ENVIRON["IDS"], p, "\n")
       for (i = 1; i <= n; i++) {
         split(p[i], f, "\t")
-        id[f[1]] = substr(f[2], 2)
+        id[f[1]] = f[2]
       }
       n = split(ENVIRON["PANES"], p, "\n")
       for (i = 1; i <= n; i++) {
