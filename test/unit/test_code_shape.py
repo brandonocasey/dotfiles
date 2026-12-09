@@ -288,7 +288,9 @@ class CodeShapeTestCase(unittest.TestCase):
                               text=True).stdout
 
     def write(self, name, text):
-        (self.repo / name).write_text(text)
+        path = self.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
 
     def commit(self, message):
         self.git("add", "-A")
@@ -474,6 +476,8 @@ class SmellTests(CodeShapeTestCase):
             ("copy of an edited file's untouched code added", None,
              {"new.py": summing("first", 3), "old.py": OLD + SMALL},
              ["new.py:1: identical code, also at old.py:1"]),
+            ("the same copy added as a translation file", None,
+             {"strings/new.py": summing("first", 3), "old.py": OLD + SMALL}, []),
             ("expression added", None, {"old.py": OLD + LATER}, ["old.py:26: complex boolean expression"]),
             ("renamed with git mv", "git", {"moved.py": OLD + SMALL}, []),
             ("moved without git", "filesystem", {"moved.py": OLD}, []),

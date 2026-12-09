@@ -43,6 +43,10 @@ CHECKED_SUFFIXES = C_FAMILY_SUFFIXES | {
 RECOUNTED_SUFFIXES = {".rs", ".kt", ".swift"}
 # Git modes of symlinks and submodules, which have no source text of their own.
 SKIPPED_MODES = {"120000", "160000"}
+# Translation files repeat one set of keys for each language, so they are not checked:
+# the copies are not duplicate code. A file directly in a directory with one of these
+# names counts as a translation file.
+TRANSLATION_DIRS = {"i18n", "l10n", "locales", "strings", "translations"}
 
 SMELL_LABELS = {
     "qlty:boolean-logic": "complex boolean expression",
@@ -264,7 +268,10 @@ def regular_files(root, *selection):
 
 
 def could_be_source(path):
-    """Tell whether a file is worth reading: it has a checked suffix, or none, as scripts do."""
+    """Tell whether a file is worth reading: it is not a translation file, and it has a
+    checked suffix, or none, as scripts do."""
+    if Path(path).parent.name in TRANSLATION_DIRS:
+        return False
     suffix = Path(path).suffix
     return suffix in CHECKED_SUFFIXES or not suffix
 
