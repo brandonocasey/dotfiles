@@ -56,6 +56,11 @@ function createBuiltInTools(cwd: string) {
 export default function (pi: ExtensionAPI) {
 	const tools = createBuiltInTools(process.cwd());
 
+	// Tool output starts collapsed every session; Ctrl+O still expands it.
+	pi.on("session_start", (_event, ctx) => {
+		ctx.ui.setToolsExpanded(false);
+	});
+
 	// =========================================================================
 	// Read Tool
 	// =========================================================================

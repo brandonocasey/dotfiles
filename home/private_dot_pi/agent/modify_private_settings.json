@@ -9,6 +9,7 @@ managed='{
     "npm:pi-subagents@0.88.1"
   ],
   "extensions": ["-builtin:mcp"],
+  "hideThinkingBlock": true,
   "enableSkillCommands": true,
   "compaction": {
     "modelOverrides": {
