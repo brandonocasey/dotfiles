@@ -1,6 +1,6 @@
 #!/bin/sh
 # Feeds the sesh picker (sesh-pick.sh). Each line is aligned columns, then a
-# tab and the sesh name: <indicator> <tool> <name>. The picker
+# tab and the sesh name: <number> <indicator> <tool> <name>. The picker
 # searches the columns and passes only the name on. The indicator is the
 # agent state, colored like the session tabs: a red ● when any pane needs
 # input, else a yellow ● when any pane waits with background work running,
@@ -97,13 +97,20 @@ list)
   # process per line made the picker wait seconds for its list.
   panes=$(tmux list-panes -a -F '#{session_name}	#{session_created}	#{@session_color}	#{E:@agent_status}	#{E:@agent_tool}	#{?#{&&:#{window_active},#{pane_active}},#{pane_current_path},}	#{?#{==:#{pane_current_command},ssh},#{pane_tty},}' 2>/dev/null)
   remote=$(remote_agents "$panes")
+  ids=$(tmux list-sessions -F '#{session_name}	#{session_id}' 2>/dev/null)
   # sesh sorts tmux sessions by activity, so they jump around on every
   # switch. Put them in a fixed order (by creation time); other entries keep theirs.
-  sesh list "$@" | PANES=$panes REMOTE=$remote awk '
+  sesh list "$@" | PANES=$panes REMOTE=$remote IDS=$ids awk '
     function hex(h) {
       return (index("0123456789abcdef", substr(h, 1, 1)) - 1) * 16 + index("0123456789abcdef", substr(h, 2, 1)) - 1
     }
     BEGIN {
+      # Session numbers, as on the session tabs.
+      n = split(ENVIRON["IDS"], p, "\n")
+      for (i = 1; i <= n; i++) {
+        split(p[i], f, "\t")
+        id[f[1]] = substr(f[2], 2)
+      }
       n = split(ENVIRON["PANES"], p, "\n")
       for (i = 1; i <= n; i++) {
         split(p[i], f, "\t")
@@ -148,6 +155,8 @@ list)
         line = sprintf("\033[38;2;%d;%d;%dm%s\033[39m", hex(substr(c, 2, 2)), hex(substr(c, 4, 2)), hex(substr(c, 6, 2)), label)
       row++
       dot[row] = state[name] == "input" ? "\033[38;5;160m●" : state[name] == "background" ? "\033[38;5;178m●" : state[name] == "working" ? "\033[38;5;76m●" : " "
+      num[row] = id[name]
+      if (length(num[row]) > numWidth) numWidth = length(num[row])
       tool[row] = used[name]
       shown[row] = line
       raw[row] = name
@@ -156,8 +165,9 @@ list)
     }
     END {
       toolFmt = "%-" toolWidth "s"
+      numFmt = "%" numWidth "s"
       for (i = 1; i <= row; i++)
-        printf "%s\t%s\033[0m \033[38;5;245m" toolFmt "\033[0m %s\t%s\n", key[i], dot[i], tool[i], shown[i], raw[i]
+        printf "%s\t\033[38;5;242m" numFmt "\033[0m %s\033[0m \033[38;5;245m" toolFmt "\033[0m %s\t%s\n", key[i], num[i], dot[i], tool[i], shown[i], raw[i]
     }' | sort -n -s -k1,1 | cut -f2-
   ;;
 *) exit 2 ;;
