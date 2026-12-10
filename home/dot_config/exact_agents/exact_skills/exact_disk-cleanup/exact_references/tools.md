@@ -88,6 +88,35 @@ it `needs review`, never a reason to kill it.
   only on a named approval. Xcode `DerivedData` is a regenerable cache.
 - **Trash:** show contents/purpose and note emptying cannot be undone.
 
+## Nix cleanup
+
+- **Host store.** Identify the local store and its filesystem. Use
+  `nix-store --gc --print-roots` and `nix-store --gc --print-dead` to inventory roots
+  and unreachable store paths. Measure the unreachable candidates on their filesystem.
+  Account for shared blocks and hard links when estimating recovery.
+- **Store removal.** Keep live roots, profiles, and system generations. Record
+  what Nix may need to download or rebuild. Recheck the approved paths against
+  the same store's dead list before removal. Use `nix-store --delete <approved-path> ...`
+  for a named subset. Use `nix-store --gc` only with store-wide approval.
+  Preserve Nix's liveness checks and let Nix manage the store files.
+- **Rollbacks.** Classify old profile and system generations as `needs review`.
+  List the specific profile and generations before seeking separate approval.
+  Removing a generation removes its rollback point. Avoid
+  `nix-collect-garbage -d` in a cache cleanup. It removes old generations across
+  profiles before collecting the store.
+- **Docker BuildKit.** Inventory the selected local builder with
+  `docker buildx du --builder <builder> --verbose`. Match Nix layers and cache
+  mounts to their producing build recipe. Check each record's use, sharing, and
+  dependents. Preview exact builder and record IDs, reported size, and rebuild cost.
+  Recheck each ID before using
+  `docker buildx prune --builder <builder> --filter 'id=<id>' --filter 'inuse!=true' --filter 'shared!=true'`.
+  Re-query the IDs after pruning. Layer sizes may exceed actual recovery.
+- **Docker volumes.** Report named Nix volumes as `needs review`. Check each
+  volume against running and stopped containers and the producer's configuration.
+  Keep persistent stores and unknown contents. Volume removal needs separate
+  approval naming the volume and its lost contents. Use Docker's volume command
+  for an approved volume.
+
 ## Scan roots and coverage
 
 Read when choosing full-disk scan roots, listing temp/trash/snapshot locations, or

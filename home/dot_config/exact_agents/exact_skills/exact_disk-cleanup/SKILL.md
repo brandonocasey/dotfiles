@@ -2,7 +2,7 @@
 effort: medium
 disable-model-invocation: true
 name: disk-cleanup
-description: "Find large files and disk-space use in a directory or the whole disk. Reclaim space from regenerable caches, builds, containers, trash, merged worktrees, and old sessions."
+description: "Find large files and disk-space use in a directory or the whole disk. Reclaim space from regenerable caches, builds, Nix stores, containers, trash, merged worktrees, and old sessions."
 ---
 
 Measure the host, preview exact candidates ranked by reclaimable bytes, then remove
@@ -20,7 +20,7 @@ other way.
 Authorization and execution follow **Preview, approve, remove, verify**. Every removal
 keeps its audit preview and pre-deletion rechecks.
 
-Check installed inventory tools inline (`for t in dust gdu-go gdu ncdu agt docker; do command -v "$t"; done`); run
+Check installed inventory tools inline (`for t in dust gdu-go gdu ncdu agt docker nix nix-store; do command -v "$t"; done`); run
 `host-preflight` (`agent-preflight --remote user@host`) only for an SSH host. Do not
 install tools merely to expand cleanup coverage. Read
 [tools.md](references/tools.md) when selecting inventory or cleanup commands, and read
@@ -90,7 +90,9 @@ follow **Merged or landed worktrees** in agent-resources.md. It owns the
 - Drill into large entries before prioritizing small logs. See
   [tools.md](references/tools.md) **Large-item candidates** for the per-category
   candidate and `needs review` catalog (compiler/package/app caches, project builds,
-  Docker, simulators, journals, `/tmp` leftovers, agent scratch, backups, and trash).
+  Docker, Nix, simulators, journals, `/tmp` leftovers, agent scratch, backups, and trash).
+  When Nix or containerized Nix stores are present, follow
+  [tools.md](references/tools.md#nix-cleanup) **Nix cleanup**.
   Discover actual paths from installed tools and safe configuration path fields, not
   names alone.
 - Use installed tools' read-only usage/status/dry-run operations where available.
