@@ -1,6 +1,8 @@
 """Check the chezmoi install scripts and Git credential config with stubbed commands."""
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -159,6 +161,31 @@ class GitCredentialTests(ScriptTestCase):
                                 env=env, cwd=self.root, capture_output=True, text=True, timeout=30)
         self.assertIn("password=from-path", result.stdout, result.stderr)
         self.assertIn("gh auth git-credential get", self.calls())
+
+
+class PiInstallTests(ScriptTestCase):
+    def test_pi_install_and_extensions_match_settings_versions(self):
+        self.stub("mise")
+        self.stub("npm", 'echo "npm $*" >> "{log}"; if [ "$1" = "prefix" ]; then echo "' + str(self.root / "npm") + '"; fi')
+        self.stub("pi", 'echo "pi $*" >> "{log}"')
+        env = dict(self.env, PATH=f"{self.bin}:/usr/bin:/bin")
+
+        install_res = self.run_script(SCRIPTS / "run_onchange_after_06-pi-install.sh.tmpl", env)
+        self.assertEqual(install_res.returncode, 0, install_res.stderr)
+        ext_res = self.run_script(SCRIPTS / "run_onchange_after_zz-pi-extensions.sh.tmpl", env)
+        self.assertEqual(ext_res.returncode, 0, ext_res.stderr)
+
+        calls = self.calls()
+        pi_pkg = next(c.split()[-1] for c in calls if "@earendil-works/pi-coding-agent@" in c)
+        pi_ver = tuple(int(part) for part in pi_pkg.rsplit("@", 1)[1].split(".")[:3])
+        self.assertGreaterEqual(pi_ver, (1, 2, 0), f"pi-subagents requires pi-ai >= 1.2.0, got {pi_pkg}")
+
+        modifier = (REPO / "home/private_dot_pi/agent/modify_private_settings.json").read_text()
+        managed = re.search(r"^managed='(\{.*?\n\})'", modifier, re.M | re.S)
+        self.assertIsNotNone(managed)
+        expected_packages = sorted(json.loads(managed.group(1))["packages"])
+        installed_packages = sorted(c.split()[-1].strip('"') for c in calls if c.startswith("pi install "))
+        self.assertEqual(installed_packages, expected_packages)
 
 
 if __name__ == "__main__":
