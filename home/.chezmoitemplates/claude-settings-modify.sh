@@ -563,7 +563,9 @@ managed=$(
     "cc-plugin-sec-default@builtin": false,
     "typescript-lsp@claude-plugins-official": true,
     "pyright-lsp@claude-plugins-official": true,
-    "rust-analyzer-lsp@claude-plugins-official": true
+    "rust-analyzer-lsp@claude-plugins-official": true,
+    "defer-tools@local-mods": false,
+    "prompt-rail@oikon48": false
   },
   "extraKnownMarketplaces": {
     "local-mods": {
