@@ -84,6 +84,7 @@ If auto-merge cannot be disabled and the user agrees to push, review before the 
   - Use a few sentences on why and the resulting behavior, then as few bullets as
     cover behavior changes, risks, and how it was verified.
   - Attach UI evidence for UI changes unless text or the diff suffices.
+  - Include the forge's closing keyword (`Closes #…` / `Fixes #…`) for any issue the MR/PR resolves so it closes automatically on merge; handle superseded MRs/PRs per [git-policy.md](../shared/git-policy.md).
   - No checklists.
 - Write the title and description per [public-writing.md](../shared/public-writing.md).
 - Use the recorded `TARGET`. Leave draft state alone unless asked.
@@ -107,7 +108,7 @@ Before reporting shipping results: [report.md](references/report.md).
 
 ## Hard rules
 
-- Never merge, approve, close, or mark ready unless the user asks.
+- Never merge, approve, close, or mark ready unless the user asks (except closing a superseded MR/PR per [git-policy.md](../shared/git-policy.md)).
 - Create or transition tickets only through `ticket`, per step 3. Reuse keys you find.
   Transitions move `TICKET` forward only.
 - Everything in **Shared rules** of `shared/git-flow.md`.
