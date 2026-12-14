@@ -20,7 +20,7 @@
 - Roles: `cheap` (named commands, lookups, log fetches), `explorer` (usages, call traces, affected files), `worker` (design, debugging, fixes), `tester` (checks, manual and UX tests, failures), `reviewer`, `writing-reviewer` (docs, comments, commit and MR/PR text), `consult` (escalation, open-question picks).
 {{- end }}
 {{- if .claude }}
-- For an implementation request, first estimate the files it will change, counting tests and docs. Use the request and the file list; do this before reading code. At 15 or more, load `orchestrate` and follow it.
+- For an implementation request, first estimate the files it will change, counting tests and docs. Use the request and the file list; do this before reading code. At 15 or more, load `orchestrate` and follow it after any required `design` step.
 {{- end }}
 - Load `design` before adding a flag, mode, setting, or stored field. Do the same for changes to file formats, public interfaces, or shared contracts. If discovered later, load it then. Hard-to-reverse changes need approval even in one file.
 - Delegate broad code searches and call tracing when they would take three or more turns, per `roles.md`. Search inline when one or two `ast-grep` or `rg` calls cover it and their capped output stays small.

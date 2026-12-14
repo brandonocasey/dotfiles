@@ -5,7 +5,7 @@
 Skip this section when this file was appended to your system prompt: you are
 the orchestrator, so run the stages below.
 
-1. Create a fresh directory with `mktemp -d <scratch>/handoff-XXXXXX` and use its printed path as `<dir>` below. Write the full request, constraints, and consents to `<dir>/request.md`. Record the starting commit (`git rev-parse HEAD`) as `<start>`.
+1. Finish any required `design` approval first. Create a fresh directory with `mktemp -d <scratch>/handoff-XXXXXX` and use its printed path as `<dir>` below. Write the full request, constraints, consents, and any `design.md` path to `<dir>/request.md`. Record the starting commit (`git rev-parse HEAD`) as `<start>`.
 2. Start with Bash in the background, from the worktree:
    `AGENT_HANDOFF=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p --model sonnet --append-system-prompt-file ~/.config/agents/skills/orchestrate/references/handoff.md --output-format json < <dir>/request.md > <dir>/orchestrator.json 2> <dir>/orchestrator.err`
    The request goes on stdin: a positional prompt that starts with `-` fails as an unknown option. Without the ceiling setting, print mode stops background sub-agents, such as a reviewer, 10 minutes after the orchestrator's last turn.
@@ -19,8 +19,8 @@ stage's steps (a worker's steps, each fix), run only the tests that cover the
 changed files. Run the full suite once per stage, at its end; a run by that
 stage's `tester` or `review-fix` is that run.
 
-1. **Implement.** One `worker` on its sonnet pin. It writes `decisions.md` per
-   `sub-agents`. Check and commit.
+1. **Implement.** One `worker` on its sonnet pin, given any `design.md` path from
+   the request. It writes `decisions.md` per `sub-agents`. Check and commit.
 2. **QA.** A fresh `tester` on the committed work, given the acceptance criteria
    as `Expected:`; record cases with `agt qa`.
 3. **QA fixes.** Per **Prompt caching** in `sub-agents`, with `decisions.md`.

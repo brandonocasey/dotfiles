@@ -3,7 +3,7 @@ name: orchestrate
 description: "Run implementations of 15+ files in one background Sonnet session, or independent parts in parallel worktrees."
 ---
 
-Do implementation work inline by default. Pick the first mode that applies:
+Finish any required `design` step (including approval) before starting implementation or handoff. Do implementation work inline by default. Pick the first mode that applies:
 
 1. **Parallel parts**, when the user asks for them.
 2. **Handoff** (Claude Code only), for an implementation that will change 15 or
