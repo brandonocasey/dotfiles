@@ -111,7 +111,7 @@ idle)
   # A limit used up since the wait began would fail the ping.
   [ -z "$(blocked_until)" ] || exit 0
 
-  echo 'cache-keepalive: the session is idle. If a background job you are waiting on is past its expected duration, check it once and report what you find; otherwise reply with only "ok" and call no tools.' >&2
+  echo 'cache-keepalive: the session is idle. If a background job you are waiting on is past its expected duration and you have not reported it overdue yet, check its existing log once and report progress or the blocker; otherwise reply with only "ok" and call no tools.' >&2
   exit 2
   ;;
 esac
