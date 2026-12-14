@@ -4,7 +4,8 @@ This needs `agt` 0.35.0 or newer. Follow [agt.md](../../shared/agt.md).
 
 Keep worktrees and branches for open MRs/PRs unless the user requests cleanup.
 Exception: remove a review worktree this review created when the review ends,
-even for an open MR/PR, unless the review installed dependencies in it.
+even for an open MR/PR, unless the review installed dependencies in it or an
+active CI watch can still require authorized repairs.
 
 Remove a task worktree after merge or closure, or on explicit cleanup. Never
 remove the main checkout, a locked worktree, or one another task uses. Report

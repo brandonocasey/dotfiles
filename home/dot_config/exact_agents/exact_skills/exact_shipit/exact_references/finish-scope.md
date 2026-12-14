@@ -5,9 +5,10 @@
   pinned to `<COMMIT_BASE>..<HEAD_SHA>`. With `--approve` or `--merge`, always run it.
 - Start the CI watch at the same time, per [ci-repair.md](ci-repair.md) **Watch
   CI after shipping**. Keep the worktree until monitoring and repairs finish.
-- Send the ship report after review, even if CI is pending.
-  Continue watching and repairing per ci-repair.md after that report.
-  During review, hold commits and CI repairs.
+- During review, hold commits and CI repairs. Without `--merge`, send the ship
+  report after review even if CI is pending, and continue watching and repairing
+  per [ci-repair.md](ci-repair.md) after that report. With `--merge`, run
+  [merge.md](merge.md) before cleanup and report.
 - After it ends, if the CI watch reported a failure, run its repair before applying
   any review fix; keep the tree clean until the repair commit passes its checks.
   Then commit verified review fixes.

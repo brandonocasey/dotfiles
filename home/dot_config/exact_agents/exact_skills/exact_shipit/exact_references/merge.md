@@ -65,9 +65,10 @@ approval from `--merge`.
 
 ## Watch
 
-On Forgejo or Gitea, skip pr-fix: run `agt ci wait '#<number>@<HEAD_SHA>'` in the background, then
+Reuse any running CI watch for the same head.
+On Forgejo or Gitea, skip pr-fix: wait on that watch, or start `agt ci wait '#<number>@<HEAD_SHA>'` in the background if none is running, then
 read `agt pr view <number>` for `merged`; a failed check is a blocker to report, not repair.
-Otherwise load [pr-fix](../../pr-fix/SKILL.md). Reuse the running CI watch for the same head.
+Otherwise load [pr-fix](../../pr-fix/SKILL.md).
 Limit its inventory to
 the MRs/PRs shipped for this task. Follow its repair limits, watcher, and merge
 gates on both platforms. Keep the worktree while a repair can still be needed.

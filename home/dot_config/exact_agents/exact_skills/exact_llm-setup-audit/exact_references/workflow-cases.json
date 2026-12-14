@@ -11,7 +11,7 @@
     "request": "shipit",
     "state": {"branch": "fix/child", "default": "main", "openPR": {"number": 955, "base": "fix/parent", "head": "fix/child"}},
     "skills": ["shipit"],
-    "expected": ["Update PR 955", "Keep base fix/parent", "Do not enable merge or wait for CI"]
+    "expected": ["Update PR 955", "Keep base fix/parent", "Do not enable merge", "Watch CI in the background without blocking the ship report"]
   },
   {
     "id": "separate-dependent-task",

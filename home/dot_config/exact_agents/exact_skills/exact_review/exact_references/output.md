@@ -68,15 +68,16 @@ conflict status separately, with the observed source SHA and job or pipeline lin
 Pending checks are unverified, not passing.
 
 When the review ends, clean up per `host-preflight/references/task-resources.md`
-and remove the worktree this review created, following the `worktree` skill's
-**Remove** section, including for open MRs/PRs. Exception: keep an open MR/PR's
-worktree when this review installed dependencies in it, so follow-up repairs can
-reuse them. Never remove a pre-existing worktree, except under `--merge` step 7
-cleanup. Keep a worktree while repairs or re-verification in this run remain
-pending. Run cleanup separately from outward steps so a blocked approval or
-merge cannot prevent it. Never delete or prune `agt review` store data; the
-store ages it out itself. Report retained paths and reasons, or the removed path
-and any blocker.
+(keeping any active CI watch) and remove the worktree this review created,
+following the `worktree` skill's **Remove** section, including for open MRs/PRs.
+Exception: keep an open MR/PR's worktree when this review installed dependencies
+in it or while an active CI watch can still require authorized repairs, so
+follow-up repairs can reuse it. Never remove a pre-existing worktree, except
+under `--merge` step 7 cleanup. Keep a worktree while repairs, re-verification,
+or authorized CI monitoring in this run remain pending. Run cleanup separately
+from outward steps so a blocked approval or merge cannot prevent it. Never
+delete or prune `agt review` store data; the store ages it out itself. Report
+retained paths and reasons, or the removed path and any blocker.
 
 For MR/PR comment links and suggestion syntax, read
 [remote-comments.md](remote-comments.md). Local reviews do not need it.

@@ -68,7 +68,8 @@ Run this step last: after step 5's fix loop when `--fix` applies, otherwise afte
    it belongs to this task or the user asked.
 7. **Local cleanup** (`--merge` only, after a confirmed merge): remove every local
    remnant of the MR/PR per the `worktree` skill's **Remove** and
-   `host-preflight/references/task-resources.md`, from `<main-checkout>`.
+   `host-preflight/references/task-resources.md`, from `<main-checkout>`, keeping
+   any active post-merge CI watch started under step 6.
    - Remove the review worktree and any other clean worktree on the source branch,
      including one that existed before this review. Run `agt worktree remove <path>` (the
      plan, no `--yes`) first. Keep a locked worktree, one whose plan's `snapshot_files` is
