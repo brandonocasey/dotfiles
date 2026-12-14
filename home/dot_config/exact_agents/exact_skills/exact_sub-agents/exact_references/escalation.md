@@ -26,7 +26,7 @@ Before asking the user an open question, the main session asks `consult` to pick
 
 - Batch every open question of the turn into one `consult` call.
 - Keep the prompt short. Start it with `Pick:`, then per question: the question, the user's request wording when it bears on it, numbered options one line each, the constraints, and evidence as `path:line`, not pasted content.
-- Re-validate each pick against the evidence before acting. Then act on it and list it in the final report as a decision for review. Ask the user only the undecided ones, with the consultant's reason.
+- Re-validate each pick against the evidence before acting. Act only within the approved scope. Report each choice and present any proposed scope change as an option. Ask the user only the undecided ones, with the consultant's reason.
 - A pick never grants consent. Any action the global rules or a skill gate on consent (such as outward, destructive, credentials, device, spend, new dependencies, out-of-scope work, weakened tests, Git) still needs the user's approval. In answer-only turns ("just explain", design questions), a pick is a recommendation; change nothing.
 - Never send these to `consult`; ask the user: a wrong premise in the user's request (global rules), and questions a skill holds for the user, such as review behavior-change `question` items (`review` fix.md and loop.md), and any other ask a rule or skill step mandates.
 - When `consult` is unavailable, fails, or replies without one `Pick` or `Undecided` line per question, ask the user those questions.
