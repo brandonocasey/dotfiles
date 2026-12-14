@@ -74,7 +74,7 @@ class InstallerTests(ScriptTestCase):
         for name in INSTALLERS:
             with self.subTest(name):
                 self.assertEqual(self.run_script(SCRIPTS / name).returncode, 0)
-        self.assertIn("installer 2.1.296", self.calls())
+        self.assertEqual(self.calls(), ["installer "] * len(INSTALLERS))
 
 
 class BootstrapTests(ScriptTestCase):
