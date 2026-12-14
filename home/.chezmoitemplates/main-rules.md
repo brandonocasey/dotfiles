@@ -20,8 +20,9 @@
 - Roles: `cheap` (named commands, lookups, log fetches), `explorer` (usages, call traces, affected files), `worker` (design, debugging, fixes), `tester` (checks, manual and UX tests, failures), `reviewer`, `writing-reviewer` (docs, comments, commit and MR/PR text), `consult` (escalation, open-question picks).
 {{- end }}
 {{- if .claude }}
-- For an implementation request, first estimate the files it will change, counting tests and docs. Use the request and the file list; do this before reading code. At 15 or more, load `orchestrate` and follow it. Below that, load `design` before the first edit when the request adds a flag, mode, setting, or stored field, or changes a file format, a public interface, or a contract another component reads. If reading the code shows such a change, load it then.
+- For an implementation request, first estimate the files it will change, counting tests and docs. Use the request and the file list; do this before reading code. At 15 or more, load `orchestrate` and follow it.
 {{- end }}
+- Load `design` before adding a flag, mode, setting, or stored field. Do the same for changes to file formats, public interfaces, or shared contracts. If discovered later, load it then. Hard-to-reverse changes need approval even in one file.
 - Delegate broad code searches and call tracing when they would take three or more turns, per `roles.md`. Search inline when one or two `ast-grep` or `rg` calls cover it and their capped output stays small.
 - When remaining steps must wait a long time (pipelines, reviews, slow runs) and other work remains, hand them off to one or more fitting agents per `sub-agents`; meanwhile, review, do other tasks, and make fixes. Wait idle only when nothing else is left to do. When a push is authorized, push as soon as local checks pass so CI starts early.
 - Before completing code/test/config/instruction changes: `review/references/when-to-run.md`. Review only at its end points (finish with commits, push, integrate, deploy, land, remote test run), not per turn or intermediate commit; read-only tasks need none.
