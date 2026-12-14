@@ -18,6 +18,10 @@ remove = [
 [pull_requests]
 push = "manual"
 
+# Send queued issues of every tracker on `agt issue push`; nothing is sent without that command.
+[issues]
+push = "manual"
+
 # Publish rom-weaver reviews to GitHub after `agt review run end`, and send its queued issues on
 # `agt issue push`.
 [[tracker]]
