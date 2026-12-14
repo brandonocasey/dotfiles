@@ -9,7 +9,7 @@ While the watcher runs, the main session never polls the same target.
 For a long run (workflow, build, or watcher), identify the running work at the start.
 Answer "status?" from the run's own log or journal, in three lines or fewer, state first.
 For a Workflow, use `agent-wf-status` per [workflows.md](workflows.md).
-Print timed progress lines (done/total, failures) only when the user asks for them.
+Follow the main writing rule for a missed estimate. Give recurring progress counts only on request.
 When background jobs start, give one line: `Waiting on: <thing>, about <expected duration>`.
 
 A sub-agent's prompt cache expires after an idle period set by its harness and model; its next request rewrites its whole context.
