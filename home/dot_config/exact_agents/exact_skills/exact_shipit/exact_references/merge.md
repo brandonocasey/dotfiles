@@ -67,7 +67,8 @@ approval from `--merge`.
 
 On Forgejo or Gitea, skip pr-fix: run `agt ci wait '#<number>@<HEAD_SHA>'` in the background, then
 read `agt pr view <number>` for `merged`; a failed check is a blocker to report, not repair.
-Otherwise load [pr-fix](../../pr-fix/SKILL.md). Limit its inventory to
+Otherwise load [pr-fix](../../pr-fix/SKILL.md). Reuse the running CI watch for the same head.
+Limit its inventory to
 the MRs/PRs shipped for this task. Follow its repair limits, watcher, and merge
 gates on both platforms. Keep the worktree while a repair can still be needed.
 For owned submodules, follow the existing submodule merge order first.
@@ -76,8 +77,9 @@ After the merge, move `TICKET` to the merged status per
 [ticket](../../ticket/SKILL.md) step 6. Then fetch the target branch per
 [default-branch.md](../../shared/default-branch.md) **Fetch and pin**, and
 fast-forward the local target per
-[ff-local-target.md](../../shared/ff-local-target.md). Do not watch the CI or deploy
-that the merge starts.
+[ff-local-target.md](../../shared/ff-local-target.md). For CI on the merged commit,
+follow the global exception in AGENTS.md and [monitoring.md](../../sub-agents/references/monitoring.md).
+Handle deploys separately per [deploy-watch.md](../../shared/deploy-watch.md).
 
 Return to `shipit` cleanup after merge or a concrete blocker. Preserve unfinished
 repairs and report their path. Report the merged head or blocker, rather than

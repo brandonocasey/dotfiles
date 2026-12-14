@@ -5,7 +5,7 @@ Each flag is the user's request to approve or merge the reviewed MR/PR
 
 - `--approve`: record an approval of the reviewed head, shown in the summary
   headline; a formal host approval only when the user asks for one (step 4).
-- `--auto-merge`: enable auto-merge, read the state back, and stop.
+- `--auto-merge`: enable auto-merge and read the state back. Continue the task's CI watch without waiting for the merge.
 - `--merge`: enable auto-merge, then watch until merged or blocked.
 
 `--auto-merge` and `--merge` never imply approval. Combine them with `--approve` for that.

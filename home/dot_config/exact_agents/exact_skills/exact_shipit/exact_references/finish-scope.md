@@ -4,14 +4,10 @@
   after the push, start it at once as `review --fix` (what `review-fix` runs),
   pinned to `<COMMIT_BASE>..<HEAD_SHA>`. With `--approve` or `--merge`, always run it.
 - Start the CI watch at the same time, per [ci-repair.md](ci-repair.md) **Watch
-  CI after shipping**, and report without waiting for it. Honor an explicit
-  monitoring or repair request in the current turn, and keep the worktree until
-  that work ends. Read ci-repair.md before any repair or retry; it also covers
-  a CI failure the user requests or the own-work rule in
-  [when-to-run.md](../../review/references/when-to-run.md) **Timing** requires (once,
-  for jobs that already failed).
-- Wait for the review, not CI, before the report. While it runs, make no commits
-  and hold CI repairs.
+  CI after shipping**. Keep the worktree until monitoring and repairs finish.
+- Send the ship report after review, even if CI is pending.
+  Continue watching and repairing per ci-repair.md after that report.
+  During review, hold commits and CI repairs.
 - After it ends, if the CI watch reported a failure, run its repair before applying
   any review fix; keep the tree clean until the repair commit passes its checks.
   Then commit verified review fixes.

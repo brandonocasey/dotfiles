@@ -77,7 +77,7 @@ Read [ci-and-conflicts.md](ci-and-conflicts.md) before these repairs.
      (`git push <fork-url> HEAD:<source-branch>`). That needs push access to the fork and
      leaves the git config unchanged.
   6. Sync the title and description to the final diff, per `shipit` step 3, and read them
-     back. Then refresh the source SHA, CI, and mergeability once, per [ci-and-conflicts.md](ci-and-conflicts.md).
+     back. Refresh mergeability and follow [ci-and-conflicts.md](ci-and-conflicts.md) **Finish** for CI.
   7. Continue into step 5's fix loop. [loop.md](loop.md) runs cleanup and step 7
      ([approve-merge.md](approve-merge.md)) once, after the loop ends.
 - **Committed fixes** (MR/PR, local branch, or commit): add each fix as a new commit,

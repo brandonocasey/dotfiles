@@ -1,10 +1,10 @@
 # Watch deploys
 
-Never applies after a merge: do not watch the CI or deploy a merge starts. It applies
-after every deploy or release you start (a manual job, a release pipeline, a
-deploy script, a workflow dispatch), in any skill or none. Watching is read-only:
-start it without asking. Skip it only when the user says not to watch, and say so
-in the report.
+Follow AGENTS.md for CI. Watch a merge-triggered deploy only on request.
+Watch every deploy or release you start, with or without a skill.
+This includes manual jobs, release pipelines, deploy scripts and workflow dispatches.
+Watching is read-only. Start without asking unless the user opts out.
+Report any skipped watch.
 
 ## Find the deploy
 

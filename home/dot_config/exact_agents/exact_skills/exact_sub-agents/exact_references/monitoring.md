@@ -19,11 +19,27 @@ On each wake, read the existing watcher's or process's output or status once; if
 Never start a second watcher or query the watched target directly.
 This applies only to waits; never add calls during active work to keep the cache warm.
 
-After `shipit`, follow `shipit`'s [ci-repair.md](../../shipit/references/ci-repair.md).
-Otherwise, never watch an MR/PR or pipeline for success unless the user asks; `pr-fix` counts as that request.
-"When it merges, do X" also counts. Start one watcher with a long `--timeout`.
+## CI
+
+Apply the global CI rule in AGENTS.md to the task's existing and new runs.
+Watch pending checks in the background while other work continues.
+Pin the current revision. After a merge, apply the global rule to the merged commit on the target branch.
+`agt ci wait` accepts GitHub `OWNER/REPO#PR@SHA`, GitLab `GROUP[/SUBGROUP...]/PROJECT!IID@SHA`, MR/PR URLs, `#PR`/`!IID`, and GitLab pipelines.
+It needs [agt](../../shared/agt.md) 0.10.0 or newer. Forgejo and Gitea take `#PR[@SHA]` from 0.37.0.
+For a push without an MR/PR, watch the commit or its pipeline.
+Use `agt ci wait @SHA` in the repository when its help lists commit targets.
+If the platform or tool cannot watch the run, report the blocker.
+
+Use one watcher. For `shipit`, follow [ci-repair.md](../../shipit/references/ci-repair.md).
+For `pr-fix`, follow [watch.md](../../pr-fix/references/watch.md).
+Otherwise, the main session diagnoses and fixes failures per [ci-and-conflicts.md](../../review/references/ci-and-conflicts.md).
+Without an MR/PR, compare the failing commit with the branch before the change.
+The watcher only reports status. Respect read-only requests, push permissions and the workflow's repair limits.
+Keep watching and fixing after progress reports.
+
+## Actions after a merge
+
+For “when it merges, do X”, start one watcher with a long `--timeout`.
 Run the queued action only when the watcher reports reason `merged`.
 On any other result, such as `required_checks_passed`, a deadline, or a new head SHA, report it to the user.
-`agt ci wait` (needs `agt` 0.10.0) takes GitHub `OWNER/REPO#PR@SHA`, GitLab `GROUP[/SUBGROUP...]/PROJECT!IID@SHA`, Forgejo or Gitea `#PR[@SHA]` (an Actions run URL is refused), PR/MR URL, `#PR`/`!IID`, and GitLab pipeline targets. For other platforms, say the watch is unsupported.
 The queued action keeps its consent rules.
-Otherwise, report the pipeline status and stop: no watcher or polling.

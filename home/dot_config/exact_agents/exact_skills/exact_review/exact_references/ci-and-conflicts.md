@@ -18,8 +18,8 @@ For GitHub, use `gh pr view`, `gh pr checks`, and `gh run view --log-failed`.
 For GitLab, inspect the MR's head pipeline, jobs, and job traces through `glab`
 or its API. Verify available commands with local help before using them.
 
-Without `--fix` or own work under review's **Fix authorization**, inspect and
-report only. Do not edit, update branches, push, or retry CI.
+For reviews of others' work without `--fix`, inspect and report only.
+Do not edit, update branches, push, or retry CI in those reviews.
 
 ## Compare with the target branch
 
@@ -99,13 +99,12 @@ branch policy, publishing releases, or writing to production.
 
 ## Finish
 
-After each repair push or CI retry, refresh the source SHA and status once.
-Earlier check results do not establish success for a new source revision.
-Continue fixing completed failures when the cause is actionable and authorized.
+Follow the global CI rule and [monitoring.md](../../sub-agents/references/monitoring.md), including when review finds nothing.
+After each repair push or retry, refresh the source SHA and watch the new checks.
+The main session verifies failures against that SHA and applies authorized repairs.
+Keep the worktree available while repairs may still be needed.
 Report unresolved permissions, ambiguous conflicts, and other external blockers
 with the exact evidence and next action.
 
-Do not wait for pending CI unless the user asks. For requested monitoring, follow `sub-agents`; a watcher observes status only.
-The main session owns fixes and checks new failures against the tracked SHA.
 Report repairs, remaining blockers, pending checks, source SHA, and MR/PR or job links.
 Finish worktree cleanup through the review skill.

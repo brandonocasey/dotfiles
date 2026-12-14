@@ -44,11 +44,10 @@ preview prototype (**Scope**).
   when the tree is dirty; report it as `✓ already reviewed at <head-sha>`. Otherwise
   review `<review_from>..HEAD` from `status`, or from the task's starting revision
   when `review_from` is null, plus uncommitted work.
-- Before the final review of this session's own work, inspect already-finished CI
-  failures of any existing task-branch push, once, per
-  [ci-and-conflicts.md](ci-and-conflicts.md), and fix them. Never wait for CI or
-  push solely to obtain it. During `shipit`, skip this when the push starts a new
-  pipeline. Without push authorization, review locally.
+- Before the final review of this session's work, fix known task-branch CI failures
+  per [ci-and-conflicts.md](ci-and-conflicts.md). During `shipit`, use the new pipeline when the push replaces the old one.
+  Start review while pending checks run. Keep watching per [monitoring.md](../../sub-agents/references/monitoring.md).
+  Never push solely to obtain CI. Without push authorization, review locally.
 - When the task goes straight on to `shipit` or `land` in the same turn, skip
   earlier end points and review only there.
 - During `shipit`, review after the push per shipit's finish-scope.md.

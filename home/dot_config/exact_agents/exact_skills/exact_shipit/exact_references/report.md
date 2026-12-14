@@ -9,8 +9,8 @@ State plainly:
 - The pipeline state at push time.
 - The review result (findings, fixes, fix push) or why it was skipped.
 - Auto-merge paused and restored, or still paused.
-- Any CI watch result already in, or whether the watch is running (do not wait
-  for it) or why it was skipped.
+- The CI result, why watching was skipped, or which checks are still running.
+  For pending checks, follow up per [ci-repair.md](ci-repair.md) when the watch ends.
 - The merge result or blocker when requested. After a merge, also
   `⚠ local <target> not updated: <reason>` when
   [ff-local-target.md](../../shared/ff-local-target.md) skipped the fast-forward.
