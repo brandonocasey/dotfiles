@@ -67,6 +67,6 @@ Stop when any of these is true:
 
 Lead with the result: **ran dry** or **stopped at the cap**. At the cap, say
 whether the last round still found items. Then give the **Found** items as a
-list per the main rules, every item, highest risk first. Then list every
+list per [reply formats](../shared/reply-formats.md), every item, highest risk first. Then list every
 **Rejected** item with its one-line reason. Add scope not yet checked and the
 ledger path.
