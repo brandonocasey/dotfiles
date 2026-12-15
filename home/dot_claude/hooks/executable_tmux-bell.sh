@@ -86,6 +86,9 @@ fi
 
 if [ "$state" = working ] && [ "$kind" = codex ] && [ ! -t 0 ]; then
   watch_codex_turn
+elif [ "$state" = input ] && [ "$kind" = agy ] && [ ! -t 0 ]; then
+  agy_idle=$(jq -r 'select(.hookEventName == "Stop") | (.fullyIdle // false)' 2>/dev/null)
+  [ "$agy_idle" = false ] && state=background
 elif [ "$state" = input ] && [ ! -t 0 ]; then
   background_tasks=$(jq -r 'select(.hook_event_name == "Stop") | (.background_tasks // []) | length' 2>/dev/null)
   if [ "${background_tasks:-0}" -gt 0 ] 2>/dev/null; then

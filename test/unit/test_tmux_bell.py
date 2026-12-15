@@ -197,5 +197,40 @@ class TmuxBellTests(unittest.TestCase):
         self.assertEqual(self.state(), "working")
 
 
+    def test_agy_stop_marks_background_until_fully_idle(self):
+        agy_hooks = json.loads((REPO / "home/dot_gemini/config/hooks.json").read_text())["tmux-bell"]
+        stop_cmd = agy_hooks["Stop"][0]["command"]
+        cases = (
+            (dict(hookEventName="Stop", fullyIdle=False), "background", "0"),
+            (dict(hookEventName="Stop"), "background", "0"),
+            (dict(hookEventName="Stop", fullyIdle=True), "input", "1"),
+        )
+        for payload, expected, bell in cases:
+            with self.subTest(payload=payload):
+                self.tmux("set-option", "-p", "-t", self.pane, "@agent_state", "working")
+                result = subprocess.run(
+                    ["sh", "-c", stop_cmd], env=self.env, text=True,
+                    input=json.dumps(payload), capture_output=True, timeout=5, check=True)
+                self.assertEqual((result.stdout, result.stderr), ("{}\n", ""))
+                self.assertEqual(self.state(), expected)
+                self.assertEqual(self.bell(), bell)
+
+    def test_agy_working_hooks_mark_working(self):
+        agy_hooks = json.loads((REPO / "home/dot_gemini/config/hooks.json").read_text())["tmux-bell"]
+        commands = (
+            ("PreInvocation", agy_hooks["PreInvocation"][0]["command"]),
+            ("PreToolUse", agy_hooks["PreToolUse"][0]["hooks"][0]["command"]),
+            ("PostToolUse", agy_hooks["PostToolUse"][0]["hooks"][0]["command"]),
+        )
+        for event, cmd in commands:
+            with self.subTest(event=event):
+                self.tmux("set-option", "-p", "-t", self.pane, "@agent_state", "input")
+                result = subprocess.run(
+                    ["sh", "-c", cmd], env=self.env, text=True,
+                    input=json.dumps(dict(hookEventName=event)), capture_output=True, timeout=5, check=True)
+                self.assertEqual((result.stdout, result.stderr), ("{}\n", ""))
+                self.assertEqual(self.state(), "working")
+
+
 if __name__ == "__main__":
     unittest.main()
