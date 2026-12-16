@@ -58,6 +58,9 @@ identify the missing evidence. This check never controls the printer or grants d
 
 ## Report
 
+Keep network addresses, hostnames, device identifiers and local paths private.
+Use the printer model and job basename in reports. Redact identifying details from evidence.
+
 Give the filename, printer state, slot comparison and settings with any mismatches first.
 Mark missing evidence as unverified. Withhold a passing result for any mismatch or unknown.
 After a separately authorized start, recheck the active filename, mapping, flags and heat.
