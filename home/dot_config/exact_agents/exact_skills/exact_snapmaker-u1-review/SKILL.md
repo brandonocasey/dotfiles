@@ -1,6 +1,6 @@
 ---
 name: snapmaker-u1-review
-description: Check Snapmaker U1 jobs before printing or restarting, including TakeHelm and Snapmaker Orca slices. Verify spool colors, tool assignments, supports, bed heat, leveling and dynamic flow calibration. Read only.
+description: Check Snapmaker U1 jobs before printing or restarting, including TakeHelm and Snapmaker Orca slices. Verify spool colors, tool assignments, supports, prime tower waste, bed heat, leveling and dynamic flow calibration. Read only.
 ---
 
 # Check a Snapmaker U1 print
@@ -60,12 +60,38 @@ Mark missing or stale evidence unverified.
   in the supplied log for actual execution.
   Stored values and calibration commands alone cannot confirm a new calibration.
 
+## Compare prime tower settings
+
+For the next multicolor test, keep the tower enabled and vary only prime volume.
+Compare the approved slice with lower-volume slices of the same plate.
+Use supplied results from the same slicer version, materials, mapping and layout.
+Check the exported `prime_volume`, tower width, tool changes and actual tower paths.
+Report tower grams, total grams and print time for each available slice.
+Calculate savings against the baseline. Missing optional comparisons do not block print readiness.
+For the next comparable U1 PLA plate, request a 15 mm³ test slice alongside
+the baseline if the original prime volume exceeds 15 mm³.
+With a 30 mm tower width and 15 mm³ filament minimum, one four-color PLA plate
+used equal estimated time and filament at 15 and 5 mm³.
+Check each filament’s `filament_minimal_purge_on_wipe_tower` before drawing conclusions.
+Treat 15 mm³ as a trial, never a universal default.
+
+Snapmaker’s U1 Multi-Color Printing Guide reports 5 mm³ for multi-tool ramming
+with Snapmaker PLA. That test concerns `filament_multitool_ramming_volume`.
+Other filaments may need more. Keep ramming and minimum purge settings fixed.
+
+Recommend a candidate for the next print using measured savings and prior quality evidence.
+If several settings yield equivalent savings, prefer the higher prime volume.
+Treat unprinted settings as experimental. Compare the first lines after tool changes
+with the baseline for gaps, blobs and stray colors. Check tower stability.
+Recommend keeping the reduction only after physical results confirm clean transitions.
+Otherwise recommend the last clean setting. Preserve the original profile.
+
 ## Report
 
 Keep network addresses, hostnames, device identifiers and local paths private.
 Use the printer model and job basename in reports. Redact identifying details from evidence.
 
 Give the filename, printer state, slot comparison and settings with any mismatches first.
-Mark missing evidence as unverified. Withhold a passing result for any mismatch or unknown.
+Mark missing evidence as unverified. Withhold a passing result for unresolved print readiness checks.
 From a matching post-start capture, recheck the active filename, mapping, flags and heat.
 Never start, pause, resume, cancel, upload or change settings from this skill.
