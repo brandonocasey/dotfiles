@@ -39,7 +39,10 @@ Without `$PORT`, give each such server and worktree its own port: `agt worktree 
 for a worktree (stable per worktree; needs `agt` 0.10.0), otherwise a random free port.
 Automated tests and test runners never use the block. They pick their own
 random free port, such as port 0. Never rely on a tool's default port:
-parallel sessions and worktrees share it. Pass the same port to every start
+parallel sessions and worktrees share it. When a test suite starts its own
+server on a fixed base port and cannot pick a free one, read its config for the
+port variable (such as `E2E_PORT`) and set it to the worktree's `agt worktree port`
+in every run, including each command you write into a sub-agent's prompt. Pass the same port to every start
 command for the task.
 
 ## iOS Simulator
