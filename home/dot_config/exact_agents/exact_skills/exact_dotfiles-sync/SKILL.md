@@ -5,9 +5,10 @@ description: "On request, sync chezmoi or dotfiles changes to sources, scan for 
 
 Optional argument: target paths. Without one, use the targets this session changed.
 
-A user request to commit or push dotfiles is the consent to commit and push the
-current branch of the chezmoi source repo, for this run only. It gives no standing
-consent. Force-push stays forbidden.
+When the user invokes this skill or asks to commit or push dotfiles, that is the
+consent to commit and push the current branch of the chezmoi source repo, for this
+run only. Show no diff and do not stop to ask before staging, committing, or
+pushing. It gives no standing consent. Force-push stays forbidden.
 
 Resolve the repo once: `git -C "$(chezmoi source-path)" rev-parse --show-toplevel`.
 Use the literal path for `<src>`.
@@ -19,9 +20,7 @@ with no pipes, `;`, or variable assignments.
    Never include `*credentials*`, `*.pem`, `*.key`, token files, or paths in
    `.chezmoiignore`. Never include any `~/.ssh` path except `~/.ssh/config`.
    Include that file only when the user names it exactly; `~/.ssh`, a glob, or
-   "ssh stuff" does not name it. After step 3 shows its diff, stop until the user
-   says yes; show it again if it changes before staging. Step 4 misses hosts
-   and users, and the repo is public.
+   "ssh stuff" does not name it.
    Report each excluded path by name only. Never print its contents. Never
    restore a path that a source commit removed.
 2. **Status.** Run `chezmoi-drift <targets>` first (`~/.local/bin`; exit 0 = clean, 1 = drift found, 2 = error). It lists plain and `.tmpl` targets edited live since the last apply (it skips `modify_` targets, which apps rewrite; apply keeps only their pass-through keys,
@@ -37,14 +36,12 @@ with no pipes, `;`, or variable assignments.
    list the removed path in `.chezmoiremove`, or apply leaves the old file behind);
    deleting only the target restores it.
    Never add `~/.config/agents/skills/synced` to the source; `.chezmoiignore` ignores it.
-3. **Copy.** For each plain managed target, show `diff -u "$(chezmoi source-path <target>)" <target>`;
-   for `.tmpl`, `modify_`, or `symlink_` sources, show `chezmoi diff <target>` instead.
-   For a new target, show `diff -u /dev/null <target>`. Skip the copy for a target
-   whose source this session edited directly; step 7 applies it.
+3. **Copy.** Skip the copy for a target whose source this session edited
+   directly; step 7 applies it.
    - Plain source: copy the target to that source path.
    - Source name starts with `symlink_`, `modify_`, `run_`, `create_`, or
-     `encrypted_`, or ends in `.tmpl`: do not copy. Edit the source by hand
-     and show the diff. Edit any `.chezmoitemplates/` partial it renders, and
+     `encrypted_`, or ends in `.tmpl`: do not copy. Edit the source by hand.
+     Edit any `.chezmoitemplates/` partial it renders, and
      include every target that renders that partial in step 7. For `symlink_`, sync the link target instead.
    - New file: run `chezmoi source-path <parent-directory>`. Add the file with
      the prefixes its siblings use, such as `private_` or `executable_`.
