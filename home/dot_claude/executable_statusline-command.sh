@@ -51,7 +51,6 @@ fi
 # --- Git branch ---
 [ -z "$cwd" ] && cwd="$PWD"
 git_info=""
-git_status=""
 git_root_name=""
 git_top=""
 repo_url=""
@@ -136,24 +135,6 @@ if cd "$cwd" 2>/dev/null &&
     [ "$git_info" = "$default_branch" ] && git_info=""
   else
     case "$git_info" in master | main | develop | dev) git_info="" ;; esac
-  fi
-
-  # Status of the shown checkout in Powerlevel10k's order: "⇣behind ⇡ahead
-  # *stashes ~conflicted +staged !unstaged ?untracked", zero counts left out.
-  # Porcelain v2 C-quotes unusual paths, so every entry is one line.
-  if [ -n "$git_top" ]; then
-    git_status=$(git -C "$git_top" --no-optional-locks status --porcelain=v2 --branch --show-stash 2>/dev/null | awk '
-      /^# branch\.ab / { ahead = substr($3, 2); behind = substr($4, 2) }
-      /^# stash / { stash = $3 }
-      /^u / { conflicted++ }
-      /^[12] / { if (substr($2, 1, 1) != ".") staged++; if (substr($2, 2, 1) != ".") unstaged++ }
-      /^\? / { untracked++ }
-      function add(sym, n) { if (n + 0) out = out " " sym n }
-      END {
-        add("⇣", behind); add("⇡", ahead); add("*", stash); add("~", conflicted)
-        add("+", staged); add("!", unstaged); add("?", untracked)
-        print substr(out, 2)
-      }')
   fi
 fi
 
@@ -428,10 +409,10 @@ elapsed_awk='
 # $1 = used percentage, $2 = reset epoch, $3 = window length and $4 = budget
 # step, in seconds, $5 = pace colour from rate_seg. The bar has one segment
 # per day of a window over a day long, else one per hour, whose last cell is
-# darker (fill faint, track 22 levels darker). Every bar is 35 cells, which
-# leaves room after the widest gauge ("23h59m", "100%", "▼17h59m", "9.9×") for the idle
-# and cache labels in an 80-column terminal, where Claude Code indents the line
-# 2 columns and cuts it 2 short of the edge: 7 days of 5 cells, or 5 hours of 7. Cells are
+# darker (fill faint, track 22 levels darker). Every bar is 50 cells, so
+# the widest gauge ("23h59m", "100%", "▼17h59m", "9.9×") is 75 columns and fits
+# an 80-column terminal, where Claude Code indents the line 2 columns and cuts
+# it 2 short of the edge: 5 hours of 10 cells, or 7 days of 7 or 8. Cells are
 # "▇", which leaves the top eighth of the line blank so stacked bars don't
 # touch; full-height eighth glyphs would, so fill rounds to whole cells. The
 # bar marks the same zones rate_seg colours by: up to one step's share past
@@ -466,7 +447,7 @@ pace_gauge() {
   function zone(x) { return x > red ? 31 : x > yellow ? 33 : 0 }
   BEGIN {
     K = w / (w > 86400 ? 86400 : 3600)
-    N = 35; cw = 100 / N
+    N = 50; cw = 100 / N
     # cut[j]: a segment ends at the edge before cell j.
     for (k = 1; k < K; k++) cut[int(k * N / K + 0.5)] = 1
     pre = "\033[" dim
@@ -1084,8 +1065,6 @@ loc_seg=""
 if [ -n "$git_info" ]; then
   loc_seg=$(printf '%s\033[38;5;245m#\033[0m\033]8;;%s\a\033[97m%s\033[0m\033]8;;\a' "$loc_seg" "$loc_link" "$git_info")
 fi
-# The git status goes in front, in cyan, so a narrow terminal cuts the branch first.
-[ -n "$git_status" ] && loc_seg=$(printf '\033[36m%s\033[0m %s' "$git_status" "$loc_seg")
 
 # 5-hour and 7-day windows: "<countdown> <gauge>" each, no labels, one line
 # each so their bars line up. Each links to the claude.ai usage page.
@@ -1116,38 +1095,17 @@ fh_seg=$(rate_seg "$five_hour_reset" "$five_hr" 18000 900)
 rl_dim=$seven_day_dim rl_look=21600 rl_col=4
 sd_seg=$(rate_seg "$seven_day_reset" "$seven_day" 604800 21600)
 # Idle time and cache time to live, labelled ("idle 12m", "cache 47m"; "0s"
-# while a turn runs, "-" when no cache is seen). They follow the gauges, the
-# idle time on the first line and the cache on the second, or both on a lone
-# gauge line; with no gauge line they join the first line.
+# while a turn runs, "-" when no cache is seen). They join the first line,
+# before the project, so a line too long for the terminal cuts the branch.
 idle_txt=$(printf '\033[38;5;245midle\033[0m %s' "${idle_val:-$'\033[38;5;247m0s\033[0m'}")
 cache_txt=$(printf '\033[38;5;245mcache\033[0m %s' "${pc_val:-$'\033[38;5;247m-\033[0m'}")
-# Stacked on two gauge lines, the labels share a column and the times are
-# right-aligned to the wider one.
-stack_labels() {
-  printf '%s\n' "$@" | LC_ALL=C awk '
-  function vis(s) { gsub(/\033\[[0-9;]*m/, "", s); gsub(/[\200-\277]/, "", s); return length(s) }
-  { i = index($0, " "); l[NR] = substr($0, 1, i - 1); v[NR] = substr($0, i + 1)
-    if (vis(l[NR]) > ml) ml = vis(l[NR]); if (vis(v[NR]) > mv) mv = vis(v[NR]) }
-  END { for (k = 1; k <= NR; k++) printf "%s%*s %*s%s\n", l[k], ml - vis(l[k]), "", mv - vis(v[k]), "", v[k] }'
-}
 gauge_lines=$(align_gauges "$fh_seg" "$sd_seg")
-gauge_n=$(printf '%s\n' "$gauge_lines" | awk 'NF { n++ } END { print n + 0 }')
-idle_st=$idle_txt cache_st=$cache_txt
-if [ "$gauge_n" -ge 2 ]; then
-  { IFS= read -r idle_st; IFS= read -r cache_st; } <<< "$(stack_labels "$idle_txt" "$cache_txt")"
-fi
-gauges="" gauge_i=0
+gauges=""
 while IFS= read -r g; do
   [ -n "$g" ] || continue
-  gauge_i=$((gauge_i + 1))
-  case $gauge_n:$gauge_i in
-    1:*) g_extra="$idle_txt $cache_txt" ;;
-    *:1) g_extra=$idle_st ;;
-    *) g_extra=$cache_st ;;
-  esac
-  gauges="$gauges\n$(usage_link "$g") $g_extra"
+  gauges="$gauges\n$(usage_link "$g")"
 done <<< "$gauge_lines"
-[ "$gauge_n" -eq 0 ] && parts="$parts$sep$idle_txt$sep$cache_txt"
+parts="$parts$sep$idle_txt$sep$cache_txt"
 
 # Claude gateway spend limit (rate_limits.spend_limit): "spend <countdown>:
 # <usage%>", then the dollars spent of the limit when the gateway reports them.
@@ -1160,8 +1118,8 @@ if [ -n "$sp_seg" ]; then
   parts=$(printf '%s%s\033[38;5;245mspend\033[0m %s' "$parts" "$sep" "$sp_seg")
 fi
 
-# The first line is "<account>|<IP>:<port>|" (the address only outside tmux), the model, context, and any
-# spend limit, then "<git status> <project>#<branch>", which ends the line since a long
+# The first line is "<account>|<IP>:<port>|" (the address only outside tmux), the model, context, idle
+# and cache times, and any spend limit, then "<project>#<branch>", which ends the line since a long
 # branch name runs longest. The gauge lines follow.
 [ -n "$loc_seg" ] && parts="$parts$sep$loc_seg"
 
