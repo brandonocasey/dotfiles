@@ -864,7 +864,7 @@ else
   model_seg=$(printf '\033[34m%s\033[0m' "$model")
 fi
 parts="$model_seg"
-[ -n "$srv_seg" ] && parts="$srv_seg$sep$parts"
+[ -n "$srv_seg" ] && [ -z "$TMUX_PANE" ] && parts="$srv_seg$sep$parts"
 [ -n "$who_seg" ] && parts="$who_seg$sep$parts"
 
 # Prompt cache: the time until it expires, or "cold".
@@ -1121,7 +1121,8 @@ fi
 # The first line is "<account>|<IP>:<port>|" (the address only outside tmux), the model, context, idle
 # and cache times, and any spend limit, then "<project>#<branch>", which ends the line since a long
 # branch name runs longest. The gauge lines follow.
-[ -n "$loc_seg" ] && parts="$parts$sep$loc_seg"
+# In tmux the pane border names the project and branch, so this line leaves them out.
+[ -n "$loc_seg" ] && [ -z "$TMUX_PANE" ] && parts="$parts$sep$loc_seg"
 
 # Show the full IP address while the first line fits the terminal's $COLUMNS,
 # else only its last octet: "7:48990", or ".7" without a port. Links keep the
