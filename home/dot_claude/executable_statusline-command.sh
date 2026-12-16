@@ -428,9 +428,10 @@ elapsed_awk='
 # uses the budget exactly by the reset, "1.80×" is 1.8 times too fast. The rise
 # is counted since the newest history row at least $rl_look seconds old
 # (column $rl_col of $rl_hist), or since the window began if that is later; a
-# window over a day long counts it over active hours. Green up to "1.00×",
-# yellow above it, red above "1.50×"; a grey "-" when usage fell or there is
-# under a minute to measure. The arrow takes the same colour.
+# window over a day long counts it over active hours. Red when usage would
+# reach 100% before the reset at this speed, else yellow above "1.00×", else
+# green; a grey "-" when usage fell or there is under a minute to measure.
+# The arrow takes the same colour.
 pace_gauge() {
   awk -v p="$1" -v r="$2" -v n="$now" -v w="$3" -v t="$4" -v c="$5" -v dim="$rl_dim" \
     -v L="$rl_look" -v col="$rl_col" -v hist="$rl_hist" "${dt_awk_vars[@]}" "$elapsed_awk"'
@@ -494,7 +495,8 @@ pace_gauge() {
       # Round first, so the colour matches the digits shown.
       x = int((p - p0) / sp * A / 100 * 100 + 0.5) / 100
       speed = sprintf(x < 10 ? "%.2f" : "%d", x) "×"
-      sc = x > 1.5 ? 31 : x > 1 ? 33 : 32
+      # x times an even pace adds x points for each point of pace still to come.
+      sc = p + x * (100 - pace) > 100 ? 31 : x > 1 ? 33 : 32
     }
     # The server sends 5h and 7d usage in whole percents, so a decimal would only read ".0".
     printf "%s\t%s%sm%d%%\033[0m\t%s%sm%s\033[0m\t%s%sm%s\033[0m", out, pre, c, int(p + 0.5), pre, sc, arrow, pre, sc, speed
