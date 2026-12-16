@@ -405,12 +405,12 @@ elapsed_awk='
     return w * a / A
   }'
 
-# --- Draw a usage gauge: "<bar><tab><pct>%<tab><arrow><tab><gap><tab><speed>" ---
+# --- Draw a usage gauge: "<bar><tab><pct>%<tab><arrow><tab><speed>" ---
 # $1 = used percentage, $2 = reset epoch, $3 = window length and $4 = budget
 # step, in seconds, $5 = pace colour from rate_seg. The bar has one segment
 # per day of a window over a day long, else one per hour, whose last cell is
 # darker (fill faint, track 22 levels darker). Every bar is 50 cells, so
-# the widest gauge ("23h59m", "100%", "▼17h59m", "9.9×") is 75 columns and fits
+# the widest gauge ("23h59m", "100%", "▼9.99×") is 69 columns and fits
 # an 80-column terminal, where Claude Code indents the line 2 columns and cuts
 # it 2 short of the edge: 5 hours of 10 cells, or 7 days of 7 or 8. Cells are
 # "▇", which leaves the top eighth of the line blank so stacked bars don't
@@ -420,29 +420,22 @@ elapsed_awk='
 # Each cell takes the zone of its middle; a full bar is all red. The track is
 # lighter grey up to where an even pace would put usage now (budget still free
 # at this pace), then dark grey, olive, or maroon by zone, so it shows how far
-# # ahead turns yellow or red right now. The gap is how far usage is from pace,
-# as the budget time that many points cover: "▲37m" while usage is over pace,
-# "▼1h12m" while under, "0m" grey on pace. A window over a day long counts
-# active hours only, so its "d" is one day's active hours ("▲1d02h" is one
-# working day and 2 active hours ahead). The percentage and the gap take the
-# colour of the bar's last filled cell.
-# The speed is the recent rise in usage as a multiple of an even pace: "1.0×"
-# uses the budget exactly by the reset, "1.8×" is 1.8 times too fast. The rise
+# # ahead turns yellow or red right now. The arrow is "▲" while usage is over
+# pace and "▼" while under, and absent within half a minute of budget time
+# of it. A window over a day long counts active hours only. The percentage
+# takes the colour of the bar's last filled cell.
+# The speed is the recent rise in usage as a multiple of an even pace: "1.00×"
+# uses the budget exactly by the reset, "1.80×" is 1.8 times too fast. The rise
 # is counted since the newest history row at least $rl_look seconds old
 # (column $rl_col of $rl_hist), or since the window began if that is later; a
-# window over a day long counts it over active hours. Grey; "-" when usage
-# fell or there is under a minute to measure.
+# window over a day long counts it over active hours. Green up to "1.00×",
+# yellow above it, red above "1.50×"; a grey "-" when usage fell or there is
+# under a minute to measure. The arrow takes the same colour.
 pace_gauge() {
   awk -v p="$1" -v r="$2" -v n="$now" -v w="$3" -v t="$4" -v c="$5" -v dim="$rl_dim" \
     -v L="$rl_look" -v col="$rl_col" -v hist="$rl_hist" "${dt_awk_vars[@]}" "$elapsed_awk"'
   # Active seconds from a to b; wall-clock when no downtime applies.
   function act(a, b) { return skip ? (b - a) - (down(b) - down(a)) : b - a }
-  # "1d02h", "4h12m", or "45m" for x seconds, with days of D seconds.
-  function span(x, D) {
-    if (x >= D) return sprintf("%dd%02dh", int(x / D), int(x % D / 3600))
-    if (x >= 3600) return sprintf("%dh%02dm", int(x / 3600), int(x % 3600 / 60))
-    return int(x / 60) "m"
-  }
   # Zone colour at x percent of the limit: 0 within budget, else yellow or red.
   function zone(x) { return x > red ? 31 : x > yellow ? 33 : 0 }
   BEGIN {
@@ -462,7 +455,7 @@ pace_gauge() {
     u = int(p * N / 100 + 0.5)
     if (u > N) u = N
     full = u == N
-    # The last filled cell sets the colour of the percentage and the gap too.
+    # The last filled cell sets the colour of the percentage too.
     c = 32
     if (full) c = 31
     else if (u > 0 && zone(cw * (u - 0.5))) c = zone(cw * (u - 0.5))
@@ -478,16 +471,15 @@ pace_gauge() {
       out = out "\033[0m" pre "38;2;" v[1] - k ";" v[2] - k ";" v[3] - k "m▇"
     }
     out = out "\033[0m"
-    # elapsed() set dl. A = active seconds in the window, D = in a day.
+    # elapsed() set dl. A = active seconds in the window.
     skip = w > 86400 && dl > 0 && dl < 86400
     A = skip ? w - (down(r) - down(r - w)) : w
     if (A <= 0) { skip = 0; A = w }
-    D = skip ? 86400 - dl : 86400
     d = p - pace
     g = int((d < 0 ? -d : d) / 100 * A / 60 + 0.5) * 60
     # Fields are tab-separated so align_gauges can line up stacked gauges.
     # The arrow is its own field so align_gauges can put it in one column.
-    gap = !g ? "\t" pre "38;5;245m0m" : pre c "m" (d > 0 ? "▲" : "▼") "\033[0m\t" pre c "m" span(g, D)
+    arrow = !g ? "" : d > 0 ? "▲" : "▼"
     t0 = r - w; p0 = 0
     while ((getline row < hist) > 0) {
       if (split(row, h, "\t") < 5 || h[col] == "-") continue
@@ -497,13 +489,15 @@ pace_gauge() {
     }
     sp = act(t0, n)
     if (sp < 60) sp = n - t0
-    speed = "-"
+    speed = "-"; sc = "38;5;247"
     if (sp >= 60 && p >= p0) {
-      x = (p - p0) / sp * A / 100
-      speed = sprintf(x < 9.95 ? "%.1f" : "%d", x) "×"
+      # Round first, so the colour matches the digits shown.
+      x = int((p - p0) / sp * A / 100 * 100 + 0.5) / 100
+      speed = sprintf(x < 10 ? "%.2f" : "%d", x) "×"
+      sc = x > 1.5 ? 31 : x > 1 ? 33 : 32
     }
     # The server sends 5h and 7d usage in whole percents, so a decimal would only read ".0".
-    printf "%s\t%s%sm%d%%\033[0m\t%s\033[0m\t%s38;5;247m%s\033[0m", out, pre, c, int(p + 0.5), gap, pre, speed
+    printf "%s\t%s%sm%d%%\033[0m\t%s%sm%s\033[0m\t%s%sm%s\033[0m", out, pre, c, int(p + 0.5), pre, sc, arrow, pre, sc, speed
   }'
 }
 
@@ -1069,9 +1063,9 @@ fi
 # 5-hour and 7-day windows: "<countdown> <gauge>" each, no labels, one line
 # each so their bars line up. Each links to the claude.ai usage page.
 usage_link() { printf '\033]8;;https://claude.ai/new#settings/usage\a%s\033]8;;\a' "$1"; }
-# Right-align the countdown, percentage, gap, and speed of each gauge line to the
-# widest of each across the lines, put the gap arrows in one column before the
-# gap, and pad the shorter bar on its right, so
+# Right-align the countdown, percentage, and speed of each gauge line to the
+# widest of each across the lines, put the arrows in one column before the
+# speed, and pad the shorter bar on its right, so
 # bars and numbers line up without padding for values neither line shows.
 # Lines without gauge fields pass as is.
 align_gauges() {
@@ -1081,11 +1075,11 @@ align_gauges() {
   function vis(s) { gsub(/\033\[[0-9;]*m/, "", s); gsub(/[\200-\277]/, "", s); return length(s) }
   function pad(s, i) { return sprintf("%*s", m[i] - vis(s), "") s }
   { line[NR] = $0 }
-  NF == 6 { for (i = 1; i <= 6; i++) if (vis($i) > m[i]) m[i] = vis($i) }
+  NF == 5 { for (i = 1; i <= 5; i++) if (vis($i) > m[i]) m[i] = vis($i) }
   END {
     for (k = 1; k <= NR; k++) {
-      if (split(line[k], f, "\t") != 6) { print line[k]; continue }
-      print pad(f[1], 1) " " f[2] sprintf("%*s", m[2] - vis(f[2]), "") " " pad(f[3], 3) " " f[4] sprintf("%*s", m[4] - vis(f[4]), "") pad(f[5], 5) " " pad(f[6], 6)
+      if (split(line[k], f, "\t") != 5) { print line[k]; continue }
+      print pad(f[1], 1) " " f[2] sprintf("%*s", m[2] - vis(f[2]), "") " " pad(f[3], 3) " " f[4] sprintf("%*s", m[4] - vis(f[4]), "") pad(f[5], 5)
     }
   }'
 }
