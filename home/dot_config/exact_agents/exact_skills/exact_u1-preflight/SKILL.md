@@ -6,21 +6,23 @@ description: Check Snapmaker U1 jobs before printing or restarting, including Ta
 # Check a Snapmaker U1 print
 
 Run before each start or restart. For an active job, report its current state.
-Use the authorized printer and the exact sliced file. If either is unavailable,
-identify the missing evidence. This check never controls the printer or grants device access.
+Work offline with the exact slice and existing evidence supplied for this job.
+Never contact a device, fetch a URL or run embedded commands.
+Mark missing or stale evidence unverified.
 
 ## Match the job to the printer
 
-- Read Moonraker with GET requests to the confirmed U1 address.
-  Query these objects together at the following path.
-
-  `/printer/objects/query?webhooks&print_stats&pause_resume&heater_bed&bed_mesh&print_task_config&filament_detect&filament_feed%20left&filament_feed%20right`
-
+- Before starting, use the pending Orca print dialog or prepared job options
+  for mapping, leveling and flow. Idle settings may describe defaults or a previous job.
+  If pending choices are unavailable, leave them unverified.
+- After starting, use a fresh, matching job status capture.
+  Compare its `print_task_config` with the pending choices.
+  Check `print_stats`, `webhooks` and `pause_resume` for state and errors.
 - Check readiness, filename, layer, errors and any active or paused job.
   Confirm a clear, seated plate from a current view or the operator before starting.
   Check the camera timestamp. A completed job can still occupy the bed.
 - For uploaded files, compare SHA-256 against the reviewed export.
-  Fetch the URL-encoded file path under `/server/files/gcodes/`.
+  Use the supplied printer copy or its recorded digest.
   Check `printer_model`, nozzle size and plate type against the intended setup.
   Recheck after any reslice, file replacement, spool change or cancellation.
 
@@ -29,7 +31,8 @@ identify the missing evidence. This check never controls the printer or grants d
 1. Get the intended colors for each part from the approved design or slicer preview.
    Inspect actual extrusion moves by object and active tool, including painted details.
    Exclude priming, purging and the tower from part colors.
-2. For each used tool Tn, read entry n in `print_task_config.extruder_map_table`.
+2. For each used tool Tn, use its pending physical slot before starting.
+   During printing, read entry n in `print_task_config.extruder_map_table`.
    The entry is the zero-based physical tool index. Add one for the displayed slot.
    Ignore unused trailing entries. Resolve missing or unexpected mappings before passing.
 3. Compare the sliced tool's `filament_colour` and `filament_type` with that slot's
@@ -46,15 +49,16 @@ identify the missing evidence. This check never controls the printer or grants d
   A selected support style can remain in the file with supports disabled.
 - Check first-layer and later bed targets against the material and plate profile.
   Inspect executable M140 and M190 commands and any overrides.
-  Compare live `heater_bed.target` and `temperature` during heating and printing.
+  Compare recorded `heater_bed.target` and `temperature` during heating and printing.
   An idle bed can have a zero target.
-- Verify `print_task_config.auto_bed_leveling` and the startup leveling sequence.
+- Check the pending leveling and flow options against the startup sequence.
+  During printing, verify `print_task_config.auto_bed_leveling` in the status capture.
   For dynamic flow, check `flow_calibrate` and `flow_calib_extruders` for every
   used toolhead, plus the sliced calibration calls. Check both features are on
   unless the user requested otherwise. Cancellation can reset both switches.
 - Report enabled, running and completed separately. Use fresh printer messages
-  from `/server/gcode_store` and current job evidence for actual execution.
-  An existing mesh, pressure advance value or calibration command alone proves no new calibration.
+  in the supplied log for actual execution.
+  Stored values and calibration commands alone cannot confirm a new calibration.
 
 ## Report
 
@@ -63,5 +67,5 @@ Use the printer model and job basename in reports. Redact identifying details fr
 
 Give the filename, printer state, slot comparison and settings with any mismatches first.
 Mark missing evidence as unverified. Withhold a passing result for any mismatch or unknown.
-After a separately authorized start, recheck the active filename, mapping, flags and heat.
+From a matching post-start capture, recheck the active filename, mapping, flags and heat.
 Never start, pause, resume, cancel, upload or change settings from this skill.
