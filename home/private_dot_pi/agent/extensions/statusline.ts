@@ -1,6 +1,6 @@
 /**
  * Statusline in the style of the Claude Code one (~/.claude/statusline-command.sh):
- *   model|ctx%|<git status> repo#branch
+ *   model|ctx%|repo#branch
  *   ↑in ↓out $cost  <extension statuses>
  * The default branch is hidden, so a bare repo name means "on the default branch".
  */
@@ -25,7 +25,6 @@ function git(cwd: string, args: string[]): Promise<string> {
 interface GitInfo {
 	repo: string;
 	branch: string;
-	status: string;
 }
 
 async function readGit(cwd: string): Promise<GitInfo | undefined> {
@@ -36,25 +35,7 @@ async function readGit(cwd: string): Promise<GitInfo | undefined> {
 	const head = (await git(cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])).replace(/^origin\//, "");
 	if (head ? branch === head : ["main", "master", "develop", "dev"].includes(branch)) branch = "";
 
-	// Powerlevel10k order: ⇣behind ⇡ahead *stashes ~conflicted +staged !unstaged ?untracked
-	let ahead = 0, behind = 0, stash = 0, conflicted = 0, staged = 0, unstaged = 0, untracked = 0;
-	for (const line of (await git(cwd, ["status", "--porcelain=v2", "--branch", "--show-stash"])).split("\n")) {
-		const f = line.split(" ");
-		if (line.startsWith("# branch.ab ")) {
-			ahead = Number(f[2]?.slice(1)) || 0;
-			behind = Number(f[3]?.slice(1)) || 0;
-		} else if (line.startsWith("# stash ")) stash = Number(f[2]) || 0;
-		else if (line.startsWith("u ")) conflicted++;
-		else if (line.startsWith("1 ") || line.startsWith("2 ")) {
-			if (f[1]?.[0] !== ".") staged++;
-			if (f[1]?.[1] !== ".") unstaged++;
-		} else if (line.startsWith("? ")) untracked++;
-	}
-	const status = [
-		behind && `⇣${behind}`, ahead && `⇡${ahead}`, stash && `*${stash}`,
-		conflicted && `~${conflicted}`, staged && `+${staged}`, unstaged && `!${unstaged}`, untracked && `?${untracked}`,
-	].filter(Boolean).join(" ");
-	return { repo, branch, status };
+	return { repo, branch };
 }
 
 export default function (pi: ExtensionAPI) {
@@ -96,7 +77,6 @@ export default function (pi: ExtensionAPI) {
 
 					let loc = c("32", info?.repo ?? basename(cwd));
 					if (info?.branch) loc += `${c("38;5;245", "#")}${c("97", info.branch)}`;
-					if (info?.status) loc = `${c("36", info.status)} ${loc}`;
 
 					const level = ctx.thinkingLevel && ctx.thinkingLevel !== "off" ? c("38;5;245", `:${ctx.thinkingLevel}`) : "";
 					const line1 = [c("34", ctx.model?.id ?? "no-model") + level, ctxSeg, loc].join(sep);

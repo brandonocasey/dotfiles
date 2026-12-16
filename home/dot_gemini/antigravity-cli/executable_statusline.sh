@@ -23,10 +23,9 @@ eval "$(printf '%s' "$input" | jq -r '
 
 account_name="${email%%@*}"
 
-# --- Git branch & status ---
+# --- Git branch ---
 [ -z "$cwd" ] && cwd="$PWD"
 git_info=""
-git_status=""
 git_top=""
 if cd "$cwd" 2>/dev/null && git --no-optional-locks rev-parse --git-dir >/dev/null 2>&1; then
   git_top=$(git --no-optional-locks rev-parse --show-toplevel 2>/dev/null)
@@ -40,21 +39,6 @@ if cd "$cwd" 2>/dev/null && git --no-optional-locks rev-parse --git-dir >/dev/nu
     [ "$git_info" = "$default_branch" ] && git_info=""
   else
     case "$git_info" in master | main | develop | dev) git_info="" ;; esac
-  fi
-
-  if [ -n "$git_top" ]; then
-    git_status=$(git -C "$git_top" --no-optional-locks status --porcelain=v2 --branch --show-stash 2>/dev/null | awk '
-      /^# branch\.ab / { ahead = substr($3, 2); behind = substr($4, 2) }
-      /^# stash / { stash = $3 }
-      /^u / { conflicted++ }
-      /^[12] / { if (substr($2, 1, 1) != ".") staged++; if (substr($2, 2, 1) != ".") unstaged++ }
-      /^\? / { untracked++ }
-      function add(sym, n) { if (n + 0) out = out " " sym n }
-      END {
-        add("⇣", behind); add("⇡", ahead); add("*", stash); add("~", conflicted)
-        add("+", staged); add("!", unstaged); add("?", untracked)
-        print substr(out, 2)
-      }')
   fi
 fi
 
@@ -272,7 +256,6 @@ loc_path=${loc_path//%/%25}
 loc_link="file://${loc_path// /%20}"
 loc_seg=""
 [ -n "$git_info" ] && loc_seg=$(printf '\033]8;;%s\a\033[97m%s\033[0m\033]8;;\a' "$loc_link" "$git_info")
-[ -n "$git_status" ] && loc_seg=$(printf '\033[36m%s\033[0m%s' "$git_status" "${loc_seg:+ $loc_seg}")
 [ -n "$loc_seg" ] && parts="$parts$sep$loc_seg"
 
 # Fit IP address to terminal width
