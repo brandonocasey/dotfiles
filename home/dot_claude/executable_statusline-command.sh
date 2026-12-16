@@ -226,6 +226,7 @@ rl_dir="${XDG_CACHE_HOME:-$HOME/.cache}/claude-statusline"
 rl_key=$(printf '%s' "${account:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}" | tr -c 'A-Za-z0-9._@-' '_')
 rl_cache="$rl_dir/rate-limits-$rl_key.json"
 rl_lock="$rl_dir/rate-limits-$rl_key.lock"
+rl_hist="$rl_dir/history-$rl_key.tsv"
 rl_prev_file=""
 [ -n "$rl_sid" ] && rl_prev_file="$rl_dir/session-$rl_sid.json"
 rl_locked=""
@@ -342,10 +343,24 @@ if [ -n "$rl_locked" ]; then
       rl_write "$rl_prev_file" "$rl_live_json"
     fi
   fi
+  # Usage history for the speed of the gauges: one row a minute of
+  # "<epoch> <5h pct> <5h reset> <7d pct> <7d reset>", tab-separated, "-" for
+  # a missing value. Rows last 6 h (the longest look-back) plus the newest
+  # older one, so a look-back still finds a start after a gap.
+  rl_hist_new=$(cat "$rl_hist" 2>/dev/null | awk -F '\t' -v n="$now" -v row="$(printf '%s\t%s\t%s\t%s\t%s' "$now" \
+    "${five_hr:--}" "${five_hour_reset:--}" "${seven_day:--}" "${seven_day_reset:--}")" '
+    $1 !~ /^[0-9]+$/ || $1 > n { next }
+    $1 <= n - 21600 { old = $0; next }
+    { if (old != "") { print old; old = "" } print; last = $1 }
+    END {
+      if (last != "" && n - last < 60) exit 1
+      if (old != "") print old
+      print row
+    }') && rl_write "$rl_hist" "$rl_hist_new"
   # Session files last past every window they hold (7 days at most); temp
   # files are left only by runs killed outright.
   find "$rl_dir" -type f \( -name 'session-*.json' -mtime +8 -o -name 'session-*.port' -mtime +8 -o -name 'idle-*' -mtime +8 \
-    -o -name 'compacts-*' -mtime +8 -o -name '*.json.*' -mmin +60 -o -name 'servers-*' -mmin +60 \) -delete 2>/dev/null
+    -o -name 'compacts-*' -mtime +8 -o -name '*.json.*' -mmin +60 -o -name '*.tsv.*' -mmin +60 -o -name 'servers-*' -mmin +60 \) -delete 2>/dev/null
   rmdir "$rl_lock" 2>/dev/null
   rl_locked=""
 fi
@@ -409,12 +424,12 @@ elapsed_awk='
     return w * a / A
   }'
 
-# --- Draw a usage gauge: "<bar><tab><pct>%<tab><gap>" ---
+# --- Draw a usage gauge: "<bar><tab><pct>%<tab><arrow><tab><gap><tab><speed>" ---
 # $1 = used percentage, $2 = reset epoch, $3 = window length and $4 = budget
 # step, in seconds, $5 = pace colour from rate_seg. The bar has one segment
 # per day of a window over a day long, else one per hour, whose last cell is
 # darker (fill faint, track 22 levels darker). Every bar is 35 cells, which
-# leaves room after the widest gauge ("23h59m", "100%", "▼100.0%") for the idle
+# leaves room after the widest gauge ("23h59m", "100%", "▼17h59m", "9.9×") for the idle
 # and cache labels in an 80-column terminal, where Claude Code indents the line
 # 2 columns and cuts it 2 short of the edge: 7 days of 5 cells, or 5 hours of 7. Cells are
 # "▇", which leaves the top eighth of the line blank so stacked bars don't
@@ -424,12 +439,29 @@ elapsed_awk='
 # Each cell takes the zone of its middle; a full bar is all red. The track is
 # lighter grey up to where an even pace would put usage now (budget still free
 # at this pace), then dark grey, olive, or maroon by zone, so it shows how far
-# # ahead turns yellow or red right now. The gap is usage minus pace in points:
-# "▲12.3%" while usage is over pace, "▼8.1%" while under, "0.0%" grey on pace. The
-# percentage and the gap take the colour of the bar's last filled cell.
+# # ahead turns yellow or red right now. The gap is how far usage is from pace,
+# as the budget time that many points cover: "▲37m" while usage is over pace,
+# "▼1h12m" while under, "0m" grey on pace. A window over a day long counts
+# active hours only, so its "d" is one day's active hours ("▲1d02h" is one
+# working day and 2 active hours ahead). The percentage and the gap take the
+# colour of the bar's last filled cell.
+# The speed is the recent rise in usage as a multiple of an even pace: "1.0×"
+# uses the budget exactly by the reset, "1.8×" is 1.8 times too fast. The rise
+# is counted since the newest history row at least $rl_look seconds old
+# (column $rl_col of $rl_hist), or since the window began if that is later; a
+# window over a day long counts it over active hours. Grey; "-" when usage
+# fell or there is under a minute to measure.
 pace_gauge() {
   awk -v p="$1" -v r="$2" -v n="$now" -v w="$3" -v t="$4" -v c="$5" -v dim="$rl_dim" \
-    "${dt_awk_vars[@]}" "$elapsed_awk"'
+    -v L="$rl_look" -v col="$rl_col" -v hist="$rl_hist" "${dt_awk_vars[@]}" "$elapsed_awk"'
+  # Active seconds from a to b; wall-clock when no downtime applies.
+  function act(a, b) { return skip ? (b - a) - (down(b) - down(a)) : b - a }
+  # "1d02h", "4h12m", or "45m" for x seconds, with days of D seconds.
+  function span(x, D) {
+    if (x >= D) return sprintf("%dd%02dh", int(x / D), int(x % D / 3600))
+    if (x >= 3600) return sprintf("%dh%02dm", int(x / 3600), int(x % 3600 / 60))
+    return int(x / 60) "m"
+  }
   # Zone colour at x percent of the limit: 0 within budget, else yellow or red.
   function zone(x) { return x > red ? 31 : x > yellow ? 33 : 0 }
   BEGIN {
@@ -465,12 +497,32 @@ pace_gauge() {
       out = out "\033[0m" pre "38;2;" v[1] - k ";" v[2] - k ";" v[3] - k "m▇"
     }
     out = out "\033[0m"
+    # elapsed() set dl. A = active seconds in the window, D = in a day.
+    skip = w > 86400 && dl > 0 && dl < 86400
+    A = skip ? w - (down(r) - down(r - w)) : w
+    if (A <= 0) { skip = 0; A = w }
+    D = skip ? 86400 - dl : 86400
     d = p - pace
-    d = d < 0 ? -int(-d * 10 + 0.5) / 10 : int(d * 10 + 0.5) / 10
+    g = int((d < 0 ? -d : d) / 100 * A / 60 + 0.5) * 60
     # Fields are tab-separated so align_gauges can line up stacked gauges.
-    gap = d > 0 ? pre c "m▲" sprintf("%.1f", d) "%" : d < 0 ? pre c "m▼" sprintf("%.1f", -d) "%" : pre "38;5;245m0.0%"
+    # The arrow is its own field so align_gauges can put it in one column.
+    gap = !g ? "\t" pre "38;5;245m0m" : pre c "m" (d > 0 ? "▲" : "▼") "\033[0m\t" pre c "m" span(g, D)
+    t0 = r - w; p0 = 0
+    while ((getline row < hist) > 0) {
+      if (split(row, h, "\t") < 5 || h[col] == "-") continue
+      hr = h[col + 1] - r
+      if (hr > 600 || hr < -600) continue
+      if (h[1] > t0 && h[1] <= n - L) { t0 = h[1]; p0 = h[col] }
+    }
+    sp = act(t0, n)
+    if (sp < 60) sp = n - t0
+    speed = "-"
+    if (sp >= 60 && p >= p0) {
+      x = (p - p0) / sp * A / 100
+      speed = sprintf(x < 9.95 ? "%.1f" : "%d", x) "×"
+    }
     # The server sends 5h and 7d usage in whole percents, so a decimal would only read ".0".
-    printf "%s\t%s%sm%d%%\033[0m\t%s\033[0m", out, pre, c, int(p + 0.5), gap
+    printf "%s\t%s%sm%d%%\033[0m\t%s\033[0m\t%s38;5;247m%s\033[0m", out, pre, c, int(p + 0.5), gap, pre, speed
   }'
 }
 
@@ -1038,8 +1090,9 @@ fi
 # 5-hour and 7-day windows: "<countdown> <gauge>" each, no labels, one line
 # each so their bars line up. Each links to the claude.ai usage page.
 usage_link() { printf '\033]8;;https://claude.ai/new#settings/usage\a%s\033]8;;\a' "$1"; }
-# Right-align the countdown, percentage, and gap of each gauge line to the
-# widest of each across the lines, and pad the shorter bar on its right, so
+# Right-align the countdown, percentage, gap, and speed of each gauge line to the
+# widest of each across the lines, put the gap arrows in one column before the
+# gap, and pad the shorter bar on its right, so
 # bars and numbers line up without padding for values neither line shows.
 # Lines without gauge fields pass as is.
 align_gauges() {
@@ -1049,17 +1102,18 @@ align_gauges() {
   function vis(s) { gsub(/\033\[[0-9;]*m/, "", s); gsub(/[\200-\277]/, "", s); return length(s) }
   function pad(s, i) { return sprintf("%*s", m[i] - vis(s), "") s }
   { line[NR] = $0 }
-  NF == 4 { for (i = 1; i <= 4; i++) if (vis($i) > m[i]) m[i] = vis($i) }
+  NF == 6 { for (i = 1; i <= 6; i++) if (vis($i) > m[i]) m[i] = vis($i) }
   END {
     for (k = 1; k <= NR; k++) {
-      if (split(line[k], f, "\t") != 4) { print line[k]; continue }
-      print pad(f[1], 1) " " f[2] sprintf("%*s", m[2] - vis(f[2]), "") " " pad(f[3], 3) " " pad(f[4], 4)
+      if (split(line[k], f, "\t") != 6) { print line[k]; continue }
+      print pad(f[1], 1) " " f[2] sprintf("%*s", m[2] - vis(f[2]), "") " " pad(f[3], 3) " " f[4] sprintf("%*s", m[4] - vis(f[4]), "") pad(f[5], 5) " " pad(f[6], 6)
     }
   }'
 }
-rl_dim=$five_hour_dim
+# Look-back for the speed: 30 minutes for 5 hours, 6 hours for 7 days.
+rl_dim=$five_hour_dim rl_look=1800 rl_col=2
 fh_seg=$(rate_seg "$five_hour_reset" "$five_hr" 18000 900)
-rl_dim=$seven_day_dim
+rl_dim=$seven_day_dim rl_look=21600 rl_col=4
 sd_seg=$(rate_seg "$seven_day_reset" "$seven_day" 604800 21600)
 # Idle time and cache time to live, labelled ("idle 12m", "cache 47m"; "0s"
 # while a turn runs, "-" when no cache is seen). They follow the gauges, the
@@ -1067,16 +1121,29 @@ sd_seg=$(rate_seg "$seven_day_reset" "$seven_day" 604800 21600)
 # gauge line; with no gauge line they join the first line.
 idle_txt=$(printf '\033[38;5;245midle\033[0m %s' "${idle_val:-$'\033[38;5;247m0s\033[0m'}")
 cache_txt=$(printf '\033[38;5;245mcache\033[0m %s' "${pc_val:-$'\033[38;5;247m-\033[0m'}")
+# Stacked on two gauge lines, the labels share a column and the times are
+# right-aligned to the wider one.
+stack_labels() {
+  printf '%s\n' "$@" | LC_ALL=C awk '
+  function vis(s) { gsub(/\033\[[0-9;]*m/, "", s); gsub(/[\200-\277]/, "", s); return length(s) }
+  { i = index($0, " "); l[NR] = substr($0, 1, i - 1); v[NR] = substr($0, i + 1)
+    if (vis(l[NR]) > ml) ml = vis(l[NR]); if (vis(v[NR]) > mv) mv = vis(v[NR]) }
+  END { for (k = 1; k <= NR; k++) printf "%s%*s %*s%s\n", l[k], ml - vis(l[k]), "", mv - vis(v[k]), "", v[k] }'
+}
 gauge_lines=$(align_gauges "$fh_seg" "$sd_seg")
 gauge_n=$(printf '%s\n' "$gauge_lines" | awk 'NF { n++ } END { print n + 0 }')
+idle_st=$idle_txt cache_st=$cache_txt
+if [ "$gauge_n" -ge 2 ]; then
+  { IFS= read -r idle_st; IFS= read -r cache_st; } <<< "$(stack_labels "$idle_txt" "$cache_txt")"
+fi
 gauges="" gauge_i=0
 while IFS= read -r g; do
   [ -n "$g" ] || continue
   gauge_i=$((gauge_i + 1))
   case $gauge_n:$gauge_i in
     1:*) g_extra="$idle_txt $cache_txt" ;;
-    *:1) g_extra=$idle_txt ;;
-    *) g_extra=$cache_txt ;;
+    *:1) g_extra=$idle_st ;;
+    *) g_extra=$cache_st ;;
   esac
   gauges="$gauges\n$(usage_link "$g") $g_extra"
 done <<< "$gauge_lines"
