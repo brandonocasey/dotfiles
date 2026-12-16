@@ -1,5 +1,5 @@
 ---
-name: u1-preflight
+name: snapmaker-u1-review
 description: Check Snapmaker U1 jobs before printing or restarting, including TakeHelm and Snapmaker Orca slices. Verify spool colors, tool assignments, supports, bed heat, leveling and dynamic flow calibration. Read only.
 ---
 
