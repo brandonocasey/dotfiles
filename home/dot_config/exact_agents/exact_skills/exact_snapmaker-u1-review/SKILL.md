@@ -81,8 +81,9 @@ Other filaments may need more. Keep ramming and minimum purge settings fixed.
 
 Recommend a candidate for the next print using measured savings and prior quality evidence.
 If several settings yield equivalent savings, prefer the higher prime volume.
-Treat unprinted settings as experimental. Compare the first lines after tool changes
-with the baseline for gaps, blobs and stray colors. Check tower stability.
+Treat unprinted settings as experimental. After each tool change, inspect the first model lines.
+Compare them with the baseline for gaps, blobs and stray colors.
+Check tower stability separately.
 Recommend keeping the reduction only after physical results confirm clean transitions.
 Otherwise recommend the last clean setting. Preserve the original profile.
 
