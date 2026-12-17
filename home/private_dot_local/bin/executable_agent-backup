@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Back up files or directories before overwrite, force-removal, or migration.
+
+Usage: agent-backup <reason> <path> [path ...]
+
+Copies each path into:
+  ${XDG_STATE_HOME:-~/.local/state}/agents/backups/<repo>/<YYYYMMDD-HHMM>-<reason>/
+preserving relative paths. Never auto-prunes. Prints the backup directory path.
+"""
+
+from __future__ import annotations
+
+import datetime
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+
+def state_root() -> Path:
+    return Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state"))
+
+
+def repo_root_and_name() -> tuple[Path, str]:
+    res = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode == 0 and res.stdout.strip():
+        root = Path(res.stdout.strip()).resolve()
+        return root, root.name
+    cwd = Path.cwd().resolve()
+    return cwd, cwd.name or "root"
+
+
+def sanitize_reason(reason: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", reason.strip()).strip("-")
+    if not cleaned:
+        sys.exit("agent-backup: reason must contain alphanumeric characters")
+    return cleaned
+
+
+def relative_dest(src: Path, base: Path) -> Path:
+    resolved = src.resolve()
+    try:
+        return resolved.relative_to(base)
+    except ValueError:
+        return Path(*resolved.parts[1:]) if resolved.is_absolute() else resolved
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 3 or argv[1] in ("-h", "--help"):
+        print(__doc__.strip(), file=sys.stderr)
+        return 0 if len(argv) == 2 and argv[1] in ("-h", "--help") else 2
+
+    reason = sanitize_reason(argv[1])
+    sources = [Path(p) for p in argv[2:]]
+    missing = [str(p) for p in sources if not p.exists() and not p.is_symlink()]
+    if missing:
+        print(f"agent-backup: missing path(s): {', '.join(missing)}", file=sys.stderr)
+        return 1
+
+    base, repo_name = repo_root_and_name()
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M")
+    dest_root = state_root() / "agents" / "backups" / repo_name / f"{stamp}-{reason}"
+    dest_root.mkdir(parents=True, exist_ok=True)
+
+    for src in sources:
+        rel = relative_dest(src, base)
+        dst = dest_root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if src.is_symlink():
+            if dst.exists() or dst.is_symlink():
+                dst.unlink()
+            os.symlink(os.readlink(src), dst)
+        elif src.is_dir():
+            shutil.copytree(src, dst, symlinks=True, dirs_exist_ok=True)
+        else:
+            shutil.copy2(src, dst)
+
+    print(dest_root)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

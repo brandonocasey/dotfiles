@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Manage agent task scratch dirs, fixture links, and TODO.md files.
+
+Usage:
+  agent-task scratch <task> [--worktree <dir>]
+  agent-task fixture <name> <task> [--worktree <dir>]
+  agent-task todo <task> path
+  agent-task todo <task> init
+  agent-task todo <task> add <item...>
+  agent-task todo <task> done <substring>
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+CLEANUP_LINE = "- [ ] Cleanup & task end"
+
+
+def cache_root() -> Path:
+    return Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+
+
+def sanitize_task(task: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", task.strip()).strip("-")
+    if not cleaned:
+        sys.exit("agent-task: task name must contain alphanumeric characters")
+    return cleaned
+
+
+def detect_worktree(explicit: str | None) -> Path | None:
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    res = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode == 0 and res.stdout.strip():
+        return Path(res.stdout.strip()).resolve()
+    return None
+
+
+def scratch_dir(task: str, worktree: str | None) -> Path:
+    wt = detect_worktree(worktree)
+    if wt is not None:
+        d = wt / ".cache" / "agents" / "scratch" / task
+    else:
+        d = cache_root() / "agents" / "scratch" / task
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def todo_path(task: str) -> Path:
+    return cache_root() / "agents" / "output" / task / "TODO.md"
+
+
+def ensure_todo(path: Path, task: str) -> list[str]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        lines = [f"# {task}", "", CLEANUP_LINE]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return lines
+    return path.read_text(encoding="utf-8").splitlines()
+
+
+def write_todo_with_cleanup_last(path: Path, lines: list[str]) -> None:
+    cleanup = [ln for ln in lines if ln.strip().endswith("Cleanup & task end")]
+    body = [ln for ln in lines if not ln.strip().endswith("Cleanup & task end")]
+    while body and body[-1] == "":
+        body.pop()
+    tail = cleanup[-1] if cleanup else CLEANUP_LINE
+    out = body + [tail]
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="agent-task")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_scratch = sub.add_parser("scratch")
+    p_scratch.add_argument("task")
+    p_scratch.add_argument("--worktree")
+
+    p_fix = sub.add_parser("fixture")
+    p_fix.add_argument("name")
+    p_fix.add_argument("task")
+    p_fix.add_argument("--worktree")
+
+    p_todo = sub.add_parser("todo")
+    p_todo.add_argument("task")
+    p_todo.add_argument("action", choices=["path", "init", "add", "done"])
+    p_todo.add_argument("text", nargs="*")
+
+    args = parser.parse_args(argv)
+    task = sanitize_task(args.task)
+
+    if args.cmd == "scratch":
+        print(scratch_dir(task, args.worktree))
+        return 0
+
+    if args.cmd == "fixture":
+        src = cache_root() / "agents" / "fixtures" / args.name
+        if not src.exists():
+            print(f"agent-task: fixture not found: {src}", file=sys.stderr)
+            return 1
+        sdir = scratch_dir(task, args.worktree)
+        link = sdir / args.name
+        if link.is_symlink() or link.exists():
+            if link.is_symlink() and link.resolve() == src.resolve():
+                print(link)
+                return 0
+            print(f"agent-task: destination already exists: {link}", file=sys.stderr)
+            return 1
+        os.symlink(src, link)
+        print(link)
+        return 0
+
+    path = todo_path(task)
+    if args.action == "path":
+        print(path)
+        return 0
+    if args.action == "init":
+        ensure_todo(path, task)
+        print(path)
+        return 0
+    if args.action == "add":
+        item = " ".join(args.text).strip()
+        if not item:
+            print("agent-task: todo add requires item text", file=sys.stderr)
+            return 2
+        lines = ensure_todo(path, task)
+        lines.append(f"- [ ] {item}")
+        write_todo_with_cleanup_last(path, lines)
+        print(path)
+        return 0
+    if args.action == "done":
+        needle = " ".join(args.text).strip().lower()
+        if not needle:
+            print("agent-task: todo done requires a substring", file=sys.stderr)
+            return 2
+        lines = ensure_todo(path, task)
+        matched = False
+        new_lines = []
+        for ln in lines:
+            if not matched and ln.startswith("- [ ] ") and needle in ln.lower():
+                new_lines.append("- [x] " + ln[6:])
+                matched = True
+            else:
+                new_lines.append(ln)
+        if not matched:
+            print(f"agent-task: no open item matching: {needle}", file=sys.stderr)
+            return 1
+        write_todo_with_cleanup_last(path, new_lines)
+        print(path)
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

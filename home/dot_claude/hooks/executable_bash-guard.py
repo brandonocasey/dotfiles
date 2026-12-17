@@ -261,6 +261,47 @@ KILL_CMD = re.compile(f"(?:{CMD_START}|`|{SCRIPT_START}){WRAPPERS}(?:(?:sudo|xar
 # pgrep output fed to kill: `pgrep ... | xargs kill` or `kill $(pgrep ...)`. kill -0 only checks.
 KILL_AFTER = re.compile(r"[^;&\n|]*\|\s*xargs\b[^;&\n|]*\bkill\b(?!\s+-0\b)")
 KILL_BEFORE = re.compile(r"\bkill\b(?!\s+-0\b)[^;&\n|]*(?:\$\(|`)\s*$")
+PUBLIC_TEXT_CMD = re.compile(
+    f"(?:{CMD_START}|{SCRIPT_START}){WRAPPERS}(git|gh|glab|jira-api)\\b"
+)
+SESSION_LINK = re.compile(
+    r"(?i)(?:https?://)?claude\.ai/(?:artifact|code|chat)(?:/|\b)|conversation://"
+)
+GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
+
+
+def git_subcommand(words: list[str]) -> tuple[str | None, list[str]]:
+    """Return (subcommand, remaining_words) for git args, skipping global flags."""
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if w == "--":
+            return None, []
+        if w in GIT_VALUE_OPTS:
+            i += 2
+            continue
+        if w.startswith("-"):
+            i += 1
+            continue
+        return w, words[i + 1:]
+    return None, []
+
+
+def is_worktree_scratch_path(path: str) -> bool:
+    """True when path targets a worktree's .cache/agents/scratch/ rather than user cache."""
+    cleaned = path.strip("\"'")
+    if ".cache/agents/scratch/" not in cleaned and not cleaned.endswith(".cache/agents/scratch"):
+        return False
+    home_scratch = os.path.expanduser("~/.cache/agents/scratch")
+    allowed_prefixes = (
+        "~/.cache/agents/scratch",
+        "$HOME/.cache/agents/scratch",
+        "${HOME}/.cache/agents/scratch",
+        "$XDG_CACHE_HOME/agents/scratch",
+        "${XDG_CACHE_HOME}/agents/scratch",
+        home_scratch,
+    )
+    return not any(cleaned == p or cleaned.startswith(p + "/") for p in allowed_prefixes)
 
 
 def segments(cmd: str, code: str, start: re.Pattern) -> list[tuple[int, str, str]]:
@@ -658,6 +699,34 @@ def problems(cmd: str, background: bool) -> list[Problem]:
                 "This is a handoff session (AGENT_HANDOFF=1), so do not start another "
                 "claude -p session. Run the handoff stages here, in this session."
             ))
+    for m in PUBLIC_TEXT_CMD.finditer(code):
+        tool = m.group(1)
+        end = SEGMENT_END.search(code, m.end())
+        stop = end.start() if end else len(code)
+        args = cmd[m.end():stop]
+        args_code = code[m.end():stop]
+        words = shell_words(args)
+        sub, rest_words = git_subcommand(words) if tool == "git" else (words[0] if words else None, words[1:])
+        if tool == "git" and sub == "clone":
+            if any(is_worktree_scratch_path(w) for w in rest_words if not w.startswith("-")):
+                found.append(Problem(
+                    "Do not clone a git repo inside a worktree's .cache/agents/scratch/ "
+                    "(agt worktree remove refuses nested git repos). "
+                    "Use agent-test-clone <task> instead."
+                ))
+        is_public = (
+            (tool == "git" and sub in {"commit", "tag", "notes"})
+            or (tool == "gh" and sub in {"pr", "issue", "release"})
+            or (tool == "glab" and sub in {"mr", "issue", "release"})
+            or tool == "jira-api"
+        )
+        if is_public:
+            text_to_check = original[m.end():] if "<<" in original[m.end():stop] else args
+            if SESSION_LINK.search(text_to_check):
+                found.append(Problem(
+                    "Do not include Claude session or artifact links in public-facing text "
+                    "(commits, PRs/MRs, issues, release notes). Attach the content itself instead."
+                ))
     kills = broad_kills(cmd, code)
     for m in PROC_TOOL.finditer(cmd):
         if code[m.start()] != cmd[m.start()]:
