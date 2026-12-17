@@ -10,7 +10,6 @@
 .config/tmux/scripts/project.sh
 .local/bin/mr-overview
 .local/bin/agent-review
-.local/bin/agent-task
 .local/bin/agent-watch
 .local/bin/gl-ci
 .local/libexec/agt
