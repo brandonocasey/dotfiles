@@ -33,3 +33,4 @@
 .claude/hooks/promote-ai-title.sh
 .local/bin/review-trial
 .claude/subagent-statusline-command.sh
+.config/fish/functions/codex.fish

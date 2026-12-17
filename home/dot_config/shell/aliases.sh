@@ -7,21 +7,6 @@ alias gp='git push'
 alias gl='git log'
 alias l='ls'
 
-codex() (
-	for codex_launch_argument do
-		case $codex_launch_argument in
-		--)
-			break
-			;;
-		--no-daemon)
-			command codex "$@"
-			return
-			;;
-		esac
-	done
-	command codex --no-daemon "$@"
-)
-
 android() (
 	for android_launch_argument do
 		case $android_launch_argument in
