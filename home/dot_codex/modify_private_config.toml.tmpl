@@ -54,7 +54,7 @@ plan_mode_reasoning_effort = "high"
 service_tier = "default"
 tool_output_token_limit = 4000
 @NOTIFY@
-approval_policy = "on-request"
+approval_policy = "{{ if eq .chezmoi.hostname "bcasey-dev" }}never{{ else }}on-request{{ end }}"
 sandbox_mode    = "danger-full-access"
 web_search      = "cached"
 allow_login_shell = true
