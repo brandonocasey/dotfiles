@@ -6,14 +6,14 @@ description: "Before non-trivial implementation: settle unknowns and write a sho
 Size the phase to the cost of being wrong:
 
 - **None** for a clear one-file change unless it is hard to reverse.
-- **Short plan plus checkable criteria** for medium work: a `design.md` of at most 20 lines with goal, what must not change, ordered steps, and "done means". List each default you took in one line. Skip rejected options and open questions unless a choice has no safe default.
+- **Short plan plus checkable criteria** for medium work: a short `design.md` with goal, what must not change, ordered steps, and "done means". List each default you took in one line. Skip rejected options and open questions unless a choice has no safe default.
 - **Full design plus user approval** for hard-to-reverse choices: data model, public API, cross-module boundary.
 
 ## Steps
 
 1. List the unknowns that change the design. Answer every one the code, docs, or history can. For a new flag, mode, setting, or field, also list every sibling path that reads or writes the same thing (other commands and handlers, docs, skip and dry-run flows), data already written, and what must run before the first side effect; give each a "done means" check.
 2. Send design choices with no safe default to `consult` per `sub-agents` [escalation.md](../sub-agents/references/escalation.md) **Settle open questions**. Ask the user only the ones it returns undecided, batched as numbered options with a recommended default, per the [reply formats](../shared/reply-formats.md). Choose only in-scope implementation details that are cheap to undo. List them in the design.
-3. Write `design.md` at `<scratch>/design.md` (under `agents/output/<task>/` when it needs approval), at most 60 lines (20 for the medium tier), with:
+3. Write `design.md` at `<scratch>/design.md` (under `agents/output/<task>/` when it needs approval), only as long as the implementer needs, with:
    - goal;
    - decisions, each with a one-line reason;
    - rejected options, each with a reason;
