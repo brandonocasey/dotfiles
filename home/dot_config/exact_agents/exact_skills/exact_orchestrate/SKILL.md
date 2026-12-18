@@ -1,13 +1,13 @@
 ---
 name: orchestrate
-description: "Run implementations of 15+ files in one background Sonnet session, or independent parts in parallel worktrees."
+description: "Run implementations of 15+ files through one orchestrator sub-agent, or independent parts in parallel worktrees."
 ---
 
 Finish any required `design` step (including approval) before starting implementation or handoff. Do implementation work inline by default. Pick the first mode that applies:
 
 1. **Parallel parts**, when the user asks for them.
 2. **Handoff** (Claude Code only), for an implementation that will change 15 or
-   more files: one background Sonnet session runs it per
+   more files: one `orchestrator` agent in this session runs it per
    [handoff.md](references/handoff.md).
 3. **Parallel parts**, when the task divides into independent parts that each
    need substantial reading or editing on their own (broad multi-file

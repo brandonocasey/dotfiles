@@ -57,6 +57,7 @@ Workflow `agent()` calls follow [workflows.md](workflows.md#agents).
 | `consult` | Main-session escalation, design critique, and open-question picks only; read-only | claude-opus-5-5, xhigh | gpt-6.3-astra, xhigh |
 | `reviewer` | Independent adversarial review of a change; the `review` skill runs it for every review; read-only | claude-sonnet-5-5, xhigh; see [review model](#claude-code-review-model) | gpt-6.2-sol, xhigh |
 | `writing-reviewer` | Check the public text of a change (docs, code comments, commit messages, MR/PR title and description) against the writing rules; the `review` skill starts it beside the reviewer in the first full review; read-only | claude-haiku-5-5, xhigh | gpt-6-luna, xhigh |
+| `orchestrator` | Run one `orchestrate` handoff: spawns `worker`, `tester`, and reviewers and runs the stages; started only by a main session; the one role that may spawn | claude-sonnet-5-5, medium | none; work inline |
 
 Routing:
 

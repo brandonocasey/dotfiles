@@ -17,8 +17,6 @@
 - A trailing echo or printf of `$?`. The Bash tool already reports the exit code.
 - Headless claude (-p/--print) with --tools but no ToolSearch. Every connector
   tool is then sent in full, about 600k tokens per call.
-- Headless claude inside a handoff session (AGENT_HANDOFF=1). The session reads
-  the same rules as its parent, so it would hand the task off again, and again.
 
 When every problem has a safe fix, the hook fixes the call instead of blocking it,
 which saves the model a retry: it moves waits and polls to the background, quotes
@@ -692,13 +690,6 @@ def problems(cmd: str, background: bool) -> list[Problem]:
                 "ToolSearch was added to --tools; without it every connector tool is sent in full."
             ))
             break
-    # The handoff command sets AGENT_HANDOFF=1, and this hook runs in its session.
-    if os.environ.get("AGENT_HANDOFF") == "1":
-        if any(HEADLESS_FLAG.search(args_code) for _, _, args_code in segments(cmd, code, CLAUDE_CMD)):
-            found.append(Problem(
-                "This is a handoff session (AGENT_HANDOFF=1), so do not start another "
-                "claude -p session. Run the handoff stages here, in this session."
-            ))
     for m in PUBLIC_TEXT_CMD.finditer(code):
         tool = m.group(1)
         end = SEGMENT_END.search(code, m.end())

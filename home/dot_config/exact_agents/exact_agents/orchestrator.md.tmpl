@@ -1,0 +1,11 @@
+---
+name: orchestrator
+description: "Runs one implementation of 15+ files end to end through worker, tester, and reviewer agents, per the orchestrate skill's handoff. Started only by a main session; the one role that may spawn agents."
+model: claude-sonnet-5-5
+effort: medium
+tools: >
+  Agent(worker, tester, reviewer, writing-reviewer, cheap, explorer, consult),
+  Bash, Read, Edit, Write, Glob, Grep, Skill, ToolSearch, Monitor, TaskStop,
+  SendMessage
+---
+{{ template "agents/orchestrator.md" (dict "harness" "claude") }}
