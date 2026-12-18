@@ -172,6 +172,10 @@ url = "https://developers.openai.com/mcp"
 enabled = false
 enabled_tools = ["search_openai_docs", "fetch_openai_doc", "get_openapi_spec"]
 
+[mcp_servers.claude-footer]
+command = "python3"
+args = ["-u", "@HOME_DIR@/.codex/statusline.py"]
+
 [desktop]
 dock-icon-preference = "codex-system"
 conversationDetailMode = "STEPS_PROSE"
@@ -265,22 +269,36 @@ KEEP_SECTIONS_TOML=$(printf '%s\n' "$KEEP_SECTIONS_TOML" | awk '
   { print }
   END { if (godot && !printed) print "enabled = false" }
 ')
-# Automatic recaps stay off on every host. The tui table is app-owned, so force only this key.
+# Automatic recaps stay off and the custom statusline stays on across every host.
+# The tui table is app-owned, so force only these keys.
 KEEP_SECTIONS_TOML=$(printf '%s\n' "$KEEP_SECTIONS_TOML" | awk '
-  /^[[:space:]]*\[tui\][[:space:]]*(#.*)?$/ { tui = 1; seen = 1; printed = 0; print; next }
+  /^[[:space:]]*\[tui\][[:space:]]*(#.*)?$/ { tui = 1; seen = 1; printed_recap = 0; printed_provider = 0; print; next }
   /^[[:space:]]*\[/ {
-    if (tui && !printed) print "auto_recap = false"
+    if (tui) {
+      if (!printed_recap) print "auto_recap = false"
+      if (!printed_provider) print "status_line_provider = { server = \"claude-footer\", tool = \"statusline\" }"
+    }
     tui = 0
   }
   tui && /^[[:space:]]*auto_recap[[:space:]]*=/ {
-    if (!printed) print "auto_recap = false"
-    printed = 1
+    if (!printed_recap) print "auto_recap = false"
+    printed_recap = 1
+    next
+  }
+  tui && /^[[:space:]]*status_line_provider[[:space:]]*=/ {
+    if (!printed_provider) print "status_line_provider = { server = \"claude-footer\", tool = \"statusline\" }"
+    printed_provider = 1
     next
   }
   { print }
   END {
-    if (tui && !printed) print "auto_recap = false"
-    if (!seen) print "\n[tui]\nauto_recap = false"
+    if (tui) {
+      if (!printed_recap) print "auto_recap = false"
+      if (!printed_provider) print "status_line_provider = { server = \"claude-footer\", tool = \"statusline\" }"
+    }
+    if (!seen) {
+      print "\n[tui]\nauto_recap = false\nstatus_line_provider = { server = \"claude-footer\", tool = \"statusline\" }"
+    }
   }
 ')
 export KEEP_SECTIONS_TOML
