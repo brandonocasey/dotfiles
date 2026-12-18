@@ -5,7 +5,8 @@
   In Codex, follow the [reviewer role pin and overrides](../../sub-agents/references/roles.md#roles).
   Keep the selected model and effort for the pass.
 - The `writing-reviewer` runs once per target in the first cycle's full review,
-  started with the tester, and once more in loop.md's writing pass. It is cheap
+  started with the tester, and once more in loop.md's writing pass; neither runs when
+  loop.md's **Writing skip test** holds. It is cheap
   (Haiku `xhigh`) and never sets the risk tier.
 
 An external tool's findings go through the same re-verification.

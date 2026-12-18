@@ -67,10 +67,11 @@ If the pinned diff is empty, report `empty` and stop.
   also for a branch with a given base
   (`--default-branch <base branch>` when it is not the default branch; store.md
   **Commands**). Run it bare, never filtered. For an own GitHub,
-  GitLab, Forgejo, or Gitea MR/PR only, when the skip check is on,
-  `reviews_at_head` is 2 or more, and 0 threads are open, report `skip` with the
-  count, run IDs, and any worktree you created, and stop before checks. Never skip
-  another target on `reviews_at_head`.
+  GitLab, Forgejo, or Gitea MR/PR only, when the skip check is on, `reviewed` is true,
+  `unreviewed_commits` is empty, and 0 threads are open, report `skip` with the
+  `reviews_at_head` count, run IDs, and any worktree you created, and stop before checks.
+  The store is the one source for this test: never skip from memory of an earlier
+  review. Never skip another target here.
 
 ## 3. Checks
 

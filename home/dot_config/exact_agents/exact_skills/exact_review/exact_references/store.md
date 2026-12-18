@@ -7,7 +7,7 @@ and output field. This file names what the review skill uses.
 
 ## Availability
 
-These rules need `agt` 0.34.2 or newer (0.37.0 for Forgejo or Gitea). Follow [agt.md](../../shared/agt.md).
+These rules need `agt` 0.49.0 or newer. Follow [agt.md](../../shared/agt.md).
 
 ## Commands
 
@@ -50,6 +50,8 @@ in this store) still need `--target <key>`.
 |---|---|
 | Before the run's first code reviewer starts | `pass start --kind full --base <base> --reviewers - --task-type <type> --risk <tier> --implementer <model>` (no `--run`: it starts the run); prints the run ID and pass `c1p0`. The array holds a `fix` entry when the review may fix (see below), and the `writing-reviewer` that starts with it (use the next `r<n>` ID, e.g. `r2`, never `w1`). `<type>` is `design`, `bug`, `feature`, `fix`, or `other`; `<tier>` is setup's risk tier; `<model>` wrote the change (`user` for the user's own work). Omit a flag whose value you cannot tell from the request or the commits: the run keeps the first pass's values for good. Later passes may add `--risk` and omit the rest |
 | Before later reviewers start | `pass start --run <run> --kind full\|fix-check --base <base> --reviewers -` |
+| Before the run's final `writing-reviewer` starts ([loop.md](loop.md) **Writing pass**) | `pass start --run <run> --kind full --review writing --base <base> --reviewers -`, with that reviewer and `fix`. `--review` names the pass; a pass without it is the `code` review. Only `code` passes count in `reviewed`, `reviews_at_head`, and `unreviewed_commits` |
+| Whether the writing review ran | `status --review writing`, with the target flag: `reviewed` and `unreviewed_commits` for writing passes only |
 | After re-verifying the pass's findings | `pass end --run <run> --pass <pass> --findings - --reviewer <id>`: every finding of the pass, surviving and killed, in one array; a finding of another reviewer adds `"reviewer": "<id>"`; `[]` for none; with reviewer usage, send `{"findings": [...], "usage": [...]}` instead (**Usage input**) |
 | Kill a finding that re-verification refutes | `finding kill <id> --reason <text>` |
 | Fixes applied | `resolve <id>... --fixed <sha> --reviewer <run>.<pass>.fix`: replies `✅ Fixed in <sha> <subject>.` and resolves each |

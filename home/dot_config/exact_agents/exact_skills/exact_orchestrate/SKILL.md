@@ -16,6 +16,29 @@ Finish any required `design` step (including approval) before starting implement
 4. **Inline** otherwise, including small or sequential tasks and parts that
    share most of their context.
 
+## Ship (`--ship --auto`)
+
+Parse `--ship` and `--auto` as options only when they are the first words of the
+arguments, before the task text; the same words inside the task text are part of the
+task. Only with both, typed by the user in this session, ship the finished task branch once: after **Integrate**
+step 5 for parallel parts, after handoff.md's verify step for a handoff, or after the
+inline work is committed. Run `review-auto --ship` on that branch: read and follow
+[review-auto](../review-auto/SKILL.md), since that skill is user-invocable only.
+`/orchestrate --ship --auto` is the user's explicit review-auto request, as
+`/shipit --auto` is. It pushes and opens the MR/PR, then approves and merges it when no
+blocking finding remains. Never add the flags yourself, and never pass them to an
+`orchestrator` or any other agent. Ship nothing, and say why, when a part is blocked or
+the stages left an open question for the user: the task is not finished. With one flag
+alone, ask which was meant and ship nothing.
+
+The stages already reviewed and tested the work. review-auto's review skips each part
+the `agt` store shows as done, per **Timing** in
+[when-to-run.md](../review/references/when-to-run.md), and still runs its approve and
+merge step. When it skips the review, no reviewer reads the MR/PR title and
+description: reread them against [public-writing.md](../shared/public-writing.md) and
+fix them before the merge step. Then give the report of **Integrate** step 6, or of the handoff, with
+review-auto's.
+
 ## Parallel parts
 
 The main session runs every stage; no agent orchestrates another. Spawn per

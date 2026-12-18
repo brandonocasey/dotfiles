@@ -52,10 +52,17 @@ runs the `writing-reviewer` on claims only. The writing rules run once, here. Wh
 first writing review ran, start one fresh `writing-reviewer` with setup.md's writing
 prompt and `Scope: all` on the whole change, `<pinned base>..<final head>`; for a
 working-diff target, save the final working diff to a file and send its path. Add
-`Commits: skip` to its prompt: fix commits cannot be reworded. Record no store pass for it: any pass counts as a code
-review in `reviews_at_head`. Fix its findings per [fix.md](fix.md) without store resolves,
-and start no further pass; list any it leaves unfixed in step 5's list. The
-cap is one writing pass per run. Fix checks never continue or start the `writing-reviewer`.
+`Commits: skip` to its prompt: fix commits cannot be reworded. Record it as its own pass,
+named `writing` ([store.md](store.md)): `pass start --review writing` before it starts,
+`pass end --findings -` with its verified and killed findings, and `resolve --fixed` for each fix.
+Fix its findings per [fix.md](fix.md), and start no further pass; list any it leaves
+unfixed in step 5's list. The cap is one writing pass per run.
+**Writing skip test.** An earlier run already did the writing review when
+`agt review status --review writing` (with the target flag) reports `reviewed: true` and
+an empty `unreviewed_commits`, and the tree is clean. That output has no work tree
+field, so uncommitted work always needs the writing review. The test applies only while
+setup's skip check is on; a request to review again turns it off. When it holds, skip
+the writing pass and report `✓ writing already reviewed at <head-sha>`. Fix checks never continue or start the `writing-reviewer`.
 
 Keep the loop state in the store per [store.md](store.md): `pass start --kind full
 --base <pinned base>` with each

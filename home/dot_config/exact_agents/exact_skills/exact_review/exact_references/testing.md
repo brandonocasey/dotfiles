@@ -44,7 +44,7 @@ When resuming from a `session-resume` record, apply `session-resume`'s reuse rul
    on the whole target, or on only its untested part when earlier commits are already
    tested (see above), and the code reviewers per the spawn bullets of
    [SKILL.md](../SKILL.md) steps 0–2. In the first cycle, start the `writing-reviewer`
-   in that turn too. When no tester runs, start the reviewers first and run the
+   in that turn too, unless [loop.md](loop.md)'s **Writing skip test** holds. When no tester runs, start the reviewers first and run the
    inline checks while they work. Never pass test results to reviewers.
 2. **Verify.** Re-verify each failure as [delegation.md](delegation.md) re-verifies
    findings: read the cited log lines or evidence and the code they point to. Mark

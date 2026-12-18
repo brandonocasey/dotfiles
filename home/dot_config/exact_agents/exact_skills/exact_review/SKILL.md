@@ -69,7 +69,8 @@ later passes).
   first full pass's `--reviewers` array. Hold its findings until the code reviewer
   returns, then verify and record them together. Any user model override applies to
   the code reviewer only. Later full reviews and fix checks start none; [loop.md](references/loop.md)
-  owns the one final writing pass.
+  owns the one final writing pass. Start no `writing-reviewer` at all when loop.md's
+  **Writing skip test** holds at the pinned head.
 - On `skip` (setup.md owns the test),
   report `Skipped: <short-sha> already has <N> reviews` with the run IDs and stop.
   Setup stops before checks; clean up any worktree it reports per

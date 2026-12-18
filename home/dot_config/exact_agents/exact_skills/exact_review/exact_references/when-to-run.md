@@ -44,6 +44,12 @@ preview prototype (**Scope**).
   when the tree is dirty; report it as `✓ already reviewed at <head-sha>`. Otherwise
   review `<review_from>..HEAD` from `status`, or from the task's starting revision
   when `review_from` is null, plus uncommitted work.
+- The store decides each part of a review separately, so none runs twice: the code
+  review by the test above; the writing review by `agt review status --review writing`
+  ([loop.md](loop.md) **Writing skip test**); manual and UX cases by `agt qa list`
+  ([testing.md](testing.md)). Run only the parts the store does not show as done. This
+  holds for every skill that reviews: `review`, `review-fix`, `review-auto`, `shipit`,
+  `land`, and `orchestrate`.
 - Before the final review of this session's work, fix known task-branch CI failures
   per [ci-and-conflicts.md](ci-and-conflicts.md). During `shipit`, use the new pipeline when the push replaces the old one.
   Start review while pending checks run. Keep watching per [monitoring.md](../../sub-agents/references/monitoring.md).
