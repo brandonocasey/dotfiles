@@ -68,12 +68,17 @@ Use supplied results from the same slicer version, materials, mapping and layout
 Check the exported `prime_volume`, tower width, tool changes and actual tower paths.
 Report tower grams, total grams and print time for each available slice.
 Calculate savings against the baseline. Missing optional comparisons do not block print readiness.
-For the next comparable U1 PLA plate, request a 15 mm³ test slice alongside
-the baseline if the original prime volume exceeds 15 mm³.
+The operator confirmed a successful 15 mm³ print on the two-color Generic PLA
+Wither plate with gray swords and a test sleeve. At 30 mm tower width and
+70 tool changes, lowering prime volume from 45 to 15 mm³ reduced estimated
+tower use from 5.87 to 2.57 g and saved 7 min 6 s.
+
+Recommend 15 mm³ for comparable U1 PLA jobs with the tower enabled.
+Compare against the original slice when its prime volume exceeds 15 mm³.
+Treat new material or color combinations as trials until physically verified.
 With a 30 mm tower width and 15 mm³ filament minimum, one four-color PLA plate
 used equal estimated time and filament at 15 and 5 mm³.
 Check each filament’s `filament_minimal_purge_on_wipe_tower` before drawing conclusions.
-Treat 15 mm³ as a trial, never a universal default.
 
 Snapmaker’s U1 Multi-Color Printing Guide reports 5 mm³ for multi-tool ramming
 with Snapmaker PLA. That test concerns `filament_multitool_ramming_volume`.
