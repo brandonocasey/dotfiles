@@ -23,8 +23,7 @@ which saves the model a retry: it moves waits and polls to the background, quote
 `=` words, drops the `$?` echo, brackets the self-matching pattern, and adds
 ToolSearch. It returns the fixed input as updatedInput with no permission
 decision, so permission rules and auto mode still check the fixed command, and
-a note tells the model what changed. Kills by name and claude -p in a handoff
-session have no safe fix.
+a note tells the model what changed. Kills by name have no safe fix.
 
 Exit 2 cancels the call and shows the message to the model.
 """

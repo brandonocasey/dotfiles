@@ -36,12 +36,14 @@ class ContinueGuardTests(unittest.TestCase):
     def tearDown(self):
         self.directory.cleanup()
 
-    def run_hook(self, log, sender=None):
+    def run_hook(self, log, sender=None, sender_type=None):
         (self.agents / "agent-a1.jsonl").write_text("".join(json.dumps(e) + "\n" for e in log))
         payload = {"tool_name": "SendMessage", "transcript_path": str(self.transcript),
                    "tool_input": {"to": "a1", "message": "next"}}
         if sender:
             payload["agent_id"] = sender
+        if sender_type:
+            payload["agent_type"] = sender_type
         return subprocess.run([sys.executable, "-I", str(HOOK)], capture_output=True, text=True,
                               input=json.dumps(payload), timeout=30)
 
@@ -77,6 +79,11 @@ class ContinueGuardTests(unittest.TestCase):
                      woken]):
             with self.subTest(log=log):
                 self.assertEqual(self.run_hook(log).returncode, 0)
+
+    def test_late_continuation_by_the_orchestrator_is_blocked(self):
+        log = [assistant(12, [{"type": "text", "text": "done"}])]
+        self.assertEqual(self.run_hook(log, sender="a2", sender_type="orchestrator").returncode, 2)
+        self.assertEqual(self.run_hook(log, sender="a2", sender_type="worker").returncode, 0)
 
     def test_messages_from_subagents_and_unknown_agents_pass(self):
         self.assertEqual(self.run_hook([assistant(12, [{"type": "text", "text": "done"}])], sender="a2").returncode, 0)

@@ -23,11 +23,19 @@ ALLOWED = frozenset(
 
 
 def main() -> int:
-    data = json.load(sys.stdin)
+    try:
+        data = json.load(sys.stdin)
+    except (ValueError, RecursionError):  # deep nesting overflows the decoder on Python 3.9
+        data = None
+    if not isinstance(data, dict):
+        # Any other exit code would let the spawn through.
+        print("agent-nesting-guard: the hook input is not a JSON object.", file=sys.stderr)
+        return 2
     if data.get("tool_name") != "Agent" or not data.get("agent_id"):
         return 0  # not a spawn, or the main session
     caller = str(data.get("agent_type") or "")
-    target = (data.get("tool_input") or {}).get("subagent_type")
+    tool_input = data.get("tool_input")
+    target = tool_input.get("subagent_type") if isinstance(tool_input, dict) else None
     if caller == SPAWNER and isinstance(target, str) and target in ALLOWED:
         return 0
     if caller == SPAWNER:

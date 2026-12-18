@@ -56,6 +56,20 @@ class AgentNestingGuardTests(unittest.TestCase):
                            "tool_input": {"subagent_type": "cheap"}})
         self.assertEqual(result.returncode, 2)
 
+    def test_malformed_input_is_blocked(self):
+        for text in ["", "not json", "[]", '"worker"', "null", "[" * 1500 + "]" * 1500]:
+            with self.subTest(text=text):
+                result = subprocess.run([sys.executable, "-I", str(HOOK)], input=text,
+                                        capture_output=True, text=True, check=False)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("not a JSON object", result.stderr)
+        for tool_input in ["worker", ["worker"], None]:
+            with self.subTest(tool_input=tool_input):
+                result = run_hook({"tool_name": "Agent", "agent_id": "a1",
+                                   "agent_type": "orchestrator", "tool_input": tool_input})
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("may spawn only", result.stderr)
+
     def test_other_tools_pass(self):
         result = run_hook({"tool_name": "SendMessage", "agent_id": "a1", "agent_type": "cheap",
                            "tool_input": {"to": "x"}})

@@ -4,7 +4,9 @@
 A sub-agent's prompt cache expires 5 minutes after its last request. Messaging
 one that stopped longer ago rewrites its whole context at the cache-write price,
 which costs more than a fresh agent given the earlier results as file paths.
-Messages to a running agent, to one with a small context, and from sub-agents pass.
+Messages to a running agent and to one with a small context pass. So do messages
+from sub-agents, which write to the main session; the `orchestrator` role continues
+its own agents, so the guard checks it too.
 
 Exit 2 cancels the call and shows the message to the model.
 """
@@ -99,7 +101,7 @@ def last_stop(path: str) -> tuple[float, int] | None:
 
 def main() -> int:
     data = json.load(sys.stdin)
-    if data.get("agent_id"):
+    if data.get("agent_id") and data.get("agent_type") != "orchestrator":
         return 0  # a sub-agent writing to the main session
     to = str((data.get("tool_input") or {}).get("to") or "")
     transcript = data.get("transcript_path") or ""
