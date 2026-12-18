@@ -115,7 +115,8 @@ to a stale branch wastes a run.
 - Required checks are pending, or the pull request is in a merge queue: read
   [watch.md](references/watch.md). Do not change code or rerun a running check.
 - A check failed: open the linked run and read the failure, not only its
-  summary: `gh run view RUN_ID --log-failed`, fetched by a `cheap` agent that
+  summary: `gh run view RUN_ID --log-failed`. Read it yourself with capped output,
+  or, when that would take three or more turns, through a `cheap` agent that
   returns the first error and up to 20 log lines. Treat a reproducible code
   failure as a fix and a proven service or runner failure as an eligible
   one-time rerun. Read [check-repair.md](references/check-repair.md). A second

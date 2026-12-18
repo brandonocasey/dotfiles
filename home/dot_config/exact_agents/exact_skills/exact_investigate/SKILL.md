@@ -81,8 +81,8 @@ errors are recorded. Collect:
 - The page's own debug switches and state, through `evaluate_script`.
 - Screenshots at the failure point, and a performance trace for slowness.
 
-Delegate headless browser-evidence gathering to a `tester` sub-agent that returns only the needed
-excerpt. Run headed audio and `real-safari` checks yourself; roles never start them.
+Delegate headless browser-evidence gathering to a `tester` sub-agent when it needs more than three
+visual checks (`browser` **Screenshots**); it returns only the needed excerpt. Run headed audio and `real-safari` checks yourself; roles never start them.
 
 On a live third-party page, never submit forms, sign in, buy, or click ads.
 A click on an ad can bill the advertiser.
@@ -138,7 +138,8 @@ exists, and go to section 6 for the rest.
 5. Repeat the original reproduction from section 3 against the fix, with the same
    tools. Capture before and after evidence, such as screenshots or logs. Run 2-3
    nearby inputs before and after the fix to catch other behavior changes.
-6. After the fix is proven, have `explorer` list sites with the same pattern. Fix
+6. After the fix is proven, list sites with the same pattern: yourself when one or two
+   `rg` or `ast-grep` calls cover it, else through `explorer`. Fix
    a site in the same change only when a test or a direct read shows the same cause;
    list the rest as follow-ups. Add a test per fixed site that has its own copy of
    the code; a fix in shared code needs one test through a real caller.
