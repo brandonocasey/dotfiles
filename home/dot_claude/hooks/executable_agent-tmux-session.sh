@@ -412,6 +412,82 @@ if [ "$agent" = restore ]; then
   exit 0
 fi
 
+# When Codex runs hooks inside its shared app-server daemon, TMUX_PANE and PPID
+# belong to the daemon rather than the TUI pane. Find the live tmux pane and
+# TUI PID for this session.
+resolve_codex_pane_owner() {
+  tab=$(printf '\t')
+  panes=$(tmux list-panes -a -F "#{pane_id}${tab}#{pane_pid}${tab}#{pane_current_path}${tab}#{@codex_title_owner}${tab}#{pane_active}#{window_active}#{session_attached}" 2>/dev/null) || return 1
+  [ -n "$panes" ] || return 1
+  procs=$(ps -eo pid=,ppid=,comm=,args= 2>/dev/null) || return 1
+  awk -v sid="$1" -v cwd="$2" '
+    $0 == "---PROCS---" { in_procs = 1; next }
+    !in_procs {
+      split($0, t, "\t")
+      pane_path[t[1]] = t[3]
+      pane_owner[t[1]] = t[4]
+      pane_active[t[1]] = t[5]
+      pid_to_pane[t[2]] = t[1]
+      next
+    }
+    {
+      line = $0
+      sub(/^[[:space:]]+/, "", line)
+      split(line, f, /[[:space:]]+/)
+      p = f[1]; pp = f[2]; comm = f[3]
+      ppid[p] = pp
+      is_codex = (comm ~ /(^|\/)codex$/ || f[4] ~ /(^|\/)codex$/)
+      if (!is_codex && f[4] ~ /(^|\/)(node|python[^\/]*|Python|sh|bash|env)$/ && f[5] ~ /(^|\/)codex$/) {
+        is_codex = 1
+      }
+      if (is_codex && line !~ /[[:space:]]app-server([[:space:]]|$)/) {
+        codex_pids[p] = 1
+      }
+    }
+    END {
+      best_score = -1
+      best_pane = ""
+      best_pid = ""
+      for (cp in codex_pids) {
+        cur = cp
+        found = ""
+        for (i = 0; i < 32 && cur != "" && cur != "0" && cur != "1"; i++) {
+          if (cur in pid_to_pane) {
+            found = pid_to_pane[cur]
+            break
+          }
+          cur = ppid[cur]
+        }
+        if (found == "") continue
+        score = 0
+        own = pane_owner[found]
+        if (sid != "" && index(own, sid ":") == 1) {
+          score += 1000
+        } else if (cwd != "" && pane_path[found] == cwd) {
+          score += (own == "" ? 500 : 300)
+        } else if (own == "") {
+          score += 100
+        }
+        act = pane_active[found]
+        if (act == "111") score += 20
+        else if (act == "110") score += 10
+        if (score > best_score) {
+          best_score = score
+          best_pane = found
+          best_pid = cp
+        }
+      }
+      if (best_pane != "" && best_pid != "") {
+        print best_pane "\t" best_pid
+      }
+    }
+  ' <<EOF
+$panes
+---PROCS---
+$procs
+EOF
+}
+
 case $agent in
 claude)
   transcript=$(printf '%s' "$hook_input" | jq -r '.transcript_path // empty' 2>/dev/null)
@@ -457,6 +533,17 @@ EOF
       esac
       case $process in
       codex | */codex)
+        args=$(ps -p "$owner" -o args= 2>/dev/null)
+        case " $args " in
+        *" app-server "*)
+          resolved=$(resolve_codex_pane_owner "$session_id" "$hook_cwd")
+          if [ -n "$resolved" ]; then
+            TMUX_PANE=${resolved%%	*}
+            owner=${resolved#*	}
+            export TMUX_PANE
+          fi
+          ;;
+        esac
         token="$session_id:$$"
         tmux set-option -p -t "$TMUX_PANE" @codex_title_owner "$token" 2>/dev/null || exit 0
         nohup sh "$0" watch-codex "$session_id" "$owner" "$token" "$hook_cwd" </dev/null >/dev/null 2>&1 &
