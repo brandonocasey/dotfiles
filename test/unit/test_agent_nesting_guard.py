@@ -1,4 +1,4 @@
-"""Check the Agent guard lets only the orchestrator role spawn, and only named roles."""
+"""Check the Agent guard: sub-agents spawn nothing except `orchestrator`, which spawns only named roles."""
 import json
 from pathlib import Path
 import subprocess

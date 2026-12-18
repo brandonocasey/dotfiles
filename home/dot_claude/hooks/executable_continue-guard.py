@@ -5,8 +5,7 @@ A sub-agent's prompt cache expires 5 minutes after its last request. Messaging
 one that stopped longer ago rewrites its whole context at the cache-write price,
 which costs more than a fresh agent given the earlier results as file paths.
 Messages to a running agent and to one with a small context pass. So do messages
-from sub-agents, which write to the main session; the `orchestrator` role continues
-its own agents, so the guard checks it too.
+from sub-agents, except `orchestrator`, which continues its own agents.
 
 Exit 2 cancels the call and shows the message to the model.
 """
