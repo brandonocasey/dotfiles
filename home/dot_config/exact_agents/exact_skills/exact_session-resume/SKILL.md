@@ -75,8 +75,8 @@ correct one action:
    transcripts are `<session id>.jsonl`, sub-agent transcripts are
    `<transcript without .jsonl>/subagents/agent-<id>.jsonl`, and
    `sh ~/.claude/hooks/agent-tmux-session.sh custom <transcript>` prints the
-   session title. A background
-   `claude -p` session (`orchestrate`) counts as a job: record its request file
+   session title. For an
+   `orchestrator` agent (`orchestrate`), also record its request file
    and starting commit.
 5. Create the task record when none exists. Then run
    `agt task update <id> --revision <n> --status paused --next-step "Continue per <keep>/handoff.md"`,
@@ -105,8 +105,9 @@ correct one action:
    worktree before acting, and do not redo finished steps. Read only the end of
    the old transcript `<path>`, and only when the handoff lacks something you
    need." For an agent stopped without a handoff, pass its original assignment
-   and transcript path instead. Restart a `claude -p` session with its request
-   file and the commits made since its starting commit.
+   and transcript path instead. Continue an `orchestrate` handoff with a fresh `orchestrator`, given its request
+   file and the commits made since its starting commit; this also replaces a
+   headless `claude -p` handoff recorded by an older pause.
 5. Continue your own work from the handoff's next step.
 
 These session commands need `agt` 0.18.0 or newer. Follow [agt.md](../shared/agt.md).
