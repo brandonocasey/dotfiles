@@ -11,19 +11,36 @@ Read [task-resources.md](../host-preflight/references/task-resources.md) before
 creating resources or starting a server. It owns locations, ports, retention,
 and cleanup.
 
+## Before sharing any preview URL
+
+Always verify the exact URL before handing it off, including when sharing it
+again. This applies to apps, static pages, galleries, and hosted screenshots.
+
+Run the server independently of the tool call and chat turn. Use a detached
+session or service that survives both. A background command can stop when
+the turn ends. Keep the server and its files available while the user needs them.
+
+After the launch command returns, check in a separate call that the server is
+still running. Open the exact LAN URL in a fresh browser tab, including its
+route, query, and fragment. Use a separate LAN client when available. Follow
+`browser` and `ux-verify` to check the current content, assets, and relevant
+interactions. Reload before handoff to catch stale pages or a stopped server.
+Neither a localhost check nor an HTTP status alone proves the preview works.
+
+If a check fails, fix the cause, preserve the original URL when possible,
+and repeat the checks. If verification remains blocked, report the blocker
+and withhold the link.
+
 ## Live preview
 
 Reuse a suitable running app server, or start the project's documented preview
-or development server per `task-resources.md`. Share its LAN URL with the route
-that shows the work. Verify the page and relevant interactions before sharing
-it, following `browser` and `ux-verify` where applicable.
+or development server per `task-resources.md`. Choose the route that shows the work.
 
 If the app cannot run here, use a faithful local HTML preview when practical
 and label its limitations. If neither is possible, explain the blocker;
 do not substitute unsolicited screenshots or a choice gallery.
 
-Keep the server running after the response while the user needs the URL.
-Stop it per `task-resources.md` when the user is done or the task ends.
+Stop the server per `task-resources.md` once the user is done with the URL.
 
 ## Requested screenshots
 
