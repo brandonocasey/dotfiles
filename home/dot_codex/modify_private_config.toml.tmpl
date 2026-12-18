@@ -131,6 +131,7 @@ CODEX_CLI_PATH = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCL
 
 [mcp_servers.chrome-devtools]
 default_tools_approval_mode = "approve"
+enabled_tools = ["new_page", "navigate_page", "close_page", "list_pages", "select_page", "resize_page", "emulate", "take_snapshot", "take_screenshot", "click", "fill", "evaluate_script", "list_console_messages", "list_network_requests", "wait_for"]
 command = "sh"
 args = ["-c", "if b=$(\"$HOME/.local/bin/chrome-for-testing\" path 2>/dev/null); then set -- --executablePath \"$b\"; fi; exec \"$HOME/.local/share/mise/shims/chrome-devtools-mcp\" --headless --isolated --chromeArg=--disable-features=OmniboxEverywhere --acceptInsecureCerts --no-usage-statistics \"$@\""]
 
