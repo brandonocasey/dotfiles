@@ -82,7 +82,8 @@ errors are recorded. Collect:
 - Screenshots at the failure point, and a performance trace for slowness.
 
 Delegate headless browser-evidence gathering to a `tester` sub-agent when it needs more than three
-visual checks (`browser` **Screenshots**); it returns only the needed excerpt. Run headed audio and `real-safari` checks yourself; roles never start them.
+visual checks (`browser` **Screenshots**) or would take three or more turns; it returns only the
+needed excerpt. Run headed audio and `real-safari` checks yourself; roles never start them.
 
 On a live third-party page, never submit forms, sign in, buy, or click ads.
 A click on an ad can bill the advertiser.
