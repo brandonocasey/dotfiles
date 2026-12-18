@@ -4,7 +4,8 @@
 A sub-agent's prompt cache expires 5 minutes after its last request. Messaging
 one that stopped longer ago rewrites its whole context at the cache-write price,
 which costs more than a fresh agent given the earlier results as file paths.
-Messages to a running agent and to one with a small context pass. So do messages
+Messages to a running agent, to one whose own agents still run (their reports
+wake it), and to one with a small context pass. So do messages
 from sub-agents, except `orchestrator`, which continues its own agents.
 
 Exit 2 cancels the call and shows the message to the model.
@@ -98,6 +99,27 @@ def last_stop(path: str) -> tuple[float, int] | None:
     return stamp, context(real)
 
 
+def child_running(agents: str, agent_id: str) -> bool:
+    """Whether an agent that agent_id started still runs; its report will wake agent_id."""
+    try:
+        names = os.listdir(agents)
+    except OSError:
+        return False
+    for name in names:
+        if not name.endswith(".meta.json"):
+            continue
+        try:
+            with open(os.path.join(agents, name), encoding="utf-8") as f:
+                meta = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(meta, dict) or meta.get("parentAgentId") != agent_id or meta.get("finished"):
+            continue
+        if running(entries(os.path.join(agents, name[:-len(".meta.json")] + ".jsonl"))):
+            return True
+    return False
+
+
 def main() -> int:
     data = json.load(sys.stdin)
     if data.get("agent_id") and data.get("agent_type") != "orchestrator":
@@ -106,12 +128,12 @@ def main() -> int:
     transcript = data.get("transcript_path") or ""
     if not re.fullmatch(r"[A-Za-z0-9_-]+", to) or not transcript.endswith(".jsonl"):
         return 0
-    path = os.path.join(transcript[:-len(".jsonl")], "subagents", f"agent-{to}.jsonl")
-    stop = last_stop(path)
+    agents = os.path.join(transcript[:-len(".jsonl")], "subagents")
+    stop = last_stop(os.path.join(agents, f"agent-{to}.jsonl"))
     if not stop:
         return 0
     idle, context = time.time() - stop[0], stop[1]
-    if idle < IDLE_SECONDS or context < MIN_CONTEXT:
+    if idle < IDLE_SECONDS or context < MIN_CONTEXT or child_running(agents, to):
         return 0
     print(
         f"continue-guard: agent {to} stopped {int(idle // 60)} minutes ago, so its "

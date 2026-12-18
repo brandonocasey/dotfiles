@@ -85,6 +85,23 @@ class ContinueGuardTests(unittest.TestCase):
         self.assertEqual(self.run_hook(log, sender="a2", sender_type="orchestrator").returncode, 2)
         self.assertEqual(self.run_hook(log, sender="a2", sender_type="worker").returncode, 0)
 
+    def test_agent_waiting_on_its_own_running_agent_passes(self):
+        waiting = [assistant(12, [{"type": "text", "text": "waiting on worker"}])]
+        busy = [assistant(1, [{"type": "tool_use", "id": "t", "name": "Bash"}])]
+        done = [assistant(1, [{"type": "tool_use", "id": "h", "name": "SubagentHandback"}]), result("h")]
+        cases = (("its running agent", dict(parentAgentId="a1"), busy, 0),
+                 ("its agent handed back", dict(parentAgentId="a1"), done, 2),
+                 ("its agent is marked finished", dict(parentAgentId="a1", finished=True), busy, 2),
+                 ("another agent's child", dict(parentAgentId="a10"), busy, 2),
+                 ("a child with no parent", dict(agentType="worker"), busy, 2))
+        for label, meta, child_log, expected in cases:
+            with self.subTest(label):
+                (self.agents / "agent-c1.meta.json").write_text(json.dumps(meta))
+                (self.agents / "agent-c1.jsonl").write_text("".join(json.dumps(e) + "\n" for e in child_log))
+                self.assertEqual(self.run_hook(waiting).returncode, expected)
+        (self.agents / "agent-c1.meta.json").write_text("not json")
+        self.assertEqual(self.run_hook(waiting).returncode, 2)
+
     def test_messages_from_subagents_and_unknown_agents_pass(self):
         self.assertEqual(self.run_hook([assistant(12, [{"type": "text", "text": "done"}])], sender="a2").returncode, 0)
         (self.agents / "agent-a1.jsonl").unlink(missing_ok=True)
