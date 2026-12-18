@@ -185,25 +185,25 @@ source_type = "local"
 source = "@HOME_DIR@/.cache/codex-runtimes/codex-primary-runtime/plugins/openai-primary-runtime"
 
 [plugins."visualize@openai-bundled"]
-enabled = true
+enabled = false
 
 [plugins."browser@openai-bundled"]
 enabled = {{ ne .chezmoi.os "linux" }}
 
 [plugins."documents@openai-primary-runtime"]
-enabled = true
+enabled = false
 
 [plugins."pdf@openai-primary-runtime"]
-enabled = true
+enabled = false
 
 [plugins."spreadsheets@openai-primary-runtime"]
-enabled = true
+enabled = false
 
 [plugins."presentations@openai-primary-runtime"]
-enabled = true
+enabled = false
 
 [plugins."template-creator@openai-primary-runtime"]
-enabled = true
+enabled = false
 
 [plugins."chrome@openai-bundled"]
 enabled = {{ ne .chezmoi.os "linux" }}
