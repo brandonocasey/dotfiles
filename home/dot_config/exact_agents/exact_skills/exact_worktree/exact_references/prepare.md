@@ -52,3 +52,7 @@ When `agt worktree create --help` lists `--background`, agt does this for you:
 - For a dev server in the worktree, `agt worktree port [<path>] --env` prints its
   stable port as `PORT=<n>`. [task-resources.md](../../host-preflight/references/task-resources.md)
   owns which servers use it.
+
+## Per-worktree build output
+
+- Per-worktree build output (Cargo `--target-dir`, Xcode `-derivedDataPath`, test results) set by a flag goes under `<worktree>/.cache/agents/`. Use installed toolchains (mise, Homebrew) and shared package caches; never download an SDK or toolchain copy into a worktree.

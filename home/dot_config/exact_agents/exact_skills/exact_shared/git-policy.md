@@ -10,3 +10,10 @@
 - Commit finished task changes to the worktree branch before reporting done unless the workflow leaves commits to me. Leave no task dirt; preserve unrelated work.
 - Resolve clear conflicts and continue; stop on ambiguous intent. Fetch before remote-state claims. Never suggest Git operations for unchanged files.
 - Update MR/PR titles/descriptions only when asked, or while actively working on one you pushed or that is outdated.
+
+## Auto-merge exceptions and standing consent
+
+- Skip auto-merge if the PR/MR is a draft, a stacked PR (`shared/dependent-branches.md`), or had auto-merge off when the task started.
+- Standing consent for auto-merge replaces the `--merge`/`--auto-merge` flag that `shipit`, `review-fix`, `pr-fix`, and this file ask for, for enabling auto-merge only: a typed `--merge` keeps its meaning, approving and manual merges still need their own request, and a high-risk change still gets the question in `review/references/approve-merge.md`.
+- Ask for the merge method only when several remain possible. If auto-merge cannot be enabled (fork, permissions, unsupported forge, repo setting), report the blocker in one line and change no repo setting.
+- Pause and restore auto-merge around pushes per `shared/auto-merge-pause.md`. Honor requests to leave it off.

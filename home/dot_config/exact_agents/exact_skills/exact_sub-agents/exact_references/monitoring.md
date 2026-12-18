@@ -43,3 +43,7 @@ For “when it merges, do X”, start one watcher with a long `--timeout`.
 Run the queued action only when the watcher reports reason `merged`.
 On any other result, such as `required_checks_passed`, a deadline, or a new head SHA, report it to the user.
 The queued action keeps its consent rules.
+
+## Wait-line and progress updates
+
+- While your own jobs or agents run, give the required wait line. At the first wake after a missed estimate, check the existing job log. Report progress or the blocker once. Skip extra polls. Also speak when a result changes the plan, needs me, or all jobs finish. A review is the exception: print its one line at each stage change (`review` **Progress**).

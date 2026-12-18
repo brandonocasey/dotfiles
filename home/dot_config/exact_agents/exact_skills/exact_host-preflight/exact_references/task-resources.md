@@ -125,3 +125,7 @@ live preview depends on its URL. Report its address and purpose; stop it after t
 finishes using it or requests shutdown. Never stop servers owned by other tasks. Follow
 `worktree` for branch/worktree retention and removal checks; open-PR worktrees remain
 available for follow-up work.
+
+## Large reusable test fixtures
+
+- Test inputs of 50 MiB or more that another agent could reuse (disc images, ROM sets, datasets): keep one read-only copy under `~/.cache/agents/fixtures/<name>/` and link it with `agent-task fixture <name> <task>`.

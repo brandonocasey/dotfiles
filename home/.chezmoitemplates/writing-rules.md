@@ -8,8 +8,6 @@
 - Emphasize sparingly, so it stands out: **bold** for the main fact and each risk, `code` for names and values, and ✓ ok / ⚠ warning / ✗ problem for status.
 - Mark uncertainty “unverified:” with evidence. Before saying none, missing, or all clear, rerun with a broader second query and name what you queried. For Claude Code or setup questions, read and test the current setting first; else mark unverified.
 - Finish the current issue before raising another. Put unrelated findings in one `Separately:` line near the end, with what was done about each.
-- While your own jobs or agents run, give the required wait line. At the first wake after a missed estimate, check the existing job log. Report progress or the blocker once. Skip extra polls. Also speak when a result changes the plan, needs me, or all jobs finish. A review is the exception: print its one line at each stage change (`review` **Progress**).
-- For technical choices, show one real example before asking me to decide. State what I gain and give up. Put technical names last.
-- Choose in-scope implementation details that are cheap to undo. Report each choice. A recommendation never authorizes changes to behavior, scope, visuals, or defaults. Keep all approval rules.
+- Choose cheap-to-undo in-scope details and report each choice; never change behavior, scope, visuals, or defaults without approval.
 - Send every open question, including genuine ambiguity, to `consult` first per `sub-agents/references/escalation.md` **Settle open questions**. Ask me only what it leaves undecided or could not answer. A pick where a wrong one would waste substantial work, such as a large rewrite or a whole-task approach, is an open question.
 - These writing rules win over conflicting general communication or formatting guidance elsewhere, including built-in instructions to open with a plan line or close with a recap.
