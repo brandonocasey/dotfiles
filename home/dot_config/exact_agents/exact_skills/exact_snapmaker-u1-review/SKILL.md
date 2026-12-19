@@ -43,6 +43,23 @@ Mark missing or stale evidence unverified.
    or the operator's current confirmation. Treat unknown RFID data as unknown.
    Flag mismatches even when the palette contains every required color.
 
+## Plan materials and repeat prints
+
+- Compare each spool's remaining usable weight with the sliced grams assigned
+  to its slot, including supports, tower and purge. Count each contribution once.
+  Flag shortfalls and mark unknown quantities unverified. A filament sensor
+  confirms presence only.
+- For multiple jobs, group compatible palettes and keep shared colors in the
+  same slots where possible. Respect assembly order and fit tests. List the
+  swaps needed between jobs.
+- Before repeating an assembly, recommend checking one complete example for
+  fit, movement, strength, finish and support removal. Reuse proven clearances
+  under comparable conditions. Retest affected joints after changes to scale,
+  orientation, material or process.
+- Include a reusable summary of confirmed results by model and filament in the
+  report. Record nozzle, layer height, orientation, clearances, support settings
+  and observed outcomes. Distinguish printed results from slicer estimates.
+
 ## Check assembly and support removal
 
 - For an assembly or fit test, trace each joint from one part to the next in the
@@ -84,6 +101,15 @@ Mark missing or stale evidence unverified.
 
 ## Check the print settings
 
+- Choose layer height for the nozzle and detail. Compare finer layers on small
+  features and curves with standard layers elsewhere. Weigh finish against time.
+- Inspect seam placement and supported faces in the slice. Prefer hidden seams
+  and keep support contacts off visible and mating surfaces where strength,
+  bed adhesion and overhangs allow.
+- For multiple objects, check whether the printer and slicer support cancelling
+  one object. Recommend enabling it when available. Verify separate object
+  labels and boundaries in the export before relying on selective cancellation.
+
 - Match `enable_support` and actual support paths to the approved choice.
   A selected support style can remain in the file with supports disabled.
 - Check first-layer and later bed targets against the material and plate profile.
@@ -98,6 +124,19 @@ Mark missing or stale evidence unverified.
 - Report enabled, running and completed separately. Use fresh printer messages
   in the supplied log for actual execution.
   Stored values and calibration commands alone cannot confirm a new calibration.
+
+## Check ironing
+
+Recommend leaving ironing off by default. Consider it only for large, visible,
+flat top surfaces such as display bases, signs and nameplates. Limit it to the
+selected surfaces or objects. Keep it off curved armor, faces, small weapons,
+moving joints, sockets and fine multicolor details. Ironing cannot smooth
+undersides or repair support marks.
+
+Check the exported `ironing_type`, object overrides and actual ironing paths.
+Flag passes across color boundaries or fit surfaces. Before recommending
+ironing, compare the added print time with the untreated slice and check a
+sample for smearing or ridges. Report the finish as unverified until printed.
 
 ## Compare prime tower settings
 
