@@ -65,12 +65,13 @@ remote_agents() {
           set -- "$@" -o ControlMaster=no -S "\${SESH_SSH_CONTROL_PATH}" -o ProxyCommand=false
         fi
         ssh -n "$@" "$host" \
-          "tmux list-panes -a -F '#{session_attached}|#{@agent_state}|#{@agent_kind}|#{pane_current_command}'" 2>/dev/null |
+          "tmux list-panes -a -F '#{session_attached}|#{@agent_state}|#{@agent_kind}|#{pane_current_command}|#{@continue_at}'" 2>/dev/null |
           awk -F'|' -v s="$session" '
             $1 > 0 {
               t = $3
               if (t == "") t = ($4 ~ /^[0-9]+\.[0-9]+\.[0-9]+$/) ? "claude" : ($4 ~ /^(claude|codex|agy|pi)$/ ? $4 : "")
-              if (t != "") print s "\t" $2 "\t" t
+              st = ($5 != "") ? "scheduled" : $2
+              if (t != "") print s "\t" st "\t" t
             }' >"$dir/$n"
       ) &
     done
@@ -136,6 +137,7 @@ list)
         if (s == "") continue
         if (f[2] == "input") state[s] = "input"
         else if (f[2] == "background" && state[s] != "input") state[s] = "background"
+        else if (f[2] == "scheduled" && state[s] != "input" && state[s] != "background") state[s] = "scheduled"
         else if (f[2] == "working" && state[s] == "") state[s] = "working"
         if (f[3] != "" && !((s, f[3]) in seen)) {
           seen[s, f[3]] = 1

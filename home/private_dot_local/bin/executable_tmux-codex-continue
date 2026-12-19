@@ -11,6 +11,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import calendar
 import hashlib
 import os
 import plistlib
@@ -87,9 +88,10 @@ MONTH_NUMBERS = {
 # Bound the gap after the banner so an older usage-limit notice never pairs
 # with unrelated "try again at ..." prose lower in the pane.
 LIMIT_BANNER_RE = re.compile(
-    r"You['’]ve hit your usage limit\..{0,250}?try again\s+(?:at|on)\s+"
+    r"You['’]ve hit your usage limit(?:\s+for\s+.{1,80}?)?\..{0,250}?"
+    r"try again\s+(?:at|on)\s+"
     r"(?P<when>"
-    r"(?:[A-Za-z]+\s+\d{1,2}(?:st|nd|rd|th)?(?:,\s*\d{4})?\s+(?:at\s+)?)?"
+    r"(?:[A-Za-z]+\s+\d{1,2}(?:st|nd|rd|th)?(?:,\s*\d{4})?,?\s+(?:at\s+)?)?"
     r"\d{1,2}:\d{2}\s*(?:AM|PM)"
     r")",
     re.IGNORECASE,
@@ -103,7 +105,7 @@ DATE_TIME_RE = re.compile(
 )
 CLAUDE_LIMIT_RE = re.compile(
     r"(?:You['’]ve hit your .{0,30}?limit|5-hour limit reached|limit reached)"
-    r".{0,40}?resets\s+"
+    r".{0,40}?resets\s+(?:(?:at|on)\s+)?"
     r"(?P<when>"
     r"(?:[A-Za-z]+\s+\d{1,2}(?:st|nd|rd|th)?(?:,\s*\d{4})?(?:,|\s+at)?\s+"
     r"|[A-Za-z]+(?:,|\s+at)?\s+)?"
@@ -143,6 +145,7 @@ class PaneInfo:
     session_name: str
     pane_pid: str
     agent: str | None
+    in_mode: bool = False
 
 
 @dataclass(frozen=True)
@@ -202,13 +205,22 @@ def _build_date_time(match: re.Match[str], year: int) -> datetime:
     return datetime(year, month, int(match.group("day")), hour, minute, 0)
 
 
+def _next_feb29(start_year: int) -> int:
+    year = start_year
+    while not calendar.isleap(year):
+        year += 1
+    return year
+
+
 def _parse_named_date_time(
     text: str, now: datetime, buffer_seconds: int
 ) -> datetime | None:
     match = DATE_TIME_RE.match(text)
     if not match:
         return None
-    day = int(match.group("day"))
+    is_feb29 = match.group("month").lower().startswith("feb") and int(
+        match.group("day")
+    ) == 29
     year_text = match.group("year")
     buffer = timedelta(seconds=buffer_seconds)
     if year_text is not None:
@@ -219,13 +231,13 @@ def _parse_named_date_time(
     try:
         candidate = _build_date_time(match, now.year) + buffer
     except ValueError as err:
-        # Handle Feb 29 when the current year is not a leap year.
-        if match.group("month").lower().startswith("feb") and day == 29:
-            candidate = _build_date_time(match, now.year + 1) + buffer
+        if is_feb29:
+            candidate = _build_date_time(match, _next_feb29(now.year + 1)) + buffer
         else:
             raise ValueError(f"invalid reset date: {text!r}") from err
     if candidate <= now:
-        candidate = _build_date_time(match, now.year + 1) + buffer
+        next_year = _next_feb29(now.year + 1) if is_feb29 else now.year + 1
+        candidate = _build_date_time(match, next_year) + buffer
     return candidate
 
 
@@ -285,7 +297,6 @@ def _parse_claude_reset(collapsed: str, now: datetime) -> datetime | None:
     last = matches[-1]
     when = last.group("when").strip()
     tz = _parse_tz(last.group("tz"))
-    local_tz = now.astimezone().tzinfo
     ref_now = now.astimezone(tz).replace(tzinfo=None) if tz is not None else now
     scheduled = _parse_named_date_time(when, ref_now, RESET_BUFFER_SECONDS)
     if scheduled is None:
@@ -294,7 +305,8 @@ def _parse_claude_reset(collapsed: str, now: datetime) -> datetime | None:
         raise ValueError(f"could not parse Claude reset time: {when!r}")
     if tz is None:
         return scheduled
-    return scheduled.replace(tzinfo=tz).astimezone(local_tz).replace(tzinfo=None)
+    # Use the local timezone offset at scheduled itself rather than now's offset.
+    return scheduled.replace(tzinfo=tz).astimezone().replace(tzinfo=None)
 
 
 def _parse_agy_reset(collapsed: str, now: datetime) -> datetime | None:
@@ -381,9 +393,8 @@ def tmux_base_cmd(tmux_bin: str, socket_path: str | None) -> list[str]:
     return [tmux_bin]
 
 
-def detect_agent(command: str, agent_tool: str) -> str | None:
-    if agent_tool in SUPPORTED_AGENTS:
-        return agent_tool
+def detect_agent(command: str) -> str | None:
+    # Check only the foreground process name; sticky @agent_kind persists after exit.
     if command in SUPPORTED_AGENTS:
         return command
     if CLAUDE_VERSION_RE.match(command):
@@ -402,7 +413,7 @@ def resolve_pane(
         cmd.extend(["-t", target])
     fmt = (
         "#{pane_id}\t#{pane_current_command}\t#{socket_path}"
-        "\t#{session_name}\t#{pane_pid}\t#{E:@agent_tool}"
+        "\t#{session_name}\t#{pane_pid}\t#{pane_in_mode}"
     )
     cmd.extend(["-p", fmt])
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)
@@ -418,14 +429,23 @@ def resolve_pane(
         socket_path=parts[2],
         session_name=parts[3],
         pane_pid=parts[4],
-        agent=detect_agent(parts[1], parts[5]),
+        agent=detect_agent(parts[1]),
+        in_mode=parts[5] == "1",
     )
 
 
 def capture_pane_text(tmux_bin: str, pane: PaneInfo) -> str:
     cmd = tmux_base_cmd(tmux_bin, pane.socket_path)
     cmd.extend(
-        ["capture-pane", "-t", pane.pane_id, "-p", "-S", f"-{CAPTURE_SCROLLBACK_LINES}"]
+        [
+            "capture-pane",
+            "-t",
+            pane.pane_id,
+            "-p",
+            "-J",
+            "-S",
+            f"-{CAPTURE_SCROLLBACK_LINES}",
+        ]
     )
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if res.returncode != 0:
@@ -656,20 +676,15 @@ def show_status(tools: Tools, pane: PaneInfo | None) -> str:
 
 def _deliver_args(req: ScheduleRequest) -> list[str]:
     agent = req.pane.agent or "unknown"
+    # Bind option values with "=" so values starting with "-" parse as values.
     return [
         "--deliver",
-        "--tmux",
-        req.tools.tmux,
-        "--socket",
-        req.pane.socket_path,
-        "--pane",
-        req.pane.pane_id,
-        "--pane-pid",
-        req.pane.pane_pid,
-        "--agent",
-        agent,
-        "--message",
-        req.message,
+        f"--tmux={req.tools.tmux}",
+        f"--socket={req.pane.socket_path}",
+        f"--pane={req.pane.pane_id}",
+        f"--pane-pid={req.pane.pane_pid}",
+        f"--agent={agent}",
+        f"--message={req.message}",
     ]
 
 
@@ -687,6 +702,8 @@ def _build_systemd_command(req: ScheduleRequest) -> list[str]:
         f"--description={description}",
         f"--on-calendar={timestamp}",
         "--timer-property=AccuracySec=1s",
+        "/usr/bin/env",
+        "python3",
         str(req.script_path),
         *_deliver_args(req),
     ]
@@ -698,12 +715,9 @@ def _build_launchd_plist(req: ScheduleRequest, plist_path: Path) -> dict[str, ob
         sys.executable,
         str(req.script_path),
         *_deliver_args(req),
-        "--launchctl",
-        req.tools.scheduler_bin,
-        "--launchd-label",
-        label,
-        "--launchd-plist",
-        str(plist_path),
+        f"--launchctl={req.tools.scheduler_bin}",
+        f"--launchd-label={label}",
+        f"--launchd-plist={plist_path}",
     ]
     return {
         "Label": label,
@@ -755,6 +769,22 @@ def _send_pane_message(args: argparse.Namespace, pane: PaneInfo) -> int:
         )
         return 1
     base = tmux_base_cmd(args.tmux, pane.socket_path)
+    if pane.in_mode:
+        # Leave copy-mode first so tmux forwards keys to the agent pty.
+        exit_mode = subprocess.run(
+            [*base, "send-keys", "-t", pane.pane_id, "-X", "cancel"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if exit_mode.returncode != 0:
+            detail = exit_mode.stderr.strip() or f"tmux exited {exit_mode.returncode}"
+            print(
+                f"tmux-codex-continue: failed to exit copy-mode on "
+                f"{pane.pane_id}: {detail}",
+                file=sys.stderr,
+            )
+            return 1
     send_text = subprocess.run(
         [*base, "send-keys", "-t", pane.pane_id, "-l", "--", args.message],
         capture_output=True,
@@ -788,6 +818,7 @@ def _send_pane_message(args: argparse.Namespace, pane: PaneInfo) -> int:
 def deliver_message(args: argparse.Namespace) -> int:
     try:
         pane = resolve_pane(args.tmux, args.socket, args.pane)
+        set_pane_continue_at(args.tmux, pane, None)
         if args.pane_pid is not None and pane.pane_pid != args.pane_pid:
             print(
                 f"tmux-codex-continue: skipped {pane.pane_id}; "
@@ -795,7 +826,6 @@ def deliver_message(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
-        set_pane_continue_at(args.tmux, pane, None)
         return _send_pane_message(args, pane)
     finally:
         _cleanup_launchd_self(args)
@@ -853,7 +883,7 @@ def schedule_pane(args: argparse.Namespace, tools: Tools, pane: PaneInfo) -> str
             f"pane {pane.pane_id} is running {pane.command!r}; expected {want}"
         )
     now = datetime.now()
-    if args.at:
+    if args.at is not None:
         run_at = parse_explicit_time(args.at, now)
     else:
         parsed = parse_reset_time(capture_pane_text(tools.tmux, pane), now, pane.agent)
@@ -961,9 +991,15 @@ def run_action(
     target = args.target or os.environ.get("TMUX_PANE")
     pane = resolve_pane(tools.tmux, socket_path, target)
     unit = unit_name_for(pane.socket_path, pane.pane_id)
-    if args.cancel:
-        return (cancel_timer(tools, unit, pane), pane.socket_path, pane.pane_id)
-    if args.toggle and is_timer_active(tools, unit):
+    if args.cancel or (args.toggle and is_timer_active(tools, unit)):
+        if args.dry_run:
+            name = (
+                launchd_label_for(unit)
+                if tools.backend == "launchd"
+                else f"{unit}.timer"
+            )
+            msg = f"dry-run: would cancel {name} for {pane.pane_id}"
+            return (msg, pane.socket_path, pane.pane_id)
         return (cancel_timer(tools, unit, pane), pane.socket_path, pane.pane_id)
     return (schedule_pane(args, tools, pane), pane.socket_path, pane.pane_id)
 
