@@ -43,6 +43,45 @@ Mark missing or stale evidence unverified.
    or the operator's current confirmation. Treat unknown RFID data as unknown.
    Flag mismatches even when the palette contains every required color.
 
+## Check assembly and support removal
+
+- For an assembly or fit test, trace each joint from one part to the next in the
+  source model. Check the sliced parts list for every required mating piece,
+  including small clips, inserts and adapters. Identify any pieces the user
+  already has. Flag missing pieces before recommending a print or changing a fit.
+- Check the support contact gap, interface and side clearance against the sliced
+  layers and previous removal results. Flag trapped support in sockets and grips.
+  When removal damaged a part or took excessive force, compare a revised slice
+  with more clearance. Preserve support under floating regions. Report physical
+  release and fit as unverified until tested.
+
+## Check support and brim colors on every plate
+
+- Check each part separately. Identify where it needs support from the orientation,
+  first-layer contact, overhangs and unsupported islands. Compare a slice without
+  supports when available. A clean slicer warning list alone does not prove printability.
+  Distinguish an adhesion brim from a support tree and its contact interface.
+- Start with part brims off. Keep a brim only when the part needs extra adhesion.
+  Check actual first-layer contact, narrow or isolated feet, leverage, material,
+  bed surface and prior lifting. Height alone or a source preset is insufficient.
+  Flag unnecessary brims and recommend removing them before reslicing.
+  For each retained brim, name the part and explain the adhesion risk. Check
+  support bases and the prime tower separately. Verify actual first-layer paths
+  after slicing, including automatic brims. Do not assume a clean slice proves adhesion.
+- Match the support body, interface and part brim to the supported part's color.
+  Use black for black parts. For painted parts check the color at the contact surface.
+  Flag a different color unless the user explicitly approved it for that contact.
+- Trace positive extrusion moves for support, interface and brim separately from
+  model walls, purge and tower paths. Use the object markers and XY location to
+  identify the part. Brims can print before the first object marker. Map each tool
+  to its physical slot and check the spool as above. Report every mismatched part,
+  feature, tool and slot. Withhold a pass when attribution or color is unresolved.
+- Automatic tool selection (0) can switch colors between layers. For a mismatch,
+  recommend explicit per-object support and interface filaments, and check for
+  flushing into supports. Check the first tool for brims separately. Keep needed
+  adhesion and support. Recommend a matching first-layer order or separate plate
+  when necessary. Require a new slice and repeat the path checks before passing.
+
 ## Check the print settings
 
 - Match `enable_support` and actual support paths to the approved choice.
