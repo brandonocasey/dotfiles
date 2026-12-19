@@ -6,7 +6,7 @@
 roots = ["~/Projects/*/*", "~/projects/*/*", "~/.local/share/chezmoi"]
 
 [worktree.hooks]
-# `agt worktree remove --yes` and `agt cleanup` run these in the worktree before removing it, and a
+# `agt worktree delete --yes` and `agt cleanup` run these in the worktree before removing it, and a
 # failing one stops the removal. Delete the worktree's own simulator and stop its emulator, which
 # live outside the checkout. Hosts without Xcode or adb skip them.
 remove = [

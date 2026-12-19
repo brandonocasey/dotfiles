@@ -701,7 +701,7 @@ def problems(cmd: str, background: bool) -> list[Problem]:
             if any(is_worktree_scratch_path(w) for w in rest_words if not w.startswith("-")):
                 found.append(Problem(
                     "Do not clone a git repo inside a worktree's .cache/agents/scratch/ "
-                    "(agt worktree remove refuses nested git repos). "
+                    "(agt worktree delete refuses nested git repos). "
                     "Use agent-test-clone <task> instead."
                 ))
         is_public = (
