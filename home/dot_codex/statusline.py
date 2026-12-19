@@ -1,18 +1,21 @@
 """A Codex statusline provider using newline-delimited MCP over stdio."""
 
+import ipaddress
 import json
+import math
 import os
 import re
 import select
+import socket
 import sqlite3
+import struct
 import subprocess
 import sys
+import threading
 import time
-from collections import deque
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from collections import OrderedDict, deque
+from contextlib import closing, suppress
 from datetime import datetime
-from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -28,6 +31,14 @@ TOOL = {
 }
 
 
+def _mapping(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _finite_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 def text(value, color):
     return {"type": "text", "props": {"color": color}, "children": [value]}
 
@@ -37,7 +48,7 @@ def line(parts):
 
 
 def countdown(seconds):
-    minutes, seconds = divmod(max(0, seconds), 60)
+    minutes, seconds = divmod(int(max(0, seconds)), 60)
     hours, minute = divmod(minutes, 60)
     if hours >= 24:
         return f"{hours // 24}d{hours % 24:02}h", "magenta"
@@ -57,16 +68,35 @@ def active(timestamp):
 history = {}
 
 
-def gauge(window, minutes, now):
+def _gauge_params(window, minutes):
     used = window["used_percent"]
+    if not _finite_number(used) or not _finite_number(minutes) or minutes <= 0:
+        return None
     reset = window.get("resets_at")
-    if not reset:
-        return line([f"{minutes // 60}h  {used:.0f}%"])
+    if not _finite_number(reset):
+        return None
     duration = minutes * 60
     weekly = minutes > 1440
     clock = active if weekly else int
     start = reset - duration
     total = clock(reset) - clock(start)
+    if total <= 0:
+        return None
+    return used, reset, duration, weekly, clock, start, total
+
+
+def _fallback_gauge(window, minutes):
+    used = window["used_percent"]
+    if not _finite_number(used) or not _finite_number(minutes) or minutes <= 0:
+        return line(["-"])
+    return line([f"{int(minutes) // 60}h  {used:.0f}%"])
+
+
+def gauge(window, minutes, now):
+    params = _gauge_params(window, minutes)
+    if params is None:
+        return _fallback_gauge(window, minutes)
+    used, reset, duration, weekly, clock, start, total = params
     elapsed = max(0, min(total, clock(now) - clock(start)))
     pace = 100 * elapsed / total
     step = 100 * (21600 if weekly else 900) / duration
@@ -130,13 +160,122 @@ def gauge(window, minutes, now):
 HOME = Path.home()
 CODEX = Path(os.environ.get("CODEX_HOME", HOME / ".codex"))
 USAGE = "https://chatgpt.com/settings/usage"
+ACCOUNT_TIMEOUT_SECONDS = 5.0
+ACCOUNT_RETRY_DELAYS = (5.0, 15.0, 60.0)
+COMMAND_TIMEOUT_SECONDS = 2.0
+SQLITE_TIMEOUT_SECONDS = 1.0
+SESSION_CACHE_SIZE = 16
+LAST_BUSY_SIZE = 64
+MAX_SERVER_PORTS = 8
+SESSION_REFRESH_SECONDS = 1.0
+WORKSPACE_REFRESH_SECONDS = 1.0
+SERVERS_REFRESH_SECONDS = 5.0
+EMPTY_SESSION = {"count": 0, "speed": None, "end": None}
+IGNORED_SERVER_COMMANDS = frozenset({"codex", "eslint_d", "prettierd", "biome"})
+ROLLOUT_EVENT_TAGS = (
+    b'"compacted"',
+    b'"task_started"',
+    b'"task_complete"',
+    b'"token_usage_record"',
+    b'"turn_aborted"',
+)
+
+
+class BackgroundCache:
+    """Returns cached values immediately and refreshes one entry at a time off-thread."""
+
+    def __init__(self, maxsize, interval, next_delay=None):
+        self._maxsize = maxsize
+        self._interval = interval
+        self._next_delay = next_delay or (lambda _value, _attempts: self._interval)
+        self._lock = threading.Lock()
+        self._entries = OrderedDict()
+        self._busy = False
+
+    def get(self, key, compute, default):
+        now = time.monotonic()
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is None:
+                entry = {"value": default, "updated": None, "attempts": 0, "delay": None}
+                self._entries[key] = entry
+            else:
+                self._entries.move_to_end(key)
+            if len(self._entries) > self._maxsize:
+                self._entries.popitem(last=False)
+            value = entry["value"]
+            updated = entry["updated"]
+            delay = entry["delay"]
+            stale = updated is None or (delay is not None and now - updated >= delay)
+            should_start = stale and not self._busy
+            if should_start:
+                self._busy = True
+        if should_start:
+            threading.Thread(
+                target=self._run, args=(key, compute), daemon=True
+            ).start()
+        return value
+
+    def _run(self, key, compute):
+        has_value = False
+        value = None
+        try:
+            value = compute()
+            has_value = True
+        finally:
+            self._finish(key, value, has_value)
+
+    def _finish(self, key, value, has_value):
+        with self._lock:
+            self._busy = False
+            entry = self._entries.get(key)
+            if entry is None:
+                return
+            entry["attempts"] += 1
+            if has_value:
+                entry["value"] = value
+            entry["updated"] = time.monotonic()
+            entry["delay"] = self._next_delay(entry["value"], entry["attempts"])
 
 
 def link(url, *children):
     return {"type": "link", "props": {"href": url}, "children": list(children)}
 
 
-@lru_cache(maxsize=1)
+def _stop_process(proc):
+    if proc.stdin:
+        with suppress(OSError):
+            proc.stdin.close()
+    if proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=0.5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
+def _extract_account_name(lines):
+    for raw in lines:
+        if not raw.strip():
+            continue
+        try:
+            reply = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(reply, dict) and reply.get("id") == 2:
+            account = _mapping(_mapping(reply.get("result")).get("account"))
+            email = account.get("email")
+            return email.partition("@")[0] if isinstance(email, str) else ""
+    return None
+
+
+def _account_delay(value, attempts):
+    if value:
+        return None
+    return ACCOUNT_RETRY_DELAYS[min(attempts - 1, len(ACCOUNT_RETRY_DELAYS) - 1)]
+
+
 def account_name():
     requests = [
         {
@@ -159,7 +298,7 @@ def account_name():
                     b"".join(json.dumps(r).encode() + b"\n" for r in requests)
                 )
                 proc.stdin.flush()
-                end = time.monotonic() + 1.5
+                end = time.monotonic() + ACCOUNT_TIMEOUT_SECONDS
                 pending = b""
                 while (
                     time.monotonic() < end
@@ -171,141 +310,291 @@ def account_name():
                     if not chunk:
                         break
                     *lines, pending = (pending + chunk).split(b"\n")
-                    for raw in lines:
-                        reply = json.loads(raw)
-                        if reply.get("id") == 2:
-                            account = (reply.get("result") or {}).get("account") or {}
-                            return (account.get("email") or "").partition("@")[0]
+                    name = _extract_account_name(lines)
+                    if name is not None:
+                        return name
             finally:
-                proc.stdin.close()
+                _stop_process(proc)
     except (OSError, ValueError):
         pass
     return ""
 
 
-@lru_cache(maxsize=16)
+session_states = OrderedDict()
+
+
 def stats(thread_id):
-    return {"offset": 0, "count": 0, "tokens": 0, "speed": None, "end": None}
+    data = session_states.get(thread_id)
+    if data is None:
+        data = {
+            "offset": 0,
+            "ino": None,
+            "count": 0,
+            "tokens": 0,
+            "speed": None,
+            "end": None,
+        }
+        session_states[thread_id] = data
+    else:
+        session_states.move_to_end(thread_id)
+    if len(session_states) > SESSION_CACHE_SIZE:
+        session_states.popitem(last=False)
+    return data
+
+
+def _rollout_path(thread_id):
+    with closing(
+        sqlite3.connect(
+            f"{CODEX.as_uri()}/state_5.sqlite?mode=ro",
+            uri=True,
+            timeout=SQLITE_TIMEOUT_SECONDS,
+        )
+    ) as db:
+        row = db.execute(
+            "SELECT rollout_path FROM threads WHERE id=?", (thread_id,)
+        ).fetchone()
+    if not row:
+        return None
+    path = Path(row[0]).resolve()
+    if CODEX.resolve() not in path.parents or path.suffix != ".jsonl":
+        return None
+    return path
+
+
+def _apply_event_msg(data, event, payload):
+    kind = payload.get("type")
+    if kind == "task_started":
+        data.update(tokens=0, end=None)
+        return
+    if kind not in ("task_complete", "turn_aborted"):
+        return
+    ts = event.get("timestamp")
+    if isinstance(ts, str):
+        data["end"] = datetime.fromisoformat(ts).timestamp()
+    ms = payload.get("duration_ms")
+    if _finite_number(ms) and ms > 0 and data["tokens"]:
+        data["speed"] = round(data["tokens"] * 1000 / ms)
+
+
+def _apply_rollout_line(data, raw):
+    if not any(tag in raw[:160] for tag in ROLLOUT_EVENT_TAGS):
+        return
+    try:
+        event = json.loads(raw)
+        if not isinstance(event, dict):
+            return
+        payload = _mapping(event.get("payload"))
+        event_type = event.get("type")
+        if event_type == "compacted":
+            data["count"] += 1
+        elif event_type == "token_usage_record":
+            tokens = _mapping(payload.get("turn_token_usage")).get("output_tokens", 0)
+            if _finite_number(tokens):
+                data["tokens"] = tokens
+        elif event_type == "event_msg":
+            _apply_event_msg(data, event, payload)
+    except (ValueError, KeyError, TypeError):
+        return
 
 
 def session(thread_id):
     data = stats(thread_id)
     if not thread_id:
-        return data
+        return dict(EMPTY_SESSION)
     try:
         if "path" not in data:
-            with closing(
-                sqlite3.connect(
-                    f"{CODEX.as_uri()}/state_5.sqlite?mode=ro", uri=True, timeout=0.1
-                )
-            ) as db:
-                row = db.execute(
-                    "SELECT rollout_path FROM threads WHERE id=?", (thread_id,)
-                ).fetchone()
-            if not row:
-                return data
-            path = Path(row[0]).resolve()
-            if CODEX.resolve() not in path.parents or path.suffix != ".jsonl":
-                return data
+            path = _rollout_path(thread_id)
+            if path is None:
+                return dict(EMPTY_SESSION)
             data["path"] = path
+        file_stat = data["path"].stat()
+        if file_stat.st_ino == data["ino"] and file_stat.st_size == data["offset"]:
+            return {"count": data["count"], "speed": data["speed"], "end": data["end"]}
+        if data["ino"] is not None and (
+            file_stat.st_ino != data["ino"] or file_stat.st_size < data["offset"]
+        ):
+            data.update(offset=0, count=0, tokens=0, speed=None, end=None)
+        data["ino"] = file_stat.st_ino
         with data["path"].open("rb") as stream:
             stream.seek(data["offset"])
             for raw in stream:
                 if not raw.endswith(b"\n"):
                     break
                 data["offset"] += len(raw)
-                if not any(
-                    tag in raw[:160]
-                    for tag in (
-                        b'"compacted"',
-                        b'"task_started"',
-                        b'"task_complete"',
-                        b'"token_usage_record"',
-                        b'"turn_aborted"',
-                    )
-                ):
-                    continue
-                event = json.loads(raw)
-                payload = event["payload"]
-                if event["type"] == "compacted":
-                    data["count"] += 1
-                elif event["type"] == "token_usage_record":
-                    data["tokens"] = (payload.get("turn_token_usage") or {}).get(
-                        "output_tokens", 0
-                    )
-                elif event["type"] == "event_msg":
-                    kind = payload.get("type")
-                    if kind == "task_started":
-                        data.update(tokens=0, end=None)
-                    elif kind in ("task_complete", "turn_aborted"):
-                        data["end"] = datetime.fromisoformat(
-                            event["timestamp"]
-                        ).timestamp()
-                        ms = payload.get("duration_ms")
-                        if ms and data["tokens"]:
-                            data["speed"] = round(data["tokens"] * 1000 / ms)
-    except (OSError, sqlite3.Error, ValueError, KeyError):
+                _apply_rollout_line(data, raw)
+    except (OSError, sqlite3.Error):
         pass
-    return data
+    return {"count": data["count"], "speed": data["speed"], "end": data["end"]}
 
 
 def command(*args, cwd=None):
     try:
         return subprocess.run(
-            args, cwd=cwd, capture_output=True, text=True, check=False, timeout=0.45
+            args,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=COMMAND_TIMEOUT_SECONDS,
         ).stdout.strip()
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return ""
 
 
-@lru_cache(maxsize=8)
-def servers(root, thread_id, tick):
-    ip = command(str(HOME / ".local/bin/lan-ip"))
+def lan_ip():
+    if sys.platform == "linux":
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.connect(("1.1.1.1", 80))
+                return sock.getsockname()[0]
+        except OSError:
+            pass
+    return command(str(HOME / ".local/bin/lan-ip"))
+
+
+def _format_proc_host(addr_hex, is_v6):
+    if not is_v6:
+        return str(ipaddress.IPv4Address(struct.pack("=I", int(addr_hex, 16))))
+    words = [int(addr_hex[i : i + 8], 16) for i in range(0, 32, 8)]
+    addr = ipaddress.IPv6Address(struct.pack("=4I", *words))
+    return str(addr.ipv4_mapped) if addr.ipv4_mapped is not None else f"[{addr}]"
+
+
+def _proc_listening_inodes():
+    inodes = {}
+    found_table = False
+    for table, is_v6 in (("/proc/net/tcp", False), ("/proc/net/tcp6", True)):
+        try:
+            lines = Path(table).read_text(encoding="ascii").splitlines()[1:]
+            found_table = True
+        except OSError:
+            continue
+        for entry in lines:
+            cols = entry.split()
+            if len(cols) < 10 or cols[3] != "0A":
+                continue
+            addr_hex, port_hex = cols[1].split(":")
+            port = str(int(port_hex, 16))
+            host = _format_proc_host(addr_hex, is_v6)
+            inodes.setdefault(cols[9], []).append((host, port))
+    return inodes if found_table else None
+
+
+def _matching_socket_endpoints(fd_dir, inodes):
+    with os.scandir(fd_dir) as fds:
+        fd_paths = [fd.path for fd in fds]
+    matches = []
+    for fd_path in fd_paths:
+        try:
+            target = os.readlink(fd_path)
+        except OSError:
+            continue
+        if target.startswith("socket:[") and target.endswith("]"):
+            matches.extend(inodes.get(target[8:-1], ()))
+    return matches
+
+
+def _pid_server_entry(proc_path, inodes):
+    try:
+        comm = Path(proc_path, "comm").read_text(encoding="utf-8", errors="replace").strip()
+        if comm in IGNORED_SERVER_COMMANDS:
+            return None
+        matches = _matching_socket_endpoints(f"{proc_path}/fd", inodes)
+        if not matches:
+            return None
+        return Path(os.readlink(f"{proc_path}/cwd")), matches
+    except OSError:
+        return None
+
+
+def _proc_server_entries():
+    inodes = _proc_listening_inodes()
+    if inodes is None:
+        return None
+    if not inodes:
+        return []
+    entries = []
+    with os.scandir("/proc") as procs:
+        for proc in procs:
+            if not proc.name.isdecimal():
+                continue
+            entry = _pid_server_entry(proc.path, inodes)
+            if entry is not None:
+                entries.append(entry)
+    return entries
+
+
+def _parse_lsof_listeners():
     listeners = {}
     pid = None
     for item in command("lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn").splitlines():
         if item.startswith("p"):
             pid = item[1:]
-        elif item in {"ccodex", "ceslint_d", "cprettierd", "cbiome"}:
+        elif item.startswith("c") and item[1:] in IGNORED_SERVER_COMMANDS:
             pid = None
         elif item.startswith("n") and pid:
             host, _, port = item[1:].rpartition(":")
             if port.isdecimal():
                 listeners.setdefault(pid, []).append((host, port))
+    return listeners
+
+
+def _lsof_server_entries():
+    listeners = _parse_lsof_listeners()
+    if not listeners:
+        return []
+    entries = []
+    pid = None
+    for item in command(
+        "lsof", "-a", "-d", "cwd", "-p", ",".join(listeners), "-Fpn"
+    ).splitlines():
+        if item.startswith("p"):
+            pid = item[1:]
+        elif item.startswith("n") and pid in listeners:
+            entries.append((Path(item[1:]), listeners[pid]))
+    return entries
+
+
+def _path_matches(path, root, thread_id):
+    return (thread_id and thread_id in path.parts) or (
+        root != HOME and root != Path("/") and (path == root or root in path.parents)
+    )
+
+
+def _format_server_ports(entries, root, thread_id, ip):
     ports = {}
-    if listeners:
-        for item in command(
-            "lsof", "-a", "-d", "cwd", "-p", ",".join(listeners), "-Fpn"
-        ).splitlines():
-            if item.startswith("p"):
-                pid = item[1:]
-            elif item.startswith("n"):
-                path = Path(item[1:])
-                if not (
-                    (thread_id and thread_id in path.parts)
-                    or (
-                        root != HOME
-                        and root != Path("/")
-                        and (path == root or root in path.parents)
-                    )
-                ):
-                    continue
-                for host, port in listeners.get(pid, []):
-                    if host in ("*", "0.0.0.0", "[::]", ip) and ip:
-                        ports[port] = ip
-                    elif host in ("127.0.0.1", "[::1]"):
-                        ports.setdefault(port, "localhost")
+    for path, endpoints in entries:
+        if not _path_matches(path, root, thread_id):
+            continue
+        for host, port in endpoints:
+            if host in ("*", "0.0.0.0", "[::]", ip) and ip:
+                ports[port] = ip
+            elif host in ("127.0.0.1", "[::1]"):
+                ports.setdefault(port, "localhost")
     if not ports:
         return [text(ip, "cyan"), "|"] if ip else []
+    ordered = sorted(ports.items(), key=lambda pair: int(pair[0]))
     result = []
-    for port, host in sorted(ports.items(), key=lambda pair: int(pair[0])):
+    for port, host in ordered[:MAX_SERVER_PORTS]:
         address = f"{host}:{port}"
         result.extend([link("http://" + address, text(address, "cyan")), "|"])
+    if len(ordered) > MAX_SERVER_PORTS:
+        result.extend([text(f"+{len(ordered) - MAX_SERVER_PORTS}", "cyan"), "|"])
     return result
 
 
+def servers(root, thread_id):
+    ip = lan_ip()
+    entries = _proc_server_entries() if sys.platform == "linux" else None
+    if entries is None:
+        entries = _lsof_server_entries()
+    return _format_server_ports(entries, root, thread_id, ip)
+
+
 def repository(cwd):
-    remote = command("git", "config", "--get", "remote.origin.url", cwd=cwd)
+    remote = command(
+        "git", "--no-optional-locks", "config", "--get", "remote.origin.url", cwd=cwd
+    )
     match = re.fullmatch(
         r"(?:git@|https?://|ssh://git@)([\w.-]+)[:/]([\w./-]+)", remote
     )
@@ -314,24 +603,100 @@ def repository(cwd):
     return None
 
 
+def read_git(cwd, include_repo):
+    raw_root = command(
+        "git", "--no-optional-locks", "rev-parse", "--show-toplevel", cwd=cwd
+    )
+    if not raw_root:
+        return {"root": Path(cwd), "url": None, "branch": ""}
+    root = Path(raw_root)
+    url = repository(cwd) if include_repo else None
+    branch = (
+        command("git", "--no-optional-locks", "branch", "--show-current", cwd=cwd)
+        if include_repo
+        else ""
+    )
+    return {"root": root, "url": url, "branch": branch}
+
+
+account_cache = BackgroundCache(maxsize=1, interval=None, next_delay=_account_delay)
+session_cache = BackgroundCache(
+    maxsize=SESSION_CACHE_SIZE, interval=SESSION_REFRESH_SECONDS
+)
+git_cache = BackgroundCache(maxsize=8, interval=WORKSPACE_REFRESH_SECONDS)
+servers_cache = BackgroundCache(maxsize=8, interval=SERVERS_REFRESH_SECONDS)
+
+
+def _nonempty_str(value):
+    return value if isinstance(value, str) and value else None
+
+
+def _context_usage(thread):
+    ctx = _mapping(_mapping(thread.get("usage")).get("context"))
+    raw_capacity = ctx.get("context_window_size")
+    capacity = raw_capacity if _finite_number(raw_capacity) and raw_capacity > 0 else None
+    pct = ctx.get("used_percentage")
+    if not _finite_number(pct):
+        used_tokens = ctx.get("used_tokens")
+        pct = (
+            100 * used_tokens / capacity
+            if capacity and _finite_number(used_tokens)
+            else None
+        )
+    return capacity, pct if _finite_number(pct) else None
+
+
+def _idle_seconds(tid, agent_state, end, now):
+    if agent_state != "ready":
+        last_busy[tid] = now
+    last_busy.setdefault(tid, now)
+    last_busy.move_to_end(tid)
+    if len(last_busy) > LAST_BUSY_SIZE:
+        last_busy.popitem(last=False)
+    if agent_state == "ready" and end:
+        return max(0, now - int(end))
+    return now - last_busy[tid]
+
+
+def _select_rate_limit(account):
+    raw_limits = account.get("rate_limits")
+    if not isinstance(raw_limits, list):
+        return {}
+    limits = [v for v in raw_limits if isinstance(v, dict)]
+    return next(
+        (v for v in limits if v.get("limit_id") == "codex"),
+        limits[0] if limits else {},
+    )
+
+
 def render(state):
-    thread = state.get("thread", {})
-    model = thread.get("model", {})
+    state = _mapping(state)
+    thread = _mapping(state.get("thread"))
+    model = _mapping(thread.get("model"))
     parts = []
-    account = state.get("account", {})
-    tid = thread.get("id")
-    data = session(tid)
-    name = ""
-    if tid and (account_lookup is None or account_lookup.done()):
-        name = account_name()
-    if name := name or account.get("workspace", {}).get("headline"):
-        parts.extend([link("https://chatgpt.com/", text(name, "cyan")), "|"])
-    cwd = thread.get("workspace", {}).get("cwd")
+    account = _mapping(state.get("account"))
+    tid = _nonempty_str(thread.get("id"))
+    data = (
+        session_cache.get(tid, lambda: session(tid), EMPTY_SESSION)
+        if tid
+        else EMPTY_SESSION
+    )
+    name = account_cache.get("account", account_name, "") if tid else ""
+    if name := name or _mapping(account.get("workspace")).get("headline"):
+        parts.extend([link("https://chatgpt.com/", text(str(name), "cyan")), "|"])
+    cwd = _nonempty_str(_mapping(thread.get("workspace")).get("cwd"))
+    show_repo = False
     if cwd:
-        root = Path(command("git", "rev-parse", "--show-toplevel", cwd=cwd) or cwd)
+        show_repo = not os.getenv("TMUX_PANE")
+        git_info = git_cache.get(
+            (cwd, show_repo),
+            lambda: read_git(cwd, show_repo),
+            {"root": Path(cwd), "url": None, "branch": ""},
+        )
+        root = git_info["root"]
         if tid:
-            parts.extend(servers(root, tid, int(time.time()) // 5))
-    label = model.get("display_name") or model.get("id") or "Codex"
+            parts.extend(servers_cache.get((root, tid), lambda: servers(root, tid), []))
+    label = _nonempty_str(model.get("display_name") or model.get("id")) or "Codex"
     match = re.fullmatch(
         r"GPT[- ](\d+(?:\.\d+)?)(?:[- ]([a-z]+))?", label, re.IGNORECASE
     )
@@ -345,17 +710,14 @@ def render(state):
             "codex-auto-review": "CAR",
         }.get(label.lower(), label)
     parts.append(text(label, "blue"))
-    if effort := model.get("reasoning_level"):
+    effort = _nonempty_str(model.get("reasoning_level"))
+    if effort:
         effort = effort.lower()
         suffix = {"xhigh": "e", "extreme": "e", "max": "x"}.get(effort, effort[0])
         parts.append(text(suffix, "magenta"))
     if data["speed"] is not None:
         parts.append(text(f"ϟ{data['speed']}", "#999999"))
-    ctx = thread.get("usage", {}).get("context", {})
-    capacity = ctx.get("context_window_size")
-    pct = ctx.get("used_percentage")
-    if pct is None and capacity and "used_tokens" in ctx:
-        pct = 100 * ctx["used_tokens"] / capacity
+    capacity, pct = _context_usage(thread)
     if pct is not None:
         parts.append("|")
         if capacity:
@@ -374,22 +736,18 @@ def render(state):
         parts.extend(
             [":" if pct is not None else "|", text(f"⟳{data['count']}", "#999999")]
         )
-    key = thread.get("id"), thread.get("agent", {}).get("state")
+    agent_state = _nonempty_str(_mapping(thread.get("agent")).get("state"))
     now = int(time.time())
-    if key[0] and key[1]:
-        if key[1] != "ready":
-            last_busy[key[0]] = now
-        idle = now - last_busy.setdefault(key[0], now)
-        if key[1] == "ready" and data["end"]:
-            idle = max(0, now - int(data["end"]))
+    if tid and agent_state:
+        idle = _idle_seconds(tid, agent_state, data["end"], now)
         parts.extend(
             ["|idle ", text(f"{idle}s" if idle < 60 else countdown(idle)[0], "cyan")]
         )
-    if cwd and not os.getenv("TMUX_PANE"):
+    if cwd and show_repo:
         project = text("HOME" if root == HOME else root.name, "green")
-        url = repository(cwd)
+        url = git_info["url"]
         parts.extend(["|", link(url, project) if url else project])
-        branch = command("git", "branch", "--show-current", cwd=cwd)
+        branch = git_info["branch"]
         if branch:
             host = urlsplit(url).hostname if url else None
             if host in ("github.com", "gitlab.com", "bitbucket.org"):
@@ -402,22 +760,20 @@ def render(state):
             else:
                 parts.extend(["#", branch])
     rows = [line(parts)]
-    limits = account.get("rate_limits", [])
-    limit = next(
-        (v for v in limits if v.get("limit_id") == "codex"), limits[0] if limits else {}
-    )
+    limit = _select_rate_limit(account)
     for field, default in (("primary_limit", 300), ("secondary_limit", 10080)):
-        window = limit.get(field)
-        if window and window.get("used_percent") is not None:
+        window = _mapping(limit.get(field))
+        if _finite_number(window.get("used_percent")):
             bar = gauge(window, window.get("window_minutes") or default, now)
             rows.append(line([link(USAGE, *bar["children"])]))
     return {"type": "col", "props": {"gap": 0}, "children": rows}
 
 
-last_busy = {}
+last_busy = OrderedDict()
 
 
 def respond(method, params):
+    params = _mapping(params)
     if method == "initialize":
         return {
             "protocolVersion": "2025-06-18",
@@ -445,7 +801,7 @@ def respond(method, params):
     if method == "resources/read":
         if params.get("uri") != URI:
             raise ValueError("Unknown resource URI")
-        state = params.get("_meta", {}).get("com.openai/codex-statusline-state", {})
+        state = _mapping(params.get("_meta")).get("com.openai/codex-statusline-state", {})
         return {
             "contents": [
                 {
@@ -458,12 +814,7 @@ def respond(method, params):
     raise KeyError(method)
 
 
-account_lookup = None
-
-
 def main():
-    global account_lookup
-    pool = ThreadPoolExecutor(max_workers=1)
     for line in sys.stdin.buffer:
         reply = {"jsonrpc": "2.0", "id": None}
         try:
@@ -475,8 +826,6 @@ def main():
             elif "id" not in request:
                 continue
             else:
-                if request["method"] == "resources/read" and account_lookup is None:
-                    account_lookup = pool.submit(account_name)
                 reply["id"] = request["id"]
                 reply["result"] = respond(request["method"], request.get("params", {}))
         except json.JSONDecodeError:
@@ -485,7 +834,10 @@ def main():
             reply["error"] = {"code": -32601, "message": "Method not found"}
         except (TypeError, ValueError, AttributeError):
             reply["error"] = {"code": -32602, "message": "Invalid parameters"}
-        print(json.dumps(reply), flush=True)
+        try:
+            print(json.dumps(reply), flush=True)
+        except BrokenPipeError:
+            return
 
 
 if __name__ == "__main__":
