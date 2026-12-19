@@ -16,6 +16,8 @@ uv = ['latest']
 # Datadog CLI, used instead of its claude.ai connector (533 tools) to keep the tool list out of the prompt.
 'npm:@datadog/pup' = '2.7.3'
 rust-analyzer = '2026-10-12'
+# Faster Rust test runner (`cargo nextest run`). Its release tags carry the crate name.
+'github:nextest-rs/nextest' = 'cargo-nextest-0.9.154'
 # JDK for the Android SDK tools (sdkmanager, avdmanager) and Gradle; 17 is the
 # Android Gradle Plugin's baseline.
 java = 'temurin-17'
