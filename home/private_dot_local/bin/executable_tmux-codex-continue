@@ -1,0 +1,1002 @@
+#!/usr/bin/env python3
+"""Schedule a user timer (systemd on Linux, launchd on macOS) to continue an agent pane.
+
+Usage:
+  tmux-codex-continue [TARGET] [--at SPEC] [--message TEXT] [--dry-run]
+  tmux-codex-continue --toggle [TARGET] [--notify] [--socket PATH]
+  tmux-codex-continue --cancel [TARGET] [--socket PATH]
+  tmux-codex-continue --status [TARGET] [--socket PATH]
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import plistlib
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+DEFAULT_MESSAGE = "continue"
+SUPPORTED_AGENTS = ("codex", "claude", "agy")
+CLAUDE_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
+RESET_BUFFER_SECONDS = 60
+ENTER_DELAY_SECONDS = 1.0
+CAPTURE_SCROLLBACK_LINES = 200
+UNIT_PREFIX = "tmux-codex-continue-"
+LAUNCHD_PREFIX = f"local.{UNIT_PREFIX}"
+
+WEEKDAY_NUMBERS = {
+    "mon": 0,
+    "monday": 0,
+    "tue": 1,
+    "tues": 1,
+    "tuesday": 1,
+    "wed": 2,
+    "wednesday": 2,
+    "thu": 3,
+    "thur": 3,
+    "thurs": 3,
+    "thursday": 3,
+    "fri": 4,
+    "friday": 4,
+    "sat": 5,
+    "saturday": 5,
+    "sun": 6,
+    "sunday": 6,
+}
+
+UNIT_SECONDS = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+
+MONTH_NUMBERS = {
+    "jan": 1,
+    "january": 1,
+    "feb": 2,
+    "february": 2,
+    "mar": 3,
+    "march": 3,
+    "apr": 4,
+    "april": 4,
+    "may": 5,
+    "jun": 6,
+    "june": 6,
+    "jul": 7,
+    "july": 7,
+    "aug": 8,
+    "august": 8,
+    "sep": 9,
+    "sept": 9,
+    "september": 9,
+    "oct": 10,
+    "october": 10,
+    "nov": 11,
+    "november": 11,
+    "dec": 12,
+    "december": 12,
+}
+
+# Bound the gap after the banner so an older usage-limit notice never pairs
+# with unrelated "try again at ..." prose lower in the pane.
+LIMIT_BANNER_RE = re.compile(
+    r"You['’]ve hit your usage limit\..{0,250}?try again\s+(?:at|on)\s+"
+    r"(?P<when>"
+    r"(?:[A-Za-z]+\s+\d{1,2}(?:st|nd|rd|th)?(?:,\s*\d{4})?\s+(?:at\s+)?)?"
+    r"\d{1,2}:\d{2}\s*(?:AM|PM)"
+    r")",
+    re.IGNORECASE,
+)
+
+DATE_TIME_RE = re.compile(
+    r"^(?P<month>[A-Za-z]+)\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?"
+    r"(?:,\s*(?P<year>\d{4}))?(?:,?\s+(?:at\s+)?|\s+at\s+)"
+    r"(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?\s*(?P<ampm>AM|PM)$",
+    re.IGNORECASE,
+)
+CLAUDE_LIMIT_RE = re.compile(
+    r"(?:You['’]ve hit your .{0,30}?limit|5-hour limit reached|limit reached)"
+    r".{0,40}?resets\s+"
+    r"(?P<when>"
+    r"(?:[A-Za-z]+\s+\d{1,2}(?:st|nd|rd|th)?(?:,\s*\d{4})?(?:,|\s+at)?\s+"
+    r"|[A-Za-z]+(?:,|\s+at)?\s+)?"
+    r"\d{1,2}(?::\d{2})?\s*(?:AM|PM)"
+    r")"
+    r"(?:\s*\((?P<tz>[A-Za-z0-9_/+:-]+)\))?",
+    re.IGNORECASE,
+)
+CLAUDE_WEEKDAY_TIME_RE = re.compile(
+    r"^(?:(?P<weekday>[A-Za-z]+)(?:,|\s+at)?\s+)?"
+    r"(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?\s*(?P<ampm>AM|PM)$",
+    re.IGNORECASE,
+)
+AGY_LIMIT_RE = re.compile(
+    r"(?:quota reached|limit reached).{0,160}?resets\s+in\s+"
+    r"(?P<dur>(?:\d+\s*[dhms]\s*)+)",
+    re.IGNORECASE,
+)
+DURATION_PART_RE = re.compile(r"(\d+)\s*([dhms])", re.IGNORECASE)
+CLOCK_12_RE = re.compile(
+    r"^(?P<hour>\d{1,2}):(?P<minute>\d{2})\s*(?P<ampm>AM|PM)$", re.IGNORECASE
+)
+CLOCK_24_RE = re.compile(
+    r"^(?P<hour>\d{1,2}):(?P<minute>\d{2})(?::(?P<second>\d{2}))?$"
+)
+FULL_ISO_RE = re.compile(
+    r"^(?P<date>\d{4}-\d{2}-\d{2})[ T](?P<time>\d{2}:\d{2}(?::\d{2})?)$"
+)
+PANE_ID_RE = re.compile(r"^%(\d+)$")
+
+
+@dataclass(frozen=True)
+class PaneInfo:
+    pane_id: str
+    command: str
+    socket_path: str
+    session_name: str
+    pane_pid: str
+    agent: str | None
+
+
+@dataclass(frozen=True)
+class Tools:
+    backend: str
+    tmux: str
+    scheduler_bin: str
+    systemctl: str | None = None
+    launch_agents_dir: Path | None = None
+
+
+@dataclass(frozen=True)
+class ScheduleRequest:
+    script_path: Path
+    tools: Tools
+    pane: PaneInfo
+    run_at: datetime
+    message: str
+    unit: str
+
+
+def _to_24_hour(hour: int, ampm: str) -> int:
+    if hour < 1 or hour > 12:
+        raise ValueError(f"invalid 12-hour clock hour: {hour}")
+    upper = ampm.upper()
+    if upper == "AM":
+        return 0 if hour == 12 else hour
+    return hour if hour == 12 else hour + 12
+
+
+def _parse_clock_only(text: str, now: datetime) -> datetime | None:
+    match_12 = CLOCK_12_RE.match(text)
+    if match_12:
+        hour = _to_24_hour(int(match_12.group("hour")), match_12.group("ampm"))
+        minute = int(match_12.group("minute"))
+        second = 0
+    else:
+        match_24 = CLOCK_24_RE.match(text)
+        if not match_24:
+            return None
+        hour = int(match_24.group("hour"))
+        minute = int(match_24.group("minute"))
+        second = int(match_24.group("second") or 0)
+    try:
+        return now.replace(hour=hour, minute=minute, second=second, microsecond=0)
+    except ValueError as err:
+        raise ValueError(f"invalid time: {text!r}") from err
+
+
+def _build_date_time(match: re.Match[str], year: int) -> datetime:
+    month_name = match.group("month")
+    month = MONTH_NUMBERS.get(month_name.lower())
+    if month is None:
+        raise ValueError(f"unknown month: {month_name!r}")
+    hour = _to_24_hour(int(match.group("hour")), match.group("ampm"))
+    minute = int(match.group("minute") or 0)
+    return datetime(year, month, int(match.group("day")), hour, minute, 0)
+
+
+def _parse_named_date_time(
+    text: str, now: datetime, buffer_seconds: int
+) -> datetime | None:
+    match = DATE_TIME_RE.match(text)
+    if not match:
+        return None
+    day = int(match.group("day"))
+    year_text = match.group("year")
+    buffer = timedelta(seconds=buffer_seconds)
+    if year_text is not None:
+        target = _build_date_time(match, int(year_text)) + buffer
+        if target <= now:
+            raise ValueError(f"reset time {text!r} is already in the past")
+        return target
+    try:
+        candidate = _build_date_time(match, now.year) + buffer
+    except ValueError as err:
+        # Handle Feb 29 when the current year is not a leap year.
+        if match.group("month").lower().startswith("feb") and day == 29:
+            candidate = _build_date_time(match, now.year + 1) + buffer
+        else:
+            raise ValueError(f"invalid reset date: {text!r}") from err
+    if candidate <= now:
+        candidate = _build_date_time(match, now.year + 1) + buffer
+    return candidate
+
+
+def _parse_tz(tz_name: str | None) -> ZoneInfo | None:
+    if not tz_name:
+        return None
+    try:
+        return ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError:
+        return None
+
+
+def _parse_codex_reset(collapsed: str, now: datetime) -> datetime | None:
+    matches = list(LIMIT_BANNER_RE.finditer(collapsed))
+    if not matches:
+        return None
+    when = matches[-1].group("when").strip()
+    dated = _parse_named_date_time(when, now, RESET_BUFFER_SECONDS)
+    if dated is not None:
+        return dated
+    base = _parse_clock_only(when, now)
+    if base is None:
+        raise ValueError(f"could not parse reset time: {when!r}")
+    scheduled = base + timedelta(seconds=RESET_BUFFER_SECONDS)
+    if scheduled <= now:
+        scheduled += timedelta(days=1)
+    return scheduled
+
+
+def _parse_weekday_or_clock(when: str, now: datetime) -> datetime | None:
+    match = CLAUDE_WEEKDAY_TIME_RE.match(when)
+    if not match:
+        return None
+    hour = _to_24_hour(int(match.group("hour")), match.group("ampm"))
+    minute = int(match.group("minute") or 0)
+    buffer = timedelta(seconds=RESET_BUFFER_SECONDS)
+    weekday_text = match.group("weekday")
+    if weekday_text is None:
+        candidate = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        scheduled = candidate + buffer
+        return scheduled if scheduled > now else scheduled + timedelta(days=1)
+    weekday = WEEKDAY_NUMBERS.get(weekday_text.lower())
+    if weekday is None:
+        raise ValueError(f"unknown weekday: {weekday_text!r}")
+    days_ahead = (weekday - now.weekday()) % 7
+    base = (now + timedelta(days=days_ahead)).replace(
+        hour=hour, minute=minute, second=0, microsecond=0
+    )
+    scheduled = base + buffer
+    return scheduled if scheduled > now else scheduled + timedelta(days=7)
+
+
+def _parse_claude_reset(collapsed: str, now: datetime) -> datetime | None:
+    matches = list(CLAUDE_LIMIT_RE.finditer(collapsed))
+    if not matches:
+        return None
+    last = matches[-1]
+    when = last.group("when").strip()
+    tz = _parse_tz(last.group("tz"))
+    local_tz = now.astimezone().tzinfo
+    ref_now = now.astimezone(tz).replace(tzinfo=None) if tz is not None else now
+    scheduled = _parse_named_date_time(when, ref_now, RESET_BUFFER_SECONDS)
+    if scheduled is None:
+        scheduled = _parse_weekday_or_clock(when, ref_now)
+    if scheduled is None:
+        raise ValueError(f"could not parse Claude reset time: {when!r}")
+    if tz is None:
+        return scheduled
+    return scheduled.replace(tzinfo=tz).astimezone(local_tz).replace(tzinfo=None)
+
+
+def _parse_agy_reset(collapsed: str, now: datetime) -> datetime | None:
+    matches = list(AGY_LIMIT_RE.finditer(collapsed))
+    if not matches:
+        return None
+    dur_text = matches[-1].group("dur").strip()
+    total_seconds = sum(
+        int(amount) * UNIT_SECONDS[unit.lower()]
+        for amount, unit in DURATION_PART_RE.findall(dur_text)
+    )
+    if total_seconds <= 0:
+        raise ValueError(f"invalid agy reset duration: {dur_text!r}")
+    return (now + timedelta(seconds=total_seconds + RESET_BUFFER_SECONDS)).replace(
+        microsecond=0
+    )
+
+
+def parse_reset_time(
+    text: str, now: datetime, agent: str = "codex"
+) -> datetime | None:
+    """Return the latest usage-limit reset time in pane text plus the buffer."""
+    collapsed = " ".join(text.split())
+    parsers = {
+        "codex": _parse_codex_reset,
+        "claude": _parse_claude_reset,
+        "agy": _parse_agy_reset,
+    }
+    parser = parsers.get(agent)
+    if parser is None:
+        raise ValueError(f"unsupported agent: {agent!r}")
+    return parser(collapsed, now)
+
+
+def parse_explicit_time(spec: str, now: datetime) -> datetime:
+    """Parse an explicit --at time specification without adding a buffer."""
+    cleaned = spec.strip()
+    iso_match = FULL_ISO_RE.match(cleaned)
+    if iso_match:
+        fmt = (
+            "%Y-%m-%d %H:%M:%S"
+            if iso_match.group("time").count(":") == 2
+            else "%Y-%m-%d %H:%M"
+        )
+        try:
+            target = datetime.strptime(
+                f"{iso_match.group('date')} {iso_match.group('time')}", fmt
+            )
+        except ValueError as err:
+            raise ValueError(f"invalid --at timestamp: {spec!r}") from err
+        if target <= now:
+            raise ValueError(f"--at time {spec!r} must be in the future")
+        return target
+    clock = _parse_clock_only(cleaned, now)
+    if clock is None:
+        raise ValueError(
+            f"invalid --at value {spec!r} "
+            "(expected 'YYYY-MM-DD HH:MM', 'HH:MM', or 'H:MM AM/PM')"
+        )
+    if clock <= now:
+        clock += timedelta(days=1)
+    return clock
+
+
+def socket_from_env(tmux_env: str | None) -> str | None:
+    if not tmux_env:
+        return None
+    sock = tmux_env.split(",", 1)[0].strip()
+    return sock or None
+
+
+def unit_name_for(socket_path: str, pane_id: str) -> str:
+    match = PANE_ID_RE.match(pane_id)
+    if not match:
+        raise ValueError(f"invalid tmux pane id: {pane_id!r}")
+    normalized = os.path.realpath(socket_path)
+    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:8]
+    return f"{UNIT_PREFIX}{match.group(1)}-{digest}"
+
+
+def tmux_base_cmd(tmux_bin: str, socket_path: str | None) -> list[str]:
+    if socket_path:
+        return [tmux_bin, "-S", socket_path]
+    return [tmux_bin]
+
+
+def detect_agent(command: str, agent_tool: str) -> str | None:
+    if agent_tool in SUPPORTED_AGENTS:
+        return agent_tool
+    if command in SUPPORTED_AGENTS:
+        return command
+    if CLAUDE_VERSION_RE.match(command):
+        return "claude"
+    return None
+
+
+def resolve_pane(
+    tmux_bin: str, socket_path: str | None, target: str | None
+) -> PaneInfo:
+    if target is not None and target.startswith("-"):
+        raise ValueError(f"invalid tmux target: {target!r}")
+    cmd = tmux_base_cmd(tmux_bin, socket_path)
+    cmd.extend(["display-message"])
+    if target:
+        cmd.extend(["-t", target])
+    fmt = (
+        "#{pane_id}\t#{pane_current_command}\t#{socket_path}"
+        "\t#{session_name}\t#{pane_pid}\t#{E:@agent_tool}"
+    )
+    cmd.extend(["-p", fmt])
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        detail = res.stderr.strip() or f"tmux exited {res.returncode}"
+        raise RuntimeError(f"could not resolve tmux pane: {detail}")
+    parts = res.stdout.rstrip("\n").split("\t", 5)
+    if len(parts) != 6 or not parts[0]:
+        raise RuntimeError(f"unexpected tmux output: {res.stdout!r}")
+    return PaneInfo(
+        pane_id=parts[0],
+        command=parts[1],
+        socket_path=parts[2],
+        session_name=parts[3],
+        pane_pid=parts[4],
+        agent=detect_agent(parts[1], parts[5]),
+    )
+
+
+def capture_pane_text(tmux_bin: str, pane: PaneInfo) -> str:
+    cmd = tmux_base_cmd(tmux_bin, pane.socket_path)
+    cmd.extend(
+        ["capture-pane", "-t", pane.pane_id, "-p", "-S", f"-{CAPTURE_SCROLLBACK_LINES}"]
+    )
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        detail = res.stderr.strip() or f"tmux exited {res.returncode}"
+        raise RuntimeError(f"could not capture pane {pane.pane_id}: {detail}")
+    return res.stdout
+
+
+def set_pane_continue_at(
+    tmux_bin: str, pane: PaneInfo, label: str | None
+) -> None:
+    cmd = tmux_base_cmd(tmux_bin, pane.socket_path)
+    if label is None:
+        cmd.extend(["set-option", "-p", "-u", "-t", pane.pane_id, "@continue_at"])
+    else:
+        cmd.extend(["set-option", "-p", "-t", pane.pane_id, "@continue_at", label])
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        detail = res.stderr.strip() or f"tmux exited {res.returncode}"
+        print(
+            f"tmux-codex-continue: warning: could not update @continue_at on "
+            f"{pane.pane_id}: {detail}",
+            file=sys.stderr,
+        )
+
+
+def notify_tmux(
+    tmux_bin: str, socket_path: str | None, pane_id: str | None, message: str
+) -> None:
+    cmd = tmux_base_cmd(tmux_bin, socket_path)
+    cmd.extend(["display-message"])
+    if pane_id:
+        cmd.extend(["-t", pane_id])
+    cmd.extend(["-l", "--", message])
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        detail = res.stderr.strip() or f"tmux exited {res.returncode}"
+        print(
+            f"tmux-codex-continue: warning: tmux notification failed: {detail}",
+            file=sys.stderr,
+        )
+
+
+def round_up_to_minute(dt: datetime) -> datetime:
+    if dt.second == 0 and dt.microsecond == 0:
+        return dt
+    return dt.replace(second=0, microsecond=0) + timedelta(minutes=1)
+
+
+def launchd_label_for(unit: str) -> str:
+    return f"local.{unit}"
+
+
+def launchd_domain() -> str:
+    return f"gui/{os.getuid()}"
+
+
+def launchd_plist_path(tools: Tools, unit: str) -> Path:
+    if tools.launch_agents_dir is None:
+        raise RuntimeError("launchd LaunchAgents directory is not configured")
+    return tools.launch_agents_dir / f"{launchd_label_for(unit)}.plist"
+
+
+def _write_atomic_plist(path: Path, data: dict[str, object]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = plistlib.dumps(data, fmt=plistlib.FMT_XML)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=path.parent, prefix=".codex-cont-", suffix=".tmp"
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+        os.replace(tmp_path, path)
+    except OSError:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _read_launchd_interval(plist_path: Path) -> str:
+    try:
+        with plist_path.open("rb") as handle:
+            data = plistlib.load(handle)
+        cal = data.get("StartCalendarInterval")
+    except (OSError, plistlib.InvalidFileException, AttributeError):
+        return "unknown"
+    if not isinstance(cal, dict):
+        return "unknown"
+    try:
+        month = int(cal["Month"])
+        day = int(cal["Day"])
+        hour = int(cal["Hour"])
+        minute = int(cal["Minute"])
+        return f"{month:02d}-{day:02d} {hour:02d}:{minute:02d}"
+    except (KeyError, TypeError, ValueError):
+        return "unknown"
+
+
+def is_timer_active(tools: Tools, unit: str) -> bool:
+    if tools.backend == "launchd":
+        target = f"{launchd_domain()}/{launchd_label_for(unit)}"
+        res = subprocess.run(
+            [tools.scheduler_bin, "print", target],
+            capture_output=True,
+            check=False,
+        )
+        return res.returncode == 0
+    assert tools.systemctl is not None
+    res = subprocess.run(
+        [tools.systemctl, "--user", "is-active", "--quiet", f"{unit}.timer"],
+        check=False,
+    )
+    return res.returncode == 0
+
+
+def timer_next_elapse(tools: Tools, unit: str) -> str:
+    if tools.backend == "launchd":
+        return _read_launchd_interval(launchd_plist_path(tools, unit))
+    assert tools.systemctl is not None
+    res = subprocess.run(
+        [
+            tools.systemctl,
+            "--user",
+            "show",
+            f"{unit}.timer",
+            "-p",
+            "NextElapseUSecRealtime",
+            "--value",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        return "unknown"
+    return res.stdout.strip() or "unknown"
+
+
+def _cancel_launchd_timer(tools: Tools, unit: str, pane: PaneInfo) -> str:
+    plist_path = launchd_plist_path(tools, unit)
+    if not is_timer_active(tools, unit):
+        plist_path.unlink(missing_ok=True)
+        set_pane_continue_at(tools.tmux, pane, None)
+        return f"tmux-codex-continue: no active timer for {pane.pane_id}"
+    # Unload before deleting the plist when canceling from outside the job.
+    target = f"{launchd_domain()}/{launchd_label_for(unit)}"
+    res = subprocess.run(
+        [tools.scheduler_bin, "bootout", target],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        detail = res.stderr.strip() or f"launchctl exited {res.returncode}"
+        raise RuntimeError(f"failed to cancel {launchd_label_for(unit)}: {detail}")
+    plist_path.unlink(missing_ok=True)
+    set_pane_continue_at(tools.tmux, pane, None)
+    return f"tmux-codex-continue: canceled timer for {pane.pane_id}"
+
+
+def cancel_timer(tools: Tools, unit: str, pane: PaneInfo) -> str:
+    if tools.backend == "launchd":
+        return _cancel_launchd_timer(tools, unit, pane)
+    if not is_timer_active(tools, unit):
+        set_pane_continue_at(tools.tmux, pane, None)
+        return f"tmux-codex-continue: no active timer for {pane.pane_id}"
+    assert tools.systemctl is not None
+    res = subprocess.run(
+        [tools.systemctl, "--user", "stop", f"{unit}.timer"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        detail = res.stderr.strip() or f"systemctl exited {res.returncode}"
+        raise RuntimeError(f"failed to cancel {unit}.timer: {detail}")
+    set_pane_continue_at(tools.tmux, pane, None)
+    return f"tmux-codex-continue: canceled timer for {pane.pane_id}"
+
+
+def _list_launchd_timers(tools: Tools) -> str:
+    if tools.launch_agents_dir is None or not tools.launch_agents_dir.exists():
+        return "tmux-codex-continue: no active timers"
+    rows: list[str] = []
+    for path in sorted(tools.launch_agents_dir.glob(f"{LAUNCHD_PREFIX}*.plist")):
+        label = path.stem
+        unit = label.removeprefix("local.")
+        if is_timer_active(tools, unit):
+            rows.append(f"{label}  {_read_launchd_interval(path)}")
+    return "\n".join(rows) if rows else "tmux-codex-continue: no active timers"
+
+
+def show_status(tools: Tools, pane: PaneInfo | None) -> str:
+    if pane is not None:
+        unit = unit_name_for(pane.socket_path, pane.pane_id)
+        if not is_timer_active(tools, unit):
+            return f"tmux-codex-continue: no active timer for {pane.pane_id}"
+        when = timer_next_elapse(tools, unit)
+        name = (
+            launchd_label_for(unit)
+            if tools.backend == "launchd"
+            else f"{unit}.timer"
+        )
+        return f"tmux-codex-continue: {pane.pane_id} scheduled for {when} ({name})"
+    if tools.backend == "launchd":
+        return _list_launchd_timers(tools)
+    assert tools.systemctl is not None
+    res = subprocess.run(
+        [
+            tools.systemctl,
+            "--user",
+            "list-timers",
+            "--all",
+            "--no-legend",
+            "--no-pager",
+            f"{UNIT_PREFIX}*.timer",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        detail = res.stderr.strip() or f"systemctl exited {res.returncode}"
+        raise RuntimeError(f"could not list timers: {detail}")
+    output = res.stdout.strip()
+    return output if output else "tmux-codex-continue: no active timers"
+
+
+def _deliver_args(req: ScheduleRequest) -> list[str]:
+    agent = req.pane.agent or "unknown"
+    return [
+        "--deliver",
+        "--tmux",
+        req.tools.tmux,
+        "--socket",
+        req.pane.socket_path,
+        "--pane",
+        req.pane.pane_id,
+        "--pane-pid",
+        req.pane.pane_pid,
+        "--agent",
+        agent,
+        "--message",
+        req.message,
+    ]
+
+
+def _build_systemd_command(req: ScheduleRequest) -> list[str]:
+    timestamp = req.run_at.strftime("%Y-%m-%d %H:%M:%S")
+    agent = req.pane.agent or "unknown"
+    description = (
+        f"tmux-codex-continue {agent} {req.pane.pane_id} ({req.pane.session_name})"
+    )
+    return [
+        req.tools.scheduler_bin,
+        "--user",
+        "--collect",
+        f"--unit={req.unit}",
+        f"--description={description}",
+        f"--on-calendar={timestamp}",
+        "--timer-property=AccuracySec=1s",
+        str(req.script_path),
+        *_deliver_args(req),
+    ]
+
+
+def _build_launchd_plist(req: ScheduleRequest, plist_path: Path) -> dict[str, object]:
+    label = launchd_label_for(req.unit)
+    prog_args = [
+        sys.executable,
+        str(req.script_path),
+        *_deliver_args(req),
+        "--launchctl",
+        req.tools.scheduler_bin,
+        "--launchd-label",
+        label,
+        "--launchd-plist",
+        str(plist_path),
+    ]
+    return {
+        "Label": label,
+        "ProgramArguments": prog_args,
+        "StartCalendarInterval": {
+            "Month": req.run_at.month,
+            "Day": req.run_at.day,
+            "Hour": req.run_at.hour,
+            "Minute": req.run_at.minute,
+        },
+        "RunAtLoad": False,
+    }
+
+
+def _cleanup_launchd_self(args: argparse.Namespace) -> None:
+    if not args.launchd_label or not args.launchd_plist:
+        return
+    # Remove the plist first because bootout by label can SIGTERM this process.
+    Path(args.launchd_plist).unlink(missing_ok=True)
+    launchctl_bin = args.launchctl or shutil.which("launchctl")
+    if not launchctl_bin:
+        print(
+            "tmux-codex-continue: warning: launchctl not found for cleanup",
+            file=sys.stderr,
+        )
+        return
+    res = subprocess.run(
+        [launchctl_bin, "bootout", f"{launchd_domain()}/{args.launchd_label}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        detail = res.stderr.strip() or f"launchctl exited {res.returncode}"
+        print(
+            f"tmux-codex-continue: warning: launchd cleanup failed: {detail}",
+            file=sys.stderr,
+        )
+
+
+def _send_pane_message(args: argparse.Namespace, pane: PaneInfo) -> int:
+    expected_agents = (args.agent,) if args.agent else SUPPORTED_AGENTS
+    if pane.agent not in expected_agents:
+        want = ", ".join(expected_agents)
+        print(
+            f"tmux-codex-continue: skipped {pane.pane_id}; "
+            f"running {pane.command!r} ({pane.agent}), expected {want}",
+            file=sys.stderr,
+        )
+        return 1
+    base = tmux_base_cmd(args.tmux, pane.socket_path)
+    send_text = subprocess.run(
+        [*base, "send-keys", "-t", pane.pane_id, "-l", "--", args.message],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if send_text.returncode != 0:
+        detail = send_text.stderr.strip() or f"tmux exited {send_text.returncode}"
+        print(
+            f"tmux-codex-continue: failed to send text to {pane.pane_id}: {detail}",
+            file=sys.stderr,
+        )
+        return 1
+    time.sleep(ENTER_DELAY_SECONDS)
+    send_enter = subprocess.run(
+        [*base, "send-keys", "-t", pane.pane_id, "Enter"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if send_enter.returncode != 0:
+        detail = send_enter.stderr.strip() or f"tmux exited {send_enter.returncode}"
+        print(
+            f"tmux-codex-continue: failed to send Enter to {pane.pane_id}: {detail}",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+def deliver_message(args: argparse.Namespace) -> int:
+    try:
+        pane = resolve_pane(args.tmux, args.socket, args.pane)
+        if args.pane_pid is not None and pane.pane_pid != args.pane_pid:
+            print(
+                f"tmux-codex-continue: skipped {pane.pane_id}; "
+                f"pane pid changed ({pane.pane_pid} != {args.pane_pid})",
+                file=sys.stderr,
+            )
+            return 1
+        set_pane_continue_at(args.tmux, pane, None)
+        return _send_pane_message(args, pane)
+    finally:
+        _cleanup_launchd_self(args)
+
+
+def _schedule_launchd(req: ScheduleRequest, dry_run: bool) -> str:
+    plist_path = launchd_plist_path(req.tools, req.unit)
+    label = launchd_label_for(req.unit)
+    plist_data = _build_launchd_plist(req, plist_path)
+    cmd = [req.tools.scheduler_bin, "bootstrap", launchd_domain(), str(plist_path)]
+    stamp = req.run_at.strftime("%Y-%m-%d %H:%M")
+    if dry_run:
+        return (
+            f"dry-run: {req.pane.pane_id} -> {stamp} ({label})\n"
+            f"{shlex.join(cmd)}\n"
+            f"plist: {plist_path}"
+        )
+    _write_atomic_plist(plist_path, plist_data)
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        plist_path.unlink(missing_ok=True)
+        detail = res.stderr.strip() or f"launchctl exited {res.returncode}"
+        raise RuntimeError(f"failed to schedule {label}: {detail}")
+    set_pane_continue_at(req.tools.tmux, req.pane, req.run_at.strftime("%H:%M"))
+    return f"tmux-codex-continue: scheduled {req.pane.pane_id} for {stamp}"
+
+
+def _schedule_systemd(req: ScheduleRequest, dry_run: bool) -> str:
+    cmd = _build_systemd_command(req)
+    stamp = req.run_at.strftime("%Y-%m-%d %H:%M:%S")
+    if dry_run:
+        return (
+            f"dry-run: {req.pane.pane_id} -> {stamp} ({req.unit}.timer)\n"
+            + shlex.join(cmd)
+        )
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        detail = res.stderr.strip() or f"systemd-run exited {res.returncode}"
+        raise RuntimeError(f"failed to schedule timer for {req.pane.pane_id}: {detail}")
+    set_pane_continue_at(req.tools.tmux, req.pane, req.run_at.strftime("%H:%M"))
+    return f"tmux-codex-continue: scheduled {req.pane.pane_id} for {stamp}"
+
+
+def schedule_pane(args: argparse.Namespace, tools: Tools, pane: PaneInfo) -> str:
+    unit = unit_name_for(pane.socket_path, pane.pane_id)
+    if is_timer_active(tools, unit):
+        when = timer_next_elapse(tools, unit)
+        raise RuntimeError(
+            f"timer already scheduled for {pane.pane_id} ({when}); "
+            "run --cancel or --toggle first"
+        )
+    if pane.agent not in SUPPORTED_AGENTS:
+        want = ", ".join(SUPPORTED_AGENTS)
+        raise RuntimeError(
+            f"pane {pane.pane_id} is running {pane.command!r}; expected {want}"
+        )
+    now = datetime.now()
+    if args.at:
+        run_at = parse_explicit_time(args.at, now)
+    else:
+        parsed = parse_reset_time(capture_pane_text(tools.tmux, pane), now, pane.agent)
+        if parsed is None:
+            raise RuntimeError(
+                f"no {pane.agent} usage-limit reset time found in pane {pane.pane_id}; "
+                "pass --at SPEC"
+            )
+        run_at = parsed
+    if tools.backend == "launchd":
+        run_at = round_up_to_minute(run_at)
+    req = ScheduleRequest(
+        script_path=Path(__file__).resolve(),
+        tools=tools,
+        pane=pane,
+        run_at=run_at,
+        message=args.message,
+        unit=unit,
+    )
+    if tools.backend == "launchd":
+        return _schedule_launchd(req, args.dry_run)
+    return _schedule_systemd(req, args.dry_run)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="tmux-codex-continue")
+    parser.add_argument(
+        "target", nargs="?", help="tmux pane id or target (default: current pane)"
+    )
+    parser.add_argument(
+        "--at",
+        metavar="SPEC",
+        help="explicit time ('YYYY-MM-DD HH:MM', 'HH:MM', or 'H:MM AM/PM')",
+    )
+    parser.add_argument(
+        "--message", default=DEFAULT_MESSAGE, help="message to send (default: continue)"
+    )
+    parser.add_argument("--socket", metavar="PATH", help="tmux socket path")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print schedule details without creating a timer",
+    )
+    parser.add_argument(
+        "--notify", action="store_true", help="show result or error in tmux status line"
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--toggle",
+        action="store_true",
+        help="cancel active timer for target, otherwise schedule",
+    )
+    mode.add_argument(
+        "--cancel", action="store_true", help="cancel active timer for target"
+    )
+    mode.add_argument("--status", action="store_true", help="show active timers")
+    mode.add_argument("--deliver", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--tmux", metavar="PATH", help=argparse.SUPPRESS)
+    parser.add_argument("--pane", metavar="ID", help=argparse.SUPPRESS)
+    parser.add_argument("--pane-pid", metavar="PID", help=argparse.SUPPRESS)
+    parser.add_argument("--agent", metavar="AGENT", help=argparse.SUPPRESS)
+    parser.add_argument("--launchctl", metavar="PATH", help=argparse.SUPPRESS)
+    parser.add_argument("--launchd-label", metavar="LABEL", help=argparse.SUPPRESS)
+    parser.add_argument("--launchd-plist", metavar="PATH", help=argparse.SUPPRESS)
+    return parser
+
+
+def resolve_tools(need_tmux: bool) -> Tools:
+    tmux_bin = shutil.which("tmux") or ""
+    if need_tmux and not tmux_bin:
+        raise RuntimeError("tmux not found")
+    if sys.platform == "darwin":
+        launchctl_bin = shutil.which("launchctl")
+        if not launchctl_bin:
+            raise RuntimeError("launchctl is required on macOS")
+        return Tools(
+            backend="launchd",
+            tmux=tmux_bin,
+            scheduler_bin=launchctl_bin,
+            launch_agents_dir=Path.home() / "Library" / "LaunchAgents",
+        )
+    systemd_run_bin = shutil.which("systemd-run")
+    systemctl_bin = shutil.which("systemctl")
+    if not systemd_run_bin or not systemctl_bin:
+        raise RuntimeError(
+            "systemd-run and systemctl (Linux) or launchctl (macOS) are required"
+        )
+    return Tools(
+        backend="systemd",
+        tmux=tmux_bin,
+        scheduler_bin=systemd_run_bin,
+        systemctl=systemctl_bin,
+    )
+
+
+def run_action(
+    args: argparse.Namespace, socket_path: str | None
+) -> tuple[str, str | None, str | None]:
+    tools = resolve_tools(need_tmux=not args.status or args.target is not None)
+    if args.status:
+        if args.target is None:
+            return (show_status(tools, None), socket_path, None)
+        pane = resolve_pane(tools.tmux, socket_path, args.target)
+        return (show_status(tools, pane), pane.socket_path, pane.pane_id)
+    target = args.target or os.environ.get("TMUX_PANE")
+    pane = resolve_pane(tools.tmux, socket_path, target)
+    unit = unit_name_for(pane.socket_path, pane.pane_id)
+    if args.cancel:
+        return (cancel_timer(tools, unit, pane), pane.socket_path, pane.pane_id)
+    if args.toggle and is_timer_active(tools, unit):
+        return (cancel_timer(tools, unit, pane), pane.socket_path, pane.pane_id)
+    return (schedule_pane(args, tools, pane), pane.socket_path, pane.pane_id)
+
+
+def main(argv: list[str]) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.deliver:
+        if not args.tmux or not args.socket or not args.pane:
+            print(
+                "tmux-codex-continue: --deliver requires --tmux, --socket, and --pane",
+                file=sys.stderr,
+            )
+            return 2
+        return deliver_message(args)
+
+    socket_path = args.socket or socket_from_env(os.environ.get("TMUX"))
+    notify_pane = args.target or os.environ.get("TMUX_PANE")
+    tmux_bin = shutil.which("tmux")
+    try:
+        output, resolved_socket, resolved_pane = run_action(args, socket_path)
+    except (RuntimeError, ValueError) as err:
+        msg = f"tmux-codex-continue: {err}"
+        print(msg, file=sys.stderr)
+        if args.notify and tmux_bin:
+            notify_tmux(tmux_bin, socket_path, notify_pane, msg)
+        return 1
+
+    print(output)
+    if args.notify and tmux_bin:
+        notify_tmux(tmux_bin, resolved_socket, resolved_pane, output.splitlines()[0])
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

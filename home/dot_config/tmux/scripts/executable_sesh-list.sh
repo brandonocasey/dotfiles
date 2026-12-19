@@ -4,7 +4,8 @@
 # searches the columns and passes only the name on. The indicator is the
 # agent state, colored like the session tabs: a red ● when any pane needs
 # input, else a yellow ● when any pane waits with background work running,
-# else a green ● when any pane works. The tool is the agents the session runs
+# else a blue ● when any pane has tmux-codex-continue scheduled, else a green ●
+# when any pane works. The tool is the agents the session runs
 # (claude, codex, agy), from tmux.conf's @agent_tool; blank when none. Agent
 # session names start with their project ("web-player#fix-login"), so no
 # project column shows. The name is colored by @session_color and drops a leading port, as in the session tabs; a
@@ -119,6 +120,7 @@ list)
         color[s] = tolower(f[3])
         if (f[4] ~ /D70000/) state[s] = "input"
         else if (f[4] ~ /D7AF00/ && state[s] != "input") state[s] = "background"
+        else if (f[4] ~ /00AFFF/ && state[s] != "input" && state[s] != "background") state[s] = "scheduled"
         else if (f[4] ~ /5FD700/ && state[s] == "") state[s] = "working"
         if (f[6] != "") dir[s] = f[6]
         if (f[5] != "" && !((s, f[5]) in seen)) {
@@ -154,7 +156,7 @@ list)
       if (c ~ /^#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]$/)
         line = sprintf("\033[38;2;%d;%d;%dm%s\033[39m", hex(substr(c, 2, 2)), hex(substr(c, 4, 2)), hex(substr(c, 6, 2)), label)
       row++
-      dot[row] = state[name] == "input" ? "\033[38;5;160m●" : state[name] == "background" ? "\033[38;5;178m●" : state[name] == "working" ? "\033[38;5;76m●" : " "
+      dot[row] = state[name] == "input" ? "\033[38;5;160m●" : state[name] == "background" ? "\033[38;5;178m●" : state[name] == "scheduled" ? "\033[38;5;39m●" : state[name] == "working" ? "\033[38;5;76m●" : " "
       num[row] = id[name]
       if (length(num[row]) > numWidth) numWidth = length(num[row])
       tool[row] = used[name]
