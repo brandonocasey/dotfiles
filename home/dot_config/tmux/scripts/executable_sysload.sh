@@ -1,6 +1,7 @@
 #!/bin/sh
-# tmux status: CPU busy percent over one second (all cores, 0-100), percent of memory in use, and
-# free disk space in GB, on macOS and Linux.
+# tmux status: CPU busy percent over one second (all cores, 0-100), percent of memory in use,
+# free disk space in GB, on macOS and Linux, and on Linux "io": the percent of that second
+# the busiest disk had I/O in flight.
 # Usage: sysload.sh [<pane tty> <pane command>]
 # When the pane runs ssh, it shows "<host> <same stats>" for that host instead. The
 # remote stats come from running this script there over ssh (BatchMode, 3s timeout),
@@ -61,6 +62,7 @@ if [ $((now - ${stamp:-0})) -lt 10 ]; then
   exit 0
 fi
 
+io=
 case $(uname) in
 Darwin)
   # iostat is far lighter than top; its first sample averages since boot, so take the
@@ -72,9 +74,17 @@ Darwin)
   ;;
 *)
   cpu_sample() { awk '/^cpu / {t = 0; for (i = 2; i <= NF; i++) t += $i; print t, $5 + $6}' /proc/stat; }
+  # Field 10 of /sys/block/<disk>/stat is io_ticks: milliseconds the disk had I/O in flight.
+  # loop, ram and zram devices are not physical disks.
+  io_sample() { awk 'FILENAME !~ /\/(loop|ram|zram)/ {print FILENAME, $10}' /sys/block/*/stat 2>/dev/null; }
   a=$(cpu_sample)
+  io_before=$(io_sample)
   sleep 1
   b=$(cpu_sample)
+  io=$(printf '%s\n%s\n' "$io_before" "$(io_sample)" | awk '
+    !($1 in before) {before[$1] = $2; next}
+    {seen = 1; ms = $2 - before[$1]; if (ms > busiest) busiest = ms}
+    END {if (seen) printf "%d", (busiest > 1000 ? 100 : busiest / 10)}')
   cpu=$(echo "$a $b" | awk '{dt = $3 - $1; di = $4 - $2; printf "%d", (dt > 0 ? (dt - di) * 100 / dt : 0)}')
   mem=$(awk '/^MemTotal/ {t = $2} /^MemAvailable/ {a = $2} END {printf "%d", (t - a) * 100 / t}' /proc/meminfo)
   vol=/
@@ -94,6 +104,7 @@ mem_color=$base
 disk_color=$base
 [ "$disk_free_pct" -lt 10 ] && disk_color=$red
 text=$(printf 'c%s%% %sm%s%%%s %s%sG%s' "$cpu" "$mem_color" "$mem" "$base" "$disk_color" "$disk" "$base")
+[ -n "$io" ] && text="$text io$io%"
 mkdir -p "${cache%/*}"
 printf '%s\n%s' "$(date +%s)" "$text" >"$cache.$$" && mv "$cache.$$" "$cache"
 printf '%s' "$text"
