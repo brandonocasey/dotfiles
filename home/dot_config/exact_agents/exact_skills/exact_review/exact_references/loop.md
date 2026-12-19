@@ -65,7 +65,7 @@ setup's skip check is on; a request to review again turns it off. When it holds,
 the writing pass and report `✓ writing already reviewed at <head-sha>`. Fix checks never continue or start the `writing-reviewer`.
 
 Keep the loop state in the store per [store.md](store.md): `pass start --kind full
---base <pinned base>` with each
+--since <pinned base>` (agt 0.50.1 or newer) with each
 reviewer, plus `fix` for fixes; one `pass end --findings -` with the pass's verified and killed findings;
 `resolve <ids> --fixed <sha>` for the fixes; `resolve <id> --not-fixed <reason>` as the
 fix-check reviewer; `resolve --triage question` for held items, and `reply --local`

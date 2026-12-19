@@ -17,7 +17,7 @@ parallel fetches share `FETCH_HEAD`.
   `<merge-base-sha>..<head-sha>` against the MR/PR's own target branch, never an assumed
   default branch: GitLab `diff_refs.base_sha`; GitHub `git merge-base` of `baseRefOid`
   and `headRefOid` after fetching both; Forgejo or Gitea `git merge-base` of the base
-  and head commits from `agt pr view <n>` after fetching both.
+  and head commits from `agt pr show <n>` (agt 0.50.1 or newer) after fetching both.
 - **Branch** (also "branch X against Y"): pin `<merge-base-sha>..<branch-sha>`, where the merge base is
   `git merge-base <newest-default-base> <branch>`; see **Newest default base** in
   [default-branch.md](../../shared/default-branch.md). A user-given base replaces it.
@@ -102,7 +102,7 @@ If the pinned diff is empty, report `empty` and stop.
   is missing, or the command fails.
 - Companion or linked MRs/PRs named in the request or description, as URLs.
 - Whether the authenticated user authored the MR/PR (`own: yes` or `own: no`).
-- Squash merge, as `squash: yes|no|unknown`. `yes`: `agt pr view <n>` has
+- Squash merge, as `squash: yes|no|unknown`. `yes`: `agt pr show <n>` has
   `auto_merge_method` `squash`; GitLab `glab mr view <iid> -F json`
   has `squash_on_merge` true; GitHub `gh repo view <owner>/<repo> --json
   squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed` shows squash as the only

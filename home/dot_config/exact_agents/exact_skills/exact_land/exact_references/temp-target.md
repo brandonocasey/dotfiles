@@ -19,9 +19,9 @@ when kept.
 ## Removal (step 5)
 
 After the merge and source cleanup, move to `<main-checkout>` and remove the
-temporary worktree with `agt worktree remove <path> --yes` from a surviving checkout outside
+temporary worktree with `agt worktree delete <path> --yes` (agt 0.50.1 or newer) from a surviving checkout outside
 that directory (the `worktree` skill's **Blocked removal** applies if it refuses). Do this even when
 the source branch must stay checked out in `<main-checkout>`. Run the
-plan first (`agt worktree remove <path>`, no `--yes`). If the plan's `snapshot_files` is above 0
+plan first (`agt worktree delete <path>`, no `--yes`). If the plan's `snapshot_files` is above 0
 (dirty work) or agt refuses, retain the tree and report its path. Never
 remove a target worktree that existed before this run.

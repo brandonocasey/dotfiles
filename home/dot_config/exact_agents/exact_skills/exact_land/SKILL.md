@@ -117,11 +117,11 @@ defer worktree removal until the preview ends.
 
 - If `IN_WORKTREE`, remove the worktree first — a branch checked out in a live worktree can't be
   deleted. Move your shell to `<main-checkout>` first (not a temporary target worktree), per the
-  `worktree` skill's **Remove** section, which owns that rule. Needs `agt` 0.35.0 ([agt.md](../shared/agt.md)):
+  `worktree` skill's **Remove** section, which owns that rule. Needs `agt` 0.50.1 ([agt.md](../shared/agt.md)):
   ```sh
   cd <main-checkout>
-  agt worktree remove <worktree-path>          # plan: read ignored_lost, copy out what is needed
-  agt worktree remove <worktree-path> --yes
+  agt worktree delete <worktree-path>          # plan: read ignored_lost, copy out what is needed
+  agt worktree delete <worktree-path> --yes
   ```
   Report the backup id it prints. If it refuses, follow the `worktree` skill's **Blocked removal** and **Submodules** sections, keep the branch, and report the refusal.
 - Then, only when `IN_WORKTREE` is true (or `BRANCH` is not checked out anywhere), unset its upstream and delete the landed branch from `<main-checkout>` (it is now an ancestor of `TARGET`, so `-d` is safe and refuses if it somehow is not):

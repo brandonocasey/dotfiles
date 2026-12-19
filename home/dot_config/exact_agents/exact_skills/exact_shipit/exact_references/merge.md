@@ -1,6 +1,6 @@
 # Ship through merge
 
-This needs `agt` 0.40.1 or newer ([agt.md](../../shared/agt.md)).
+This needs `agt` 0.50.1 or newer ([agt.md](../../shared/agt.md)).
 
 `shipit --merge` authorizes shipping, enabling auto-merge, and watching this
 task's MRs/PRs until merged or blocked. `shipit --approve` authorizes approval at
@@ -13,7 +13,7 @@ before any mutation. Ordinary `shipit` still supports that platform.
 
 After shipping, use the last `HEAD_SHA` from `shipit` step 2, after any review fix push.
 Inspect the MR/PR at that head: draft state, fork state, and auto-merge
-configuration. `agt pr view <number>` gives `draft`, `head_sha`, `auto_merge` with
+configuration. `agt pr show <number>` gives `draft`, `head_sha`, `auto_merge` with
 its method, `queue`, and `mergeable`. Keep an existing merge method. Otherwise use the
 user's method or the repository convention, checked against its enabled methods.
 If several methods remain possible, ask for the method before enabling auto-merge.
@@ -41,9 +41,9 @@ MR/PR read back: report `auto_merge`, `auto_merge_method`, and `state`.
 - GitLab: it merges at once when no pipeline is running. agt cannot rebase on
   merge, and refuses `--method merge` when the MR has squash on. For a selected
   rebase, run `glab mr merge <iid> --auto-merge --rebase --sha <HEAD_SHA> --yes`,
-  then read the state back with `agt pr view <iid>`.
+  then read the state back with `agt pr show <iid>`.
 - Forgejo or Gitea: it schedules the merge for when checks succeed, and the PR never reports
-  auto-merge state: read the PR back with `agt pr view <number>`, where `auto_merge` stays `unknown`,
+  auto-merge state: read the PR back with `agt pr show <number>`, where `auto_merge` stays `unknown`,
   and report the schedule as unverified.
 
 Outside the repository's checkout, pass the MR/PR URL as `<number>`. The GitLab
@@ -67,7 +67,7 @@ approval from `--merge`.
 
 Reuse any running CI watch for the same head.
 On Forgejo or Gitea, skip pr-fix: wait on that watch, or start `agt ci wait '#<number>@<HEAD_SHA>'` in the background if none is running, then
-read `agt pr view <number>` for `merged`; a failed check is a blocker to report, not repair.
+read `agt pr show <number>` for `merged`; a failed check is a blocker to report, not repair.
 Otherwise load [pr-fix](../../pr-fix/SKILL.md).
 Limit its inventory to
 the MRs/PRs shipped for this task. Follow its repair limits, watcher, and merge

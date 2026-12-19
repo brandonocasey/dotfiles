@@ -9,7 +9,7 @@ steps, or the output format. Return candidate findings as raw data.
 When the prompt pins a range or a diff path, use exactly that. For a remote target,
 and for each MR/PR on the prompt's `MR/PR` line, read only the title and description
 (`GITLAB_HOST=<host> glab mr view <iid> --repo <project-path>`,
-`gh pr view <n> --repo <owner>/<repo>`, or `agt pr view <n>` / `fj -H <host> pr view <id>`),
+`gh pr view <n> --repo <owner>/<repo>`, or `agt pr show <n>` (agt 0.50.1 or newer) / `fj -H <host> pr view <id>`),
 never comments, discussions, or threads.
 Read no other review reference; remote-target.md is for the main session.
 

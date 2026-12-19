@@ -69,7 +69,7 @@ it `needs review`, never a reason to kill it.
   under `~/.local/state/agents/backups` are **`needs review`** (never auto-pruned;
   backups hold tracked files only since `agt` 0.35.0, though older ones may hold large
   copies); inspect with `agt worktree backups` and remove only named approved entries
-  with `agt worktree backups rm <id> --yes`.
+  with `agt worktree backups delete <id> --yes` (agt 0.50.1 or newer).
 - **App caches:** `~/Library/Caches/<bundle-id>` (macOS) or `~/.cache/<app>` (Linux),
   never offline downloads, logins, profiles, or databases. Check the app is not running
   with `pgrep -fl '[n]ame'`; remove the one directory, not `~/Library/Caches`. If the

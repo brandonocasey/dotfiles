@@ -8,7 +8,7 @@ description: "Clean verified merged worktrees and branches; assess retained work
 `disk-cleanup` also runs this skill as a required step, under the limits in
 [agent-resources.md](../disk-cleanup/references/agent-resources.md).
 
-This needs `agt` 0.44.0 or newer ([agt.md](../shared/agt.md)). `agt cleanup --only worktrees` finds, judges,
+This needs `agt` 0.50.1 or newer ([agt.md](../shared/agt.md)). `agt cleanup --kind worktrees` finds, judges,
 backs up, and removes landed worktrees and branches; this skill adds what it does not do.
 
 Clean only local state proven safe to remove. Use live PR state for GitHub or
@@ -19,7 +19,7 @@ each target was retained. "PR" means a GitHub pull request or GitLab merge reque
 
 - Work locally. Never delete a remote branch, close a pull request, push, force-push, reset, or
   discard files as part of this skill.
-- `agt cleanup --only worktrees` owns the inventory, idle checks (processes and live Claude Code sessions),
+- `agt cleanup --kind worktrees` owns the inventory, idle checks (processes and live Claude Code sessions),
   merge evidence, `git branch -d`/`-D` rules, and worktree removal. It never touches the default
   branch, the main checkout's branch, the current branch, or the worktree holding the current
   directory. Do not redo its checks by hand, and never delete a branch or force-remove a
@@ -40,7 +40,7 @@ each target was retained. "PR" means a GitHub pull request or GitLab merge reque
 - **Review-worktree confirmation**: may remove every worktree whose HEAD exactly matches a remote
   PR head, or is contained in a merged PR's head under the matching rules in
   [forge-edge-cases.md](references/forge-edge-cases.md), including detached worktrees and multiple
-  worktrees for one PR, with `agt worktree remove <path> --yes` for each. It never authorizes
+  worktrees for one PR, with `agt worktree delete <path> --yes` for each. It never authorizes
   deleting local branch refs unless those branches separately qualify.
 - **Named detached-baseline confirmation**: outside review, removal requires explicit approval
   naming the detached path and HEAD, with that commit preserved in the remaining main checkout
@@ -51,7 +51,7 @@ each target was retained. "PR" means a GitHub pull request or GitLab merge reque
   from step 5 never authorizes deletion by itself. Such a branch may be removed only with
   `git branch -D` after the user names that branch and confirms, with the exact tip SHA recorded
   in the report so `git branch <name> <sha>` can restore it. Never remove a worktree on relevance
-  grounds unless `agt worktree remove` accepts it and the user confirms.
+  grounds unless `agt worktree delete` accepts it and the user confirms.
 
 ## Workflow
 
@@ -66,7 +66,7 @@ agt worktree list          # dirty counts, ahead/behind, merged state
 Run the plan, which changes nothing but fetching PR heads into the object store:
 
 ```sh
-agt cleanup --only worktrees --dirty --recent [--all-repos] [--offline]
+agt cleanup --kind worktrees --dirty --recent [--all-repos] [--offline]
 ```
 
 Record the checkout in which the skill is running. Resolve **Local target name** in
@@ -147,10 +147,10 @@ changed since the user approved it. Naming a branch also removes its worktree, b
 delete a checked-out branch. When the user approved the branch but not its worktree, ask before
 this step. With `--all-repos`, run this step inside each repository without
 `--all-repos`, and pass only that repository's approved names. Naming a worktree also deletes its landed
-branch. When the user approved only the worktree, run `agt worktree remove <path> --yes` instead.
+branch. When the user approved only the worktree, run `agt worktree delete <path> --yes` instead.
 
 ```sh
-agt cleanup --only worktrees --dirty --recent [--offline] --yes --worktree <branch-or-path> [--worktree <branch-or-path> ...]
+agt cleanup --kind worktrees --dirty --recent [--offline] --yes --worktree <branch-or-path> [--worktree <branch-or-path> ...]
 ```
 
 It [backs up each worktree](../worktree/references/remove.md), removes it,
@@ -163,12 +163,12 @@ new plan before acting on it.
 Then handle what agt kept, one target at a time, after a fresh recheck of its path, HEAD, and tip:
 
 - For a confirmed review-worktree or detached-baseline row:
-  `agt worktree remove <path> --yes`. If it refuses, follow the `worktree` skill's
+  `agt worktree delete <path> --yes`. If it refuses, follow the `worktree` skill's
   **Blocked removal** section and retain the target.
-- After each `agt worktree remove`, report backup details per
+- After each `agt worktree delete`, report backup details per
   [remove.md](../worktree/references/remove.md).
 - For a user-named closed-without-merge or relevance branch: record the tip SHA. When a worktree
-  has the branch checked out, first run `agt worktree remove <path> --yes`; if it refuses, keep
+  has the branch checked out, first run `agt worktree delete <path> --yes`; if it refuses, keep
   the worktree and the branch and report the refusal. Then
   `git -C <checkout> branch -D -- <branch>`. Name the exception in the report.
   `<checkout>` is one not on the branch, such as the main checkout; if none exists, use the current checkout.

@@ -13,7 +13,7 @@ When the prompt pins a range or a diff path, review exactly that: `git diff
 - **GitLab, GitHub, Forgejo, or Gitea URL** → remote review. Parse host, project path, and MR/PR number:
   GitLab `GITLAB_HOST=<host> glab mr view|diff <iid> --repo <project-path>` (prefix `GITLAB_HOST` when self-hosted);
   GitHub `gh pr view|diff <n> --repo <owner>/<repo>`;
-  Forgejo or Gitea `agt pr view <n>`, or `fj -H <host> pr view <id> [diff]` (check `fj pr view --help` for the ID format).
+  Forgejo or Gitea `agt pr show <n>` (agt 0.50.1 or newer), or `fj -H <host> pr view <id> [diff]` (check `fj pr view --help` for the ID format).
 - **Branch name** → local branch review against **Newest default base** in
   [default-branch.md](../../shared/default-branch.md), unless the user supplied a base.
   Use `git log <base-commit>..<branch>` for commits and

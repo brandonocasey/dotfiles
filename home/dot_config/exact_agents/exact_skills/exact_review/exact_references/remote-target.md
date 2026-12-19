@@ -24,7 +24,7 @@ to threads per [output.md](output.md).
 Remote fetch — Forgejo or Gitea:
 
 ```sh
-agt pr view <n>                 # title, description, state, branches (needs agt 0.37.0 + tea login)
+agt pr show <n>                 # title, description, state, branches (needs agt 0.50.1 + tea login)
 fj -H <host> pr view <id>       # read-only fallback when fj is installed
 fj -H <host> pr view <id> diff
 fj -H <host> pr view <id> comments  # discussion: main session only, never reviewers

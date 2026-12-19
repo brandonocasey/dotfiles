@@ -1,6 +1,6 @@
 ## Watch while CI runs
 
-This needs `agt` 0.10.0 or newer ([agt.md](../../shared/agt.md)).
+This needs `agt` 0.50.1 or newer ([agt.md](../../shared/agt.md)).
 
 When checks are pending, run one deterministic watcher for all selected pull
 requests. Pin each observed head SHA:
@@ -19,9 +19,9 @@ The watcher is read-only and rejects a changed head SHA. It never pushes,
 retries, comments, changes pull request state, or merges.
 `required_checks_passed` describes check state only; apply the preflight in
 [merge.md](merge.md) before any merge. Exit 0 is passed or merged, 1 needs action,
-2 a usage or query error, 3 the `--timeout`.
+2 a usage error, 3 the `--timeout`, 6 a query or runtime error.
 
-Decide by the final `reason`, not the exit code: `action_required` exits 1, or 2 when a query
+Decide by the final `reason`, not the exit code: `action_required` exits 1, or 6 when a query
 error is among the blocked targets.
 
 When the watcher reports `action_required`, inspect the reported state in the

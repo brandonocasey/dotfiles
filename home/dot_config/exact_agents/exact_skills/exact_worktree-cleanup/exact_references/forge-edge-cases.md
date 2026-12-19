@@ -1,6 +1,6 @@
 # Forge edge cases
 
-Read from step 3 of [SKILL.md](../SKILL.md) when a candidate that `agt cleanup --only worktrees` kept involves a fork MR, a PR head
+Read from step 3 of [SKILL.md](../SKILL.md) when a candidate that `agt cleanup --kind worktrees` (agt 0.50.1 or newer) kept involves a fork MR, a PR head
 missing locally, a PR closed without merge, or a worktree that may be a remote-PR review checkout.
 
 ## Fork MRs
@@ -62,7 +62,7 @@ branch or detached state, and clean/active status in the single step 4/5 confirm
 > removes only local worktrees, not remote branches or local branch refs.
 
 Wait for the answer before removing review worktrees (auto-approved merged rows still follow step 4). A `yes` authorizes each clean match
-per the review-worktree confirmation, with `agt worktree remove <path> --yes`, never the current checkout or the target worktree. agt
+per the review-worktree confirmation, with `agt worktree delete <path> --yes`, never the current checkout or the target worktree. agt
 refuses a worktree where another process or Claude Code session runs; keep it and report agt's
 reason. Anything else (`no`, no answer, changed HEAD, dirty worktree, missing PR evidence,
 ambiguous mapping) also means keep the worktree and report why.

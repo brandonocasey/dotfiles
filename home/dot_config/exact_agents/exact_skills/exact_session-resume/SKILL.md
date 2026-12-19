@@ -18,7 +18,7 @@ agt task create <id> --objective <text> --authorization <source> --scope <scope>
 ```
 
 Use `--parent-pr`, `--target-branch`, and `--task-boundary` when those fields
-define where the resumed work belongs; pass those same flags to `agt task update <id> --revision <n>`
+define where the resumed work belongs; pass those same flags to `agt task edit <id> --revision <n>`
 to update an existing record (`create` fails on an existing ID).
 
 Before work, run `agt task show <id>`. Check its repository, worktree, and HEAD
@@ -27,8 +27,8 @@ against the current checkout. Apply recorded corrections. Continue from `next_st
 Update with the revision returned by `show`; stale updates fail:
 
 ```sh
-agt task update <id> --revision <n> --next-step <text>
-agt task update <id> --revision <n> --check-name <check> --check-result <result> \
+agt task edit <id> --revision <n> --next-step <text>
+agt task edit <id> --revision <n> --check-name <check> --check-result <result> \
   --check-code-revision <sha> --check-inputs <inputs> --check-environment <environment>
 ```
 
@@ -79,7 +79,7 @@ correct one action:
    `orchestrator` agent (`orchestrate`), also record its request file
    and starting commit.
 5. Create the task record when none exists. Then run
-   `agt task update <id> --revision <n> --status paused --next-step "Continue per <keep>/handoff.md"`,
+   `agt task edit <id> --revision <n> --status paused --next-step "Continue per <keep>/handoff.md"`,
    with `<keep>` written out in full.
 6. Report what stopped, each handoff, and each agent stopped without one.
 
@@ -96,7 +96,7 @@ correct one action:
 2. Run `show` and validate it as above. Read `<keep>/handoff.md` and
    `<keep>/TODO.md` (when present), keep the same `<task>` name, and restore `TODO.md` to
    `agents/output/<task>/` when `<keep>/TODO.md` exists and the output copy is gone. Then run
-   `agt task update <id> --revision <n> --status active`.
+   `agt task edit <id> --revision <n> --status active`.
 3. Restart the stopped jobs that are still needed.
 4. Never continue an old agent. For each agent not finished, spawn a fresh
    agent of the same role, per `sub-agents`, whose prompt starts: "Continue
@@ -110,7 +110,7 @@ correct one action:
    headless `claude -p` handoff recorded by an older pause.
 5. Continue your own work from the handoff's next step.
 
-These session commands need `agt` 0.18.0 or newer. Follow [agt.md](../shared/agt.md).
+These session commands need `agt` 0.50.1 or newer. Follow [agt.md](../shared/agt.md).
 For old context, run `agt sessions search` without `--query` to update the private incremental index and see scan
 coverage (Codex and Claude history, transcripts, archives, alternate profiles, plus unreadable
 or malformed files). After a deliberate rewrite deep inside a growing log, run `agt sessions search --rebuild`.

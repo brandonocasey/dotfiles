@@ -165,7 +165,7 @@ follow **Merged or landed worktrees** in agent-resources.md. It owns the
   (ahead/behind, upstream gone), and last activity. Offer its dependencies and build
   output as candidates under the rule above. Offer the whole worktree only as
   `needs review`, removable on an approval naming it, through
-  `agt worktree remove <path> --yes`, which backs up tracked files only and keeps the
+  `agt worktree delete <path> --yes` (agt 0.50.1 or newer), which backs up tracked files only and keeps the
   branch (list `untracked_lost` and `ignored_lost` in the preview, and add `--force`
   only when the user approved dropping untracked files).
 - Inventory each worktree's build targets and task scratch separately from the checkout.

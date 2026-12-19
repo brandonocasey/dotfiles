@@ -2,13 +2,14 @@
 
 `agt` is the single CLI for the review store, QA records, tasks, session search, CI waiting and triage,
 worktrees, cleanup, waiting, status, live agents, and issues (`agt review`, `agt qa`, `agt task`, `agt sessions`, `agt ci`,
-`agt worktree`, `agt cleanup`, `agt wait`, `agt status`, `agt check`, `agt ps`, `agt issue`). The skill that points here names
+`agt worktree`, `agt cleanup`, `agt wait`, `agt status`, `agt check` (`run|list|status|clear`), `agt ps`, `agt issue` (`close|reopen|delete`), `agt config` (`show|check`), `agt schema <cmd>`). Piped output is JSON. The skill that points here names
 the minimum version.
 
-From 0.13.0 it also covers PRs/MRs on GitHub and GitLab (`agt pr view|list|create|update|merge|auto-merge`),
+From 0.13.0 it also covers PRs/MRs on GitHub and GitLab (`agt pr show|list|create|edit|close|reopen|comment|ready|merge|auto-merge`),
 branch push and landing checks (`agt branch check [--checks pushed,landable]`), a secret scan that never prints
-values (`agt secrets [PATH...] [--staged]`), a read-only setup check (`agt doctor`), and blocked-session
-events (`agt ps --watch`). Each command's `--help` documents its JSON fields and exit codes.
+values (`agt secrets [PATH...] [--staged]`), a setup check (`agt doctor`; `--fix --yes` repairs it), and blocked-session
+events (`agt ps --watch`: JSON lines `initial`, `change`, then `final` with `reason` `matched` or `timeout`). Each command's `--help` documents its JSON fields and exit codes: 0 ok, 1 negative result, 2 usage, 3 timeout, 4 branch not pushed, 5 merge conflict, 6 runtime error.
+Destructive commands (`review delete`, `qa delete`, `review pass abort`, `review finding kill`, `issue delete`, `task delete`, `check clear`, `worktree delete`, `worktree trust remove`, `worktree backups delete`, `cleanup`) print a plan until `--yes`.
 
 Run `agt --version` once per run. When it fails or prints an older version than the
 stated minimum, run `mise install github:brandonocasey/agt` (it reads the

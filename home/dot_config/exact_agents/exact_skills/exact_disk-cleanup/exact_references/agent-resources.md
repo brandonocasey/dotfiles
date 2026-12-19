@@ -42,24 +42,24 @@ remove; it removes nothing. Read
 so the Skill tool cannot load it. The user's `disk-cleanup` request is the explicit batch-cleanup request. Follow its
 merge-evidence procedure for each repository, narrowed to merged/landed
 worktrees. Skip its relevance, closed-PR, and open-review
-removal paths. `agt worktree remove` backs up each worktree, even when PR evidence qualifies.
+removal paths. `agt worktree delete` (agt 0.50.1 or newer) backs up each worktree, even when PR evidence qualifies.
 Show its step 4 table in the disk-cleanup preview. Its step 4 approves merged
 rows without asking; that does not apply here. Remove a worktree only when the
 approved disk-cleanup batch covers it, and ask once about the rows it does not
 cover, naming each.
 
-- Qualification and idleness checks come from `worktree-cleanup`. `agt worktree remove` snapshots
+- Qualification and idleness checks come from `worktree-cleanup`. `agt worktree delete` snapshots
   the worktree and refuses a busy one. Do not restate or loosen them.
 - Check nested worktrees before deleting an ancestor; process eligible children first and
   retain a parent containing any protected child.
 - Do not delete branch refs in this workflow, and never force-delete one to make cleanup
-  succeed. Never run `agt cleanup --only worktrees --yes` here: it also deletes landed branches.
-  Run `agt cleanup --only worktrees --dirty --recent` (plan only) inside each repository that
+  succeed. Never run `agt cleanup --kind worktrees --yes` here: it also deletes landed branches.
+  Run `agt cleanup --kind worktrees --dirty --recent` (plan only) inside each repository that
   disk-cleanup's own discovery found, never with `--all-repos`; `worktree-cleanup` step 1 owns these flags. Take the worktrees from the `remove` rows
-  the user approved, and remove each with `agt worktree remove <path> --yes`, which keeps the
+  the user approved, and remove each with `agt worktree delete <path> --yes`, which keeps the
   branch. Backups hold tracked files only (agt 0.35.0): list each row's `untracked_lost` and
   `ignored_lost` in the preview, and add `--force` only for a worktree whose untracked files the
-  user approved dropping. `agt cleanup --only worktrees --dirty` drops them the same way.
+  user approved dropping. `agt cleanup --kind worktrees --dirty` drops them the same way.
 
 ### Sessions inactive for at least 30 days
 
@@ -119,6 +119,6 @@ wipe entire profile or shared cache roots. Age alone does not prove a cache file
   remains. Removing a worktree does not authorize deleting its scratch. Never remove shared
   entries until every consumer is accounted for. After approved worktree removal, recheck
   and clean its approved scratch; on failure or new activity, retain it and report why.
-- Remove worktrees with `agt worktree remove <path> --yes`, one at a time, from a surviving
+- Remove worktrees with `agt worktree delete <path> --yes`, one at a time, from a surviving
   checkout; use `worktree` for
   blockers and submodules.

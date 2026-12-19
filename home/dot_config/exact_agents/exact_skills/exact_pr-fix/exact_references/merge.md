@@ -1,6 +1,6 @@
 ## Approve and merge
 
-This needs `agt` 0.40.1 or newer ([agt.md](../../shared/agt.md)).
+This needs `agt` 0.50.1 or newer ([agt.md](../../shared/agt.md)).
 
 Let an enabled auto-merge complete. Merge manually only with `--merge`: when
 auto-merge is off, or enabled but unable to complete. Before a manual merge, run a final read-only preflight at the recorded head SHA: open, not a
@@ -15,11 +15,11 @@ permission blocker.
 
 On GitLab, run the same command; the project's merge method needs no flag, so pass
 `--method squash` only when `squash_on_merge` is true in `glab mr view <iid> -F json`
-(`agt pr view` does not print it; agt refuses `--method merge` then).
+(`agt pr show` does not print it; agt refuses `--method merge` then).
 agt cannot rebase on a GitLab merge. For a selected rebase, run
 `glab mr merge <iid> --auto-merge=false --rebase --sha <HEAD_SHA> --yes`
 (`-R <group/project>` outside the checkout, `GITLAB_HOST=<host>` for a self-hosted GitLab),
-then read the state back with `agt pr view <iid>`. Never omit `--rebase` there.
+then read the state back with `agt pr show <iid>`. Never omit `--rebase` there.
 
 With `--approve`, approve a pull request only when approval is its last
 blocker. Use the commands and limits in the merge reference's

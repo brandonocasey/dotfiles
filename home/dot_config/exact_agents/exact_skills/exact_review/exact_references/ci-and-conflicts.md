@@ -7,7 +7,7 @@ before commits. Load `sub-agents` before CI monitoring or delegation.
 ## Inspect the target
 
 Record the MR/PR URL, source repository, source branch, source SHA, target branch,
-CI results, and mergeability. Use `gh` for GitHub, `glab` for GitLab, and `agt pr view`
+CI results, and mergeability. Use `gh` for GitHub, `glab` for GitLab, and `agt pr show` (agt 0.50.1 or newer)
 / `agt ci wait` for Forgejo or Gitea (on Forgejo/Gitea, report failed checks without
 retrying or repairing). Keep self-hosted GitLab commands scoped to the parsed host.
 

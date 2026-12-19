@@ -24,8 +24,8 @@ This applies only to waits; never add calls during active work to keep the cache
 Apply the global CI rule in AGENTS.md to the task's existing and new runs.
 Watch pending checks in the background while other work continues.
 Pin the current revision. After a merge, apply the global rule to the merged commit on the target branch.
-`agt ci wait` accepts GitHub `OWNER/REPO#PR@SHA`, GitLab `GROUP[/SUBGROUP...]/PROJECT!IID@SHA`, MR/PR URLs, `#PR`/`!IID`, and GitLab pipelines.
-It needs [agt](../../shared/agt.md) 0.10.0 or newer. Forgejo and Gitea take `#PR[@SHA]` from 0.37.0.
+`agt ci wait` accepts GitHub `OWNER/REPO#PR@SHA`, GitLab `GROUP[/SUBGROUP...]/PROJECT!IID@SHA`, MR/PR URLs, GitHub Actions run URLs, `#PR`/`!IID`, and GitLab pipelines (`pipeline:ID` or URL).
+It needs [agt](../../shared/agt.md) 0.50.1 or newer. Forgejo and Gitea take `#PR[@SHA]` from 0.37.0.
 For a push without an MR/PR, watch the commit or its pipeline.
 Use `agt ci wait @SHA` in the repository when its help lists commit targets.
 If the platform or tool cannot watch the run, report the blocker.

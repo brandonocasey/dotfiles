@@ -1,12 +1,12 @@
 ### Restore a removed worktree
 
 Reuse a retained worktree for CI fixes or review feedback. If it was removed
-by `agt worktree remove` or `cleanup`, restore it from its backup (needs `agt` 0.10.0;
+by `agt worktree delete` or `cleanup`, restore it from its backup (needs `agt` 0.50.1;
 [agt.md](../../shared/agt.md)):
 
 ```sh
 agt worktree restore <id>            # the id remove printed
-agt worktree backups                 # find the id; `backups <id>` for one record
+agt worktree backups                 # find the id; `backups show <id>` for one record
 ```
 
 It recreates the worktree at its original path (or `--path`) with its branch

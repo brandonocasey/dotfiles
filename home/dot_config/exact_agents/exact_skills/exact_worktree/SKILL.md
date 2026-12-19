@@ -12,7 +12,7 @@ unset when the target branch is checked out nowhere.
 
 ## Create
 
-Before creating or attaching a worktree (`agt worktree create`, needs `agt` 0.10.0), read [create.md](references/create.md).
+Before creating or attaching a worktree (`agt worktree create`, needs `agt` 0.50.1), read [create.md](references/create.md).
 
 ## Prepare
 
@@ -30,8 +30,8 @@ Before restoring a removed worktree, read [restore.md](references/restore.md).
 ## Remove
 
 Before removing a worktree or branch, read [remove.md](references/remove.md).
-It owns cleanup eligibility, `agt worktree remove`, and removal after push.
+It owns cleanup eligibility, `agt worktree delete`, and removal after push.
 Batch cleanup runs only when the user invokes `worktree-cleanup` or `disk-cleanup`.
 
 Read [removal-checks.md](references/removal-checks.md) only for initialized submodules
-(**Submodules**) or when `agt worktree remove` refuses (**Blocked removal**).
+(**Submodules**) or when `agt worktree delete` refuses (**Blocked removal**).

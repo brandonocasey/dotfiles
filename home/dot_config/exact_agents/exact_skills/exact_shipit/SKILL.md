@@ -70,7 +70,7 @@ If auto-merge cannot be disabled and the user agrees to push, review before the 
 ## 3. Open or update the MR/PR
 
 - Refresh `EXISTING` before creation. Update it instead of creating a duplicate
-  (GitHub: `gh pr create|edit`; GitLab: `glab mr create|update`; Forgejo/Gitea: `agt pr create|update` with `agt` 0.37.0+ and `tea` login).
+  (GitHub: `gh pr create|edit`; GitLab: `glab mr create|update`; Forgejo/Gitea: `agt pr create|edit` with `agt` 0.50.1+ and `tea` login).
   If its base changed during this run, reread it before deciding the target.
 - **Title**: the repo's commit/MR convention — read the repo's AGENTS.md / CLAUDE.md /
   CONTRIBUTING for it. For conventional titles, choose the type with the `commit` skill's

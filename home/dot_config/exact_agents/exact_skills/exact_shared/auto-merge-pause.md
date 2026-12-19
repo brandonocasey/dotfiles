@@ -4,7 +4,7 @@ Applies when a task will push to the branch of an MR/PR that has auto-merge on,
 in any workflow: `shipit`, `pr-fix`, review `--fix`, or CI repairs. Otherwise CI can
 merge a head that is still being changed, reviewed, or repaired.
 
-These steps need `agt` 0.40.1 or newer ([agt.md](agt.md)).
+These steps need `agt` 0.50.1 or newer ([agt.md](agt.md)).
 
 ## Pause
 
@@ -15,7 +15,7 @@ Cover every MR/PR the push updates, including submodule MRs/PRs.
 ## Queued MR/PR
 
 First, check whether the MR/PR is in a merge queue or merge train:
-`agt pr view <number>`. A non-null `queue` means queued (the GitHub merge
+`agt pr show <number>`. A non-null `queue` means queued (the GitHub merge
 queue entry state or the GitLab merge train state).
 
 If it is queued, skip the steps below, leave it untouched, and never push to its
@@ -27,7 +27,7 @@ originals and report them. Ship the new branch as a new MR/PR. This covers
 
 ## Pause steps
 
-1. Record the merge method from the same `agt pr view <number>` output:
+1. Record the merge method from the same `agt pr show <number>` output:
    `auto_merge` and `auto_merge_method` (`merge`, `squash`, or `rebase`).
    `auto_merge` `off` means there is nothing to pause; `unknown` (Forgejo, Gitea)
    means run step 2 anyway.

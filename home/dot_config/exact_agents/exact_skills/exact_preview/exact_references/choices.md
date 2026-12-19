@@ -75,7 +75,7 @@ Each event carries `answers`, keyed by question ID, with the chosen option `ids`
 
 For a `more` response, or for the next round, update the same config file with valid questions and stable IDs. The running server validates the edit and keeps the same URL. Picks whose IDs remain are kept. An invalid config edit leaves the last valid gallery active; correct the file without restarting the server.
 
-Apply selections, notes, and requests for more options to the active task. Record each response's option IDs, rejections, notes, and resulting correction in the task record, so a resumed session keeps them: create the record first when none exists, then `agt task update <id> --revision <n> --correction <text>`, per `session-resume`. Continue the requested work after each response.
+Apply selections, notes, and requests for more options to the active task. Record each response's option IDs, rejections, notes, and resulting correction in the task record, so a resumed session keeps them: create the record first when none exists, then `agt task edit <id> --revision <n> --correction <text>`, per `session-resume` (agt 0.50.1 or newer). Continue the requested work after each response.
 
 ## Stop
 

@@ -53,9 +53,9 @@ other parts.
    owned files, acceptance criteria, and scoped checks for each part.
    Use at most 4 parts; merge the smallest parts when the plan has more.
 2. Pick one base commit. Create one worktree per part yourself, per
-   `worktree/SKILL.md`: `agt worktree create <task>-<n> --base <base> --prepare --background`.
+   `worktree/SKILL.md`: `agt worktree create <task>-<n> --from <base> --prepare --background` (agt 0.50.1 or newer).
    Collect each with `agt worktree prepare --wait <worktree>`, in the background, before spawning into it.
-   If prepare fails or times out (exit 1 or 3), do not spawn into that part; report the worktree and its prepare log as blocked.
+   If prepare fails or times out (exit 6 or 3), do not spawn into that part; report the worktree and its prepare log as blocked.
 
 ### Stages (per part, in its own worktree)
 

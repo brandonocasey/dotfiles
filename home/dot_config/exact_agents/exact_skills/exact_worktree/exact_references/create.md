@@ -1,29 +1,29 @@
 ## Create
 
-Use `agt` 0.10.0 or newer; [agt.md](../../shared/agt.md) installs it. When agt is still missing
+Use `agt` 0.50.1 or newer; [agt.md](../../shared/agt.md) installs it. When agt is still missing
 or older after that install step, skip agt.md's stop-and-report and use **Without agt** below.
 
 For a separate task that depends on an unmerged MR/PR, first read
 [dependent-branches.md](../../shared/dependent-branches.md). Use its parent base
-(`--base <parent-commit>`) and record the child target and task boundary.
-For a branch that exists only on origin, pass no `--base`; agt checks it out as a local
-tracking branch. For an independent new branch, pass no `--base`: agt starts it at the newest
+(`--from <parent-commit>`) and record the child target and task boundary.
+For a branch that exists only on origin, pass no `--from`; agt checks it out as a local
+tracking branch. For an independent new branch, pass no `--from`: agt starts it at the newest
 default base (remote defaults and the local default branch, compared by ancestry). When the JSON
 reports `base.diverged` (candidates that disagree), report the candidates to the user.
 
 agt then fast-forwards the local default branch and reports `local_default`. For `updated`,
 report one line: the branch and how many commits it moved. Report each `warnings` entry in the
 final report as `⚠ <warning>`, with `behind` and any `retry` command. When the JSON has no
-`warnings` field, agt predates this step: after a new branch without `--base`, fast-forward per
+`warnings` field, agt predates this step: after a new branch without `--from`, fast-forward per
 [ff-local-target.md](../../shared/ff-local-target.md) instead.
 
 ```sh
-agt worktree create <branch> [--base <commit-ish>] [--prepare] [--background]
+agt worktree create <branch> [--from <commit-ish>] [--prepare] [--background]
 ```
 
 It prints JSON with the worktree `path`. Work in that path for the whole task. Check the JSON:
 a remote branch shows `tracking: origin/<branch>`. A `base` field means agt made a new branch;
-when a remote branch was expected, remove what agt made (`agt worktree remove <path> --yes`,
+when a remote branch was expected, remove what agt made (`agt worktree delete <path> --yes`,
 then delete the branch) and report. `branch -d` fails when local main is behind the base. Check
 that the branch tip still equals the commit agt reported as `base`, then run
 `git -C <main-checkout> branch -D <branch>`; if the tip moved, keep the branch and report it. For `reused: true` on an expected

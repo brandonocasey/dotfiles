@@ -1,6 +1,6 @@
 # Removal checks
 
-`agt worktree remove` (see [remove.md](remove.md)) runs these checks itself and
+`agt worktree delete` (agt 0.50.1 or newer; see [remove.md](remove.md)) runs these checks itself and
 prints a refusal in its plan. Never bypass a refusal with
 `git worktree remove --force`.
 

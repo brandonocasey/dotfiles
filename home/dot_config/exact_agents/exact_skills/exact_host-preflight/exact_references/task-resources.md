@@ -9,7 +9,7 @@ Put new disposable resources in the Scratch path from AGENTS.md
 **Directories**, where `<task>` is a unique task name. Keep logs, temporary
 helpers, generated preview assets, and intermediate results there. When a task
 works on a worktree, use that worktree's scratch, not the main checkout's or
-`~/.cache/agents/scratch/`: `agt worktree remove` then deletes it with the worktree.
+`~/.cache/agents/scratch/`: `agt worktree delete` (agt 0.50.1 or newer) then deletes it with the worktree.
 
 Before using `.cache/agents/scratch/`, verify that the candidate path is ignored
 (`git check-ignore -v <candidate-path>`) and that no files under it are tracked. The
@@ -62,7 +62,7 @@ Claude Desktop consent: `xcrun simctl` (`install`, `launch`, `io <udid> screensh
 simulator tool only when the user wants the live panel; its first use of each device asks the
 user, so pass the same UDID as `device` and attach only on request. Never install onto, boot, or shut down a simulator
 another worktree owns, and leave the user's own devices alone. If the script reports the base
-missing or booted, ask before shutting anything down. `agt worktree remove` and `agt cleanup`
+missing or booted, ask before shutting anything down. `agt worktree delete` and `agt cleanup`
 run `ios-sim rm` through the global remove hook in `~/.config/agt/config.toml`; run it yourself
 only to drop a simulator while keeping its worktree.
 
@@ -112,7 +112,7 @@ while the user is using it.
 
 When removing a worktree, its remaining disposable `.cache/agents/scratch/` contents go with
 it, but directory removal does not stop processes. Remove it with
-`agt worktree remove`, which backs up the worktree's commits and tracked changes, refuses while
+`agt worktree delete`, which backs up the worktree's commits and tracked changes, refuses while
 untracked files exist (drop them with `--force` only when the user agrees they are disposable; the
 plan with `--force` lists them as `untracked_lost`), and deletes its ignored files, listing the ones no build
 recreates (`.env*`, credentials, notes) as `ignored_lost`.

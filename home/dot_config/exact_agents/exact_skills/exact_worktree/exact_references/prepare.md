@@ -15,7 +15,7 @@ When `agt worktree create --help` lists `--background`, agt does this for you:
 - Only after a `--background` create, before the first check or commit that needs setup, run
   `agt worktree prepare --wait <path>` as a background command. It prints the setup report.
   `no background setup` means none was started: run `agt worktree prepare <path>` instead. Exit 3
-  means setup still runs after `--timeout` seconds (default 270): run it again. Another exit 1 means
+  means setup still runs after `--timeout` seconds (default 270): run it again. Another exit 6 means
   a step or hook failed: treat it as a failed Prepare.
 - `create` and `remove` hooks come from `[worktree.hooks]` in `~/.config/agt/config.toml` or the
   main checkout's `.config/agt.toml`; a repository key replaces the global one. `create` hooks run
@@ -31,10 +31,10 @@ When `agt worktree create --help` lists `--background`, agt does this for you:
 
 - When the repo documents its own worktree setup (the repo's agent
   instructions and the files they link, CONTRIBUTING, README), run that. Otherwise
-  run `agt worktree prepare [<path>]` (needs `agt` 0.10.0; [agt.md](../../shared/agt.md)). It runs
+  run `agt worktree prepare [<path>]` (needs `agt` 0.50.1; [agt.md](../../shared/agt.md)). It runs
   `mise install` when the repo pins tools, then one frozen-lockfile install per
   lockfile in the worktree root (npm, pnpm, yarn, bun, uv, poetry, cargo, go).
-  Each step reports its command, `exit`, and `log`; it exits 1 when a step fails.
+  Each step reports its command, `exit`, and `log`; it exits 6 when a step fails.
 - Never symlink dependency directories from another checkout. Workspace links
   then resolve into that checkout. agt never does.
 - Only when a node install failed and its report has `clone_available: true` (the main

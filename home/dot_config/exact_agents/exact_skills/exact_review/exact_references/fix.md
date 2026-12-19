@@ -7,7 +7,7 @@ Own work skips the `--fix` gate, whether auto-triggered or user-requested:
 - a local branch or commit whose commits all have the author email from
   `git config user.email`;
 - an MR/PR whose author is the authenticated user (`gh api user --jq .login`,
-  `GITLAB_HOST=<host> glab api user`'s `username`, or `tea whoami` / `agt pr view <n>`
+  `GITLAB_HOST=<host> glab api user`'s `username`, or `tea whoami` / `agt pr show <n>` (agt 0.50.1 or newer)
   on Forgejo or Gitea, compared with the MR/PR author).
 
 For own work, apply verified fixes at once per step 4. Retest them per **Retest** in
@@ -87,7 +87,7 @@ Read [ci-and-conflicts.md](ci-and-conflicts.md) before these repairs.
 - **Local branch or commit**: do not create a review- or fix-specific branch when the
   reviewed branch can take the fixes. For a local branch, commit the fixes onto it in its
   own worktree, keeping the selected range store target, unless another agent or session
-  is working in that worktree (`git worktree list`, `agt worktree remove` plan's process
+  is working in that worktree (`git worktree list`, `agt worktree delete` plan's process
   check). Only then, or for a commit or the default branch (no task branch exists), create
   a fix branch per the `worktree` skill, preserving the original branch and checkout, and
   report it. A detached review worktree attaches to the branch only when the branch is

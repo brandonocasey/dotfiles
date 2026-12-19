@@ -7,7 +7,7 @@ and output field. This file names what the review skill uses.
 
 ## Availability
 
-These rules need `agt` 0.49.0 or newer. Follow [agt.md](../../shared/agt.md).
+These rules need `agt` 0.50.1 or newer. Follow [agt.md](../../shared/agt.md).
 
 ## Commands
 
@@ -48,12 +48,12 @@ in this store) still need `--target <key>`.
 
 | When | Command |
 |---|---|
-| Before the run's first code reviewer starts | `pass start --kind full --base <base> --reviewers - --task-type <type> --risk <tier> --implementer <model>` (no `--run`: it starts the run); prints the run ID and pass `c1p0`. The array holds a `fix` entry when the review may fix (see below), and the `writing-reviewer` that starts with it (use the next `r<n>` ID, e.g. `r2`, never `w1`). `<type>` is `design`, `bug`, `feature`, `fix`, or `other`; `<tier>` is setup's risk tier; `<model>` wrote the change (`user` for the user's own work). Omit a flag whose value you cannot tell from the request or the commits: the run keeps the first pass's values for good. Later passes may add `--risk` and omit the rest |
-| Before later reviewers start | `pass start --run <run> --kind full\|fix-check --base <base> --reviewers -` |
-| Before the run's final `writing-reviewer` starts ([loop.md](loop.md) **Writing pass**) | `pass start --run <run> --kind full --review writing --base <base> --reviewers -`, with that reviewer and `fix`. `--review` names the pass; a pass without it is the `code` review. Only `code` passes count in `reviewed`, `reviews_at_head`, and `unreviewed_commits` |
+| Before the run's first code reviewer starts | `pass start --kind full --since <base> --reviewers - --task-type <type> --risk <tier> --implementer <model>` (no `--run`: it starts the run); prints the run ID and pass `c1p0`. The array holds a `fix` entry when the review may fix (see below), and the `writing-reviewer` that starts with it (use the next `r<n>` ID, e.g. `r2`, never `w1`). `<type>` is `design`, `bug`, `feature`, `fix`, or `other`; `<tier>` is setup's risk tier; `<model>` wrote the change (`user` for the user's own work). Omit a flag whose value you cannot tell from the request or the commits: the run keeps the first pass's values for good. Later passes may add `--risk` and omit the rest |
+| Before later reviewers start | `pass start --run <run> --kind full\|fix-check --since <base> --reviewers -` |
+| Before the run's final `writing-reviewer` starts ([loop.md](loop.md) **Writing pass**) | `pass start --run <run> --kind full --review writing --since <base> --reviewers -`, with that reviewer and `fix`. `--review` names the pass; a pass without it is the `code` review. Only `code` passes count in `reviewed`, `reviews_at_head`, and `unreviewed_commits` |
 | Whether the writing review ran | `status --review writing`, with the target flag: `reviewed` and `unreviewed_commits` for writing passes only |
 | After re-verifying the pass's findings | `pass end --run <run> --pass <pass> --findings - --reviewer <id>`: every finding of the pass, surviving and killed, in one array; a finding of another reviewer adds `"reviewer": "<id>"`; `[]` for none; with reviewer usage, send `{"findings": [...], "usage": [...]}` instead (**Usage input**) |
-| Kill a finding that re-verification refutes | `finding kill <id> --reason <text>` |
+| Kill a finding that re-verification refutes | `finding kill <id> --reason <text> --yes` |
 | Fixes applied | `resolve <id>... --fixed <sha> --reviewer <run>.<pass>.fix`: replies `✅ Fixed in <sha> <subject>.` and resolves each |
 | The user declines a finding, or it proves wrong after it was posted | `resolve <id> --rejected "<reason>"` with the main session's `--model`, `--effort`, `--harness` and `--harness-version`: replies `Won't fix: <reason>.` and resolves; the record counts it as rejected, not fixed; a finding not yet posted stays unposted |
 | Fix check says not fixed | `resolve <id> --not-fixed "<reason>" --reviewer <run>.<pass>.<id>`: replies and reopens |
@@ -64,7 +64,7 @@ in this store) still need `--target <key>`.
 | Approve (`--approve`, [approve-merge.md](approve-merge.md)) | `publish --approve`, `--formal` only on request; see approve-merge.md step 4 |
 | After the run's last fix commit | `run end --run <run>`, plus `--usage -` with the main session's usage when known; records HEAD as reviewed and prints `status` and `spent`, so skip a separate `status` call |
 
-Always pass `--base` to every full pass (`pass start --kind full`, also for the second cycle): the pinned range's start (`<review_from>` for
+Always pass `--since` to every full pass (`pass start --kind full`, also for the second cycle): the pinned range's start (`<review_from>` for
 an end-point review), `HEAD` for a working-diff target, or the pinned merge-base for an
 MR/PR. Without it every branch commit counts as reviewed. For a commit or range target,
 also pass `--head HEAD` (the fix head) to every `pass start` after the first full

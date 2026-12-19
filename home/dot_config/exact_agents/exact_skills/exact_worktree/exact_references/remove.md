@@ -1,6 +1,6 @@
 ## Remove
 
-This needs `agt` 0.35.0 or newer. Follow [agt.md](../../shared/agt.md).
+This needs `agt` 0.50.1 or newer. Follow [agt.md](../../shared/agt.md).
 
 Keep worktrees and branches for open MRs/PRs unless the user requests cleanup.
 Exception: remove a review worktree this review created when the review ends,
@@ -11,7 +11,7 @@ Remove a task worktree after merge or closure, or on explicit cleanup. Never
 remove the main checkout, a locked worktree, or one another task uses. Report
 retained paths and reasons or the removed path.
 
-`agt worktree remove` backs the worktree up before it removes it, so modified
+`agt worktree delete` backs the worktree up before it removes it, so modified
 tracked work is kept. Untracked and ignored files are not backed up: it refuses
 while untracked files exist, naming them; commit or delete them, or pass
 `--force` to drop them, and only when the user agrees they are disposable. The
@@ -27,8 +27,8 @@ read the plan, and remove:
 
 ```sh
 cd <main-checkout>
-agt worktree remove <worktree-path>          # plan only: refusals, nothing changes
-agt worktree remove <worktree-path> --yes
+agt worktree delete <worktree-path>          # plan only: refusals, nothing changes
+agt worktree delete <worktree-path> --yes
 ```
 
 - When the plan refuses removal, follow **Blocked removal** in [removal-checks.md](removal-checks.md)
@@ -43,7 +43,7 @@ agt worktree remove <worktree-path> --yes
 - When both `head_on_local_branch` and `head_on_remote_branch` are false,
   report the HEAD commit ID and any warning from agt.
   Git can garbage-collect commits that no ref keeps.
-  For older backups, report the ref if `agt worktree backups <id>` shows one.
+  For older backups, report the ref if `agt worktree backups show <id>` shows one.
 - It never deletes the branch. Delete a local branch only through **Remove after
   push** below, `land`'s merged branch checks, the wrong-base cleanup in
   [create.md](create.md), or the `-D` exceptions in `review`

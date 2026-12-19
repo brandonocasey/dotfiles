@@ -35,7 +35,7 @@ Run this step last: after step 5's fix loop when `--fix` applies, otherwise afte
    A new head needs a new confirmation. With full auto, skip this question: the
    request is the confirmation.
 3. **Ready**: if the MR/PR is a draft, mark it ready and read the state back.
-   - `agt pr update <number> --draft=false`; check `draft` in `agt pr view <number>`.
+   - `agt pr edit <number> --draft=false` (agt 0.50.1 or newer); check `draft` in `agt pr show <number>`.
    - Outside the checkout, pass the MR/PR URL as `<number>`, as in [merge.md](../../shipit/references/merge.md). If it stays a draft, skip
      steps 5–6 and report it as a blocker.
 4. **Approve** (`--approve`): run `agt review publish --approve` on the review's store
@@ -71,7 +71,7 @@ Run this step last: after step 5's fix loop when `--fix` applies, otherwise afte
    `host-preflight/references/task-resources.md`, from `<main-checkout>`, keeping
    any active post-merge CI watch started under step 6.
    - Remove the review worktree and any other clean worktree on the source branch,
-     including one that existed before this review. Run `agt worktree remove <path>` (the
+     including one that existed before this review. Run `agt worktree delete <path>` (the
      plan, no `--yes`) first. Keep a locked worktree, one whose plan's `snapshot_files` is
      above 0 (dirty work), and one agt refuses, and report it.
    - Delete the local source branch per **Remove after push**. If the remote branch

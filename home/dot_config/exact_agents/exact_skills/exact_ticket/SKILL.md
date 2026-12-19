@@ -137,7 +137,7 @@ review finding, a check failure the change did not cause, or a new problem.
   `agt issue create --tracker <owner/repo> --title <title> --body -`.
   Put its `local-` key in the `Separately:` line or the report.
 - Push it only after the user agrees, per step 4: pending check, dry-run, push.
-- When the user declines, drop it with `agt issue discard <key>` (agt 0.25.0 or newer).
+- When the user declines, drop it with `agt issue delete <key> --yes` (agt 0.50.1 or newer).
   On an older agt, leave it queued and report its key.
 - Without `agt` or a matching tracker, suggest `gh issue create`,
   `glab issue create`, or `tea issue create` / `fj` instead (step 4 names the tools).
