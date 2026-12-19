@@ -7,9 +7,12 @@ Exception: remove a review worktree this review created when the review ends,
 even for an open MR/PR, unless the review installed dependencies in it or an
 active CI watch can still require authorized repairs.
 
-Remove a task worktree after merge or closure, or on explicit cleanup. Never
-remove the main checkout, a locked worktree, or one another task uses. Report
-retained paths and reasons or the removed path.
+**Always remove a task worktree and its local branch once its MR/PR merges or
+closes**, in the same turn you see the merge, without asking, or on explicit
+cleanup. Scratch or build output inside it is no reason to keep it. When a
+sub-agent ran in it and could not remove it, the main session removes it after
+that sub-agent exits. Never remove the main checkout, a locked worktree, or one
+another task uses. Report retained paths and reasons or the removed path.
 
 `agt worktree delete` backs the worktree up before it removes it, so modified
 tracked work is kept. Untracked and ignored files are not backed up: it refuses

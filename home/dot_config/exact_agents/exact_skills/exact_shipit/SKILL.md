@@ -98,8 +98,9 @@ Before finishing the requested shipping scope: [finish-scope.md](references/fini
 
 When the task started servers, browsers, devices, or files outside scratch, follow
 [task-resources.md](../host-preflight/references/task-resources.md),
-except keep a running CI watch from step 4. Retain or remove the worktree per
-the `worktree` skill's **Remove** section. If `IN_WORKTREE` is false, leave the
+except keep a running CI watch from step 4. Once the MR/PR has merged or
+closed, always remove the worktree and its local branch per the `worktree`
+skill's **Remove** section, without asking. If `IN_WORKTREE` is false, leave the
 main checkout and its branch in place. Report retained paths and reasons.
 
 ## 6. Report

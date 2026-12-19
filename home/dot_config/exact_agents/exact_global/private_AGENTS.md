@@ -21,7 +21,8 @@
 - When compacting, keep the full list of changed files, the test and check commands, and scratch file paths.
 - Change existing files with targeted edits; rewrite a whole file only when it is new or almost entirely replaced. Read a code file over ~200 lines whole only when you need most of it.
 - Shell: never write `echo ===` or any other unquoted word starting with `=`; zsh expands it as a path and the call fails. Print separators with `printf -- '--- %s\n' name`. Never append `; echo $?` or `; echo rc=$?`; the tool already reports the exit code. Write `${B}:refs/...` and quote refspecs.
-- Never delete task scratch or output dirs yourself; `agt cleanup` removes scratch after 30 days untouched and output after 7. When I ask you to delete one, use literal paths or `find <dir> -delete`, never `rm` on a variable or glob.
+- **Always remove a task's worktree and local branch once its MR/PR merges or closes**, without asking, per `worktree/references/remove.md`; never keep a merged one "to be safe" or leave it for `agt cleanup`.
+- Never delete task scratch or output dirs yourself, except inside a worktree removed per the rule above; `agt cleanup` removes scratch after 30 days untouched and output after 7. When I ask you to delete one, use literal paths or `find <dir> -delete`, never `rm` on a variable or glob.
 - Run `chezmoi apply` as a standalone command, never chained. Run MR/PR approve and merge as separate commands.
 - Edit a chezmoi-managed file (most under `~/.claude`, `~/.codex`, `~/.config`, and `~/.local/bin`) through the source that `chezmoi source-path <file>` prints. Before editing a source, read `~/.claude/rules/chezmoi-source.md` unless it is in context, and for a hook or guard also `matchers-and-guards.md` there.
 - To find a past session, run `agt sessions search` first.
