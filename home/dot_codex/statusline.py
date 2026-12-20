@@ -556,9 +556,7 @@ def _lsof_server_entries():
 
 
 def _path_matches(path, root, thread_id):
-    return (thread_id and thread_id in path.parts) or (
-        root != HOME and root != Path("/") and (path == root or root in path.parents)
-    )
+    return bool(thread_id) and thread_id in path.parts
 
 
 def _format_server_ports(entries, root, thread_id, ip):
@@ -571,10 +569,8 @@ def _format_server_ports(entries, root, thread_id, ip):
                 ports[port] = ip
             elif host in ("127.0.0.1", "[::1]"):
                 ports.setdefault(port, "localhost")
-    if not ports:
-        return [text(ip, "cyan"), "|"] if ip else []
     ordered = sorted(ports.items(), key=lambda pair: int(pair[0]))
-    result = []
+    result = [text(ip, "cyan"), "|"] if ip else []
     for port, host in ordered[:MAX_SERVER_PORTS]:
         address = f"{host}:{port}"
         result.extend([link("http://" + address, text(address, "cyan")), "|"])
