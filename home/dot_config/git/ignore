@@ -49,3 +49,6 @@ node_modules/
 .playwright-mcp/
 
 **/.claude/.cc-writes/
+
+# Temp files git leaves behind when an external merge driver (mergiraf) is killed mid-merge
+/.merge_file_*
