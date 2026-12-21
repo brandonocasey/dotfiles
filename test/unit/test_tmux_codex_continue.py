@@ -148,11 +148,16 @@ class ParseAndArgTests(unittest.TestCase):
 
     def test_parse_claude_reset_variants_and_dst(self) -> None:
         now = datetime(2026, 12, 19, 10, 0, 0)
+        ny_expected = (
+            datetime(2026, 12, 19, 17, 1, 0, tzinfo=ZoneInfo("America/New_York"))
+            .astimezone()
+            .replace(tzinfo=None)
+        )
         cases = [
             (
                 "You've hit your session limit · resets 5pm (America/New_York)",
                 now,
-                datetime(2026, 12, 19, 17, 1, 0),
+                ny_expected,
             ),
             (
                 "You've hit your limit · resets at 5pm",
@@ -343,9 +348,7 @@ class TmuxIntegrationTests(unittest.TestCase):
         self.addCleanup(self._kill_server)
 
         self.out_file = self.tmp / "received.txt"
-        self.fake_codex = self.tmp / "codex"
-        shutil.copy2("/bin/cat", self.fake_codex)
-        self.fake_codex.chmod(self.fake_codex.stat().st_mode | stat.S_IXUSR)
+        self.fake_codex = self._make_fake_agent("codex")
         subprocess.run(
             [
                 TMUX,
@@ -359,7 +362,9 @@ class TmuxIntegrationTests(unittest.TestCase):
                 "/bin/sh",
                 "-c",
                 f"printf 'You’ve hit your usage limit. Try again\\nat 11:59 PM.\\n'; "
-                f"exec '{self.fake_codex}' > '{self.out_file}'",
+                f"exec '{self.fake_codex}' -c "
+                '\'while IFS= read -r line; do printf "%s\\n" "$line"; done\' '
+                f"> '{self.out_file}'",
             ],
             check=True,
         )
@@ -399,12 +404,23 @@ class TmuxIntegrationTests(unittest.TestCase):
         )
         return res.stdout.strip()
 
+    def _make_fake_agent(self, name: str) -> Path:
+        # Copy /bin/sh rather than /bin/cat: uutils coreutils dispatches on
+        # argv[0] and exits on unknown names like "codex" or "agy".
+        fake = self.tmp / name
+        shutil.copy2("/bin/sh", fake)
+        fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+        return fake
+
     def _wait_cmd(self, pane: str, want: str) -> None:
         deadline = time.time() + 3
+        last = ""
         while time.time() < deadline:
-            if self._pane_fmt(pane, "#{pane_current_command}") == want:
+            last = self._pane_fmt(pane, "#{pane_current_command}")
+            if last == want:
                 return
             time.sleep(0.1)
+        self.fail(f"pane {pane} never reached command {want!r} (last={last!r})")
 
     def _run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -490,8 +506,7 @@ class TmuxIntegrationTests(unittest.TestCase):
 
     def test_capture_pane_joins_soft_wrapped_agy_duration(self) -> None:
         mod = load_module()
-        agy_bin = self.tmp / "agy"
-        shutil.copy2("/bin/cat", agy_bin)
+        agy_bin = self._make_fake_agent("agy")
         subprocess.run(
             [
                 TMUX,
@@ -508,7 +523,8 @@ class TmuxIntegrationTests(unittest.TestCase):
                 "--",
                 "/bin/sh",
                 "-c",
-                f"printf 'Quota reached. Resets in 4h32m10s\\n'; exec '{agy_bin}'",
+                f"printf 'Quota reached. Resets in 4h32m10s\\n'; "
+                f"exec '{agy_bin}' -c 'while IFS= read -r _; do :; done'",
             ],
             check=True,
         )
