@@ -153,10 +153,13 @@ that the exported paths cannot verify.
 
 ## Optimize tool-change order
 
-Check the active tools on every layer, including support and interface paths.
-Try ending each layer with a tool needed first on the next layer. Keep the
-approved first-layer order and physical spool mapping. Preserve prime volume,
-tower settings and flush settings. Use the slicer's plate sequence controls.
+Check which tools print each layer, including supports and interfaces.
+Look for layers that could end with the first tool needed on the next
+layer. Compare only supplied slices. With one slice, report potential
+savings as unverified and leave the project unchanged. For a comparison,
+verify that both slices use the same first-layer order, physical spool
+mapping, prime volume, tower settings and flush settings.
+
 Verify the actual tool changes in the exported paths, excluding startup and
 repeated selections of the same tool. Compare counts, tower grams, total
 grams and print time with the previous slice. If the current order already
