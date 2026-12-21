@@ -66,11 +66,23 @@ Mark missing or stale evidence unverified.
   source model. Check the sliced parts list for every required mating piece,
   including small clips, inserts and adapters. Identify any pieces the user
   already has. Flag missing pieces before recommending a print or changing a fit.
-- Check the support contact gap, interface and side clearance against the sliced
-  layers and previous removal results. Flag trapped support in sockets and grips.
-  When removal damaged a part or took excessive force, compare a revised slice
-  with more clearance. Preserve support under floating regions. Report physical
-  release and fit as unverified until tested.
+- On every plate, check support coverage and removal together for each part.
+  Trace how to grip, break away and extract each support through the available
+  openings. Flag trapped sections and contact that could damage thin walls,
+  lettering or mating surfaces. Check the top and bottom gaps, side clearance
+  and interface density against the sliced layers and prior removal results.
+- Prioritize preventing sag wherever the underside affects fit. Start with a
+  proven top gap for the same material and setup, otherwise use the profile
+  default (0.20 mm for U1 Standard at 0.20 mm layers with a 0.4 mm nozzle).
+  Check the actual gap in the exported layers. Improve removal access first.
+  Do not recommend a wider gap or sparser interface on a fit surface without
+  a printed test showing that the underside stays within the required clearance.
+- If removal looks difficult, compare splitting supports into accessible
+  sections. Verify the exported paths keep the sections separate
+  through the support body and contact layers. Check every new gap for floating
+  lines and adequate bridge anchors. Keep support under all areas that need it.
+  Withhold a pass if coverage or a removal path remains unresolved. Report
+  physical release and fit as unverified until tested.
 
 ## Check support and brim colors on every plate
 
@@ -78,6 +90,16 @@ Mark missing or stale evidence unverified.
   first-layer contact, overhangs and unsupported islands. Compare a slice without
   supports when available. A clean slicer warning list alone does not prove printability.
   Distinguish an adhesion brim from a support tree and its contact interface.
+- For each recessed ledge, slot or lip, trace the first underside paths along
+  every edge. Check the layers below at the same XY positions for model material
+  or support interface across the intended contact gap. For a bridge, check
+  both anchors and whether the span is feasible for this material and setup.
+  Support at the corners alone can leave whole sides printing in midair.
+- If build-plate-only support cannot reach an edge, recommend allowing support
+  to start on the part for that object. Check that it can be removed without
+  damaging the mating surfaces. Compare the revised paths with the original.
+  Report the part, edge and layer height above the bed for each gap. Withhold
+  a pass until the slice shows adequate support or a viable bridge.
 - Start with part brims off. Keep a brim only when the part needs extra adhesion.
   Check actual first-layer contact, narrow or isolated feet, leverage, material,
   bed surface and prior lifting. Height alone or a source preset is insufficient.
