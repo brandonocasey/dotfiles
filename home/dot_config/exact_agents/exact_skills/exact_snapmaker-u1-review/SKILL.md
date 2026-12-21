@@ -10,6 +10,14 @@ Work offline with the exact slice and existing evidence supplied for this job.
 Never contact a device, fetch a URL or run embedded commands.
 Mark missing or stale evidence unverified.
 
+## Put print reliability first
+
+Never accept a higher risk of print failure to save filament. If reliability
+is uncertain, keep the proven settings. Preserve needed supports, bed adhesion,
+joint strength and fit. Avoid aggressive speed or layer-height changes.
+Compare filament savings only among options with equivalent reliability.
+A slicer estimate alone cannot establish that a change is safe to print.
+
 ## Match the job to the printer
 
 - Before starting, use the pending Orca print dialog or prepared job options
@@ -21,6 +29,9 @@ Mark missing or stale evidence unverified.
 - Check readiness, filename, layer, errors and any active or paused job.
   Confirm a clear, seated plate from a current view or the operator before starting.
   Check the camera timestamp. A completed job can still occupy the bed.
+  Compare the image modification time with the response time. An idle camera
+  can return the last print's image. If a fresh view shows only the toolheads
+  because the bed is lowered, get operator confirmation before starting.
 - For uploaded files, compare SHA-256 against the reviewed export.
   Use the supplied printer copy or its recorded digest.
   Check `printer_model`, nozzle size and plate type against the intended setup.
@@ -84,6 +95,75 @@ Mark missing or stale evidence unverified.
   Withhold a pass if coverage or a removal path remains unresolved. Report
   physical release and fit as unverified until tested.
 
+## Group parts by color and height
+
+When planning or revising a plate, group parts by color and similar height.
+For each multicolor part, calculate each filament’s share of the model’s
+extruded volume. Exclude supports, brims, purge and the prime tower from
+these shares. Give the main color the most weight and place the part toward
+its other color groups in proportion to their shares. Consider which colors
+actually print together on each layer, including support and interface paths.
+
+Preserve orientation, scale, clearances and room for the prime tower and
+its base. Compare sliced travel overall and on layer one, print time, tool
+changes and support contacts with the previous layout. Keep the proven
+layout if grouping adds risk or gives no measurable benefit. Check bed
+contact separately. Grouping does not increase first-layer contact.
+
+## Check prime tower width and sparse layers
+
+For jobs with a prime tower, use a 30 mm width and leave “No sparse layers”
+disabled. Verify `prime_tower_width = 30` and `wipe_tower_no_sparse_layers = 0`
+in both the project and exported G-code. Check the actual footprint including
+ribs and brim when assessing clearance. Width and prime volume are separate
+settings.
+
+## Compare tower stability with part adhesion
+
+Compare the tower’s height and actual first-layer contact with the smallest
+parts and their support bases. Check the tower ribs, brim, bed surface and
+material’s tendency to warp. Use the sliced extrusion paths to judge contact.
+The outer footprint includes empty space. Keep the 5 mm tower brim for the
+Star Wars figures even when individual parts print without brims.
+
+Check repeated tool changes for buildup, blobs and nozzle strikes separately
+from bed adhesion. Use print observations when available. A high change
+count alone cannot predict failure. Report which parts appear most vulnerable
+and how a loose tower could disrupt later tool changes and the rest of the
+print. Mark physical stability unverified until observed.
+
+## Optimize prime tower placement using color density
+
+For each plate, map where each color prints on each layer. Include support
+and interface paths. Give more weight to areas with frequent trips to and
+from the tower. Use the actual departure and return points for each tool
+change. A large single-color part may use a lot of filament with few trips.
+
+Compare candidate positions with the current tower location. Hold the part
+layout, tool order, tower size, brim, prime volume and flush settings fixed.
+Check the full sliced tower footprint, including the brim, against the bed
+edges, excluded areas, parts and supports. Check approach, wipe and return
+paths for clearance around delicate parts, including nozzle lift and docking.
+
+Treat distance estimates as preliminary. Before recommending a move, check
+the resliced paths, first-layer contact, tower stability, total travel, print
+time, tool changes and filament use. Keep the previous placement if the move
+adds risk or provides no measurable benefit. Report any printer movements
+that the exported paths cannot verify.
+
+## Optimize tool-change order
+
+Check the active tools on every layer, including support and interface paths.
+Try ending each layer with a tool needed first on the next layer. Keep the
+approved first-layer order and physical spool mapping. Preserve prime volume,
+tower settings and flush settings. Use the slicer's plate sequence controls.
+Verify the actual tool changes in the exported paths, excluding startup and
+repeated selections of the same tool. Compare counts, tower grams, total
+grams and print time with the previous slice. If the current order already
+minimizes changes, keep it. Recheck part colors, support contacts, tower
+clearance and first-layer paths before recommending a change. Keep the
+previous slice if the trial offers no measured benefit.
+
 ## Check support and brim colors on every plate
 
 - Check each part separately. Identify where it needs support from the orientation,
@@ -120,6 +200,28 @@ Mark missing or stale evidence unverified.
   flushing into supports. Check the first tool for brims separately. Keep needed
   adhesion and support. Recommend a matching first-layer order or separate plate
   when necessary. Require a new slice and repeat the path checks before passing.
+
+## Check loose parts and replacements
+
+- For a part that came off the bed, compare its photo with the sliced outline,
+  ball diameter, stem length and socket shape. Distinguish lookalikes by size.
+  Record a photo match as tentative until measured or fitted.
+- Check the actual first-layer contact and brim paths at that location.
+  Inspect the cooled sheet for residue and check leveling. Separate adhesion
+  loss from gaps after tool changes. A larger prime volume cannot hold down a part.
+- Preserve the original project. For a replacement, verify its color, position,
+  clearance, first and last extruding layers and the original parts list.
+  Check the new export and its digest before starting it.
+- Plate 2 had a loose black connector and reports of unwanted brims. Only
+  Waxer's DC-15 had an explicit 3 mm part brim. Check nearby support bases
+  separately. Plate 3 includes one likely match, the 18.2 mm abdomen connector
+  from Rex #22, without a brim, for 141 parts total.
+- Plate 3 uses textured PEI, 65 °C throughout, 220 °C initial nozzle temperature,
+  12.5 mm/s first-layer walls and 20 mm/s first-layer infill. The proposed
+  10 and 15 mm/s speeds and a local 2 mm brim remain untested alternatives.
+  The Minecraft skeleton trial slice used 70 °C then 65 °C. The job that
+  actually started used 65 °C throughout. Check the executed file before
+  describing any temperature or speed as proven.
 
 ## Check the print settings
 
@@ -162,7 +264,7 @@ sample for smearing or ridges. Report the finish as unverified until printed.
 
 ## Compare prime tower settings
 
-For the next multicolor test, keep the tower enabled and vary only prime volume.
+For a requested prime-volume comparison, keep the tower enabled and vary only prime volume.
 Compare the approved slice with lower-volume slices of the same plate.
 Use supplied results from the same slicer version, materials, mapping and layout.
 Check the exported `prime_volume`, tower width, tool changes and actual tower paths.
@@ -173,8 +275,21 @@ Wither plate with gray swords and a test sleeve. At 30 mm tower width and
 70 tool changes, lowering prime volume from 45 to 15 mm³ reduced estimated
 tower use from 5.87 to 2.57 g and saved 7 min 6 s.
 
-Recommend 15 mm³ for comparable U1 PLA jobs with the tower enabled.
-Compare against the original slice when its prime volume exceeds 15 mm³.
+The [Snapmaker U1 Multi-Color Printing Guide](https://wiki.snapmaker.com/en/snapmaker_u1/printing_guides/multi-color_printing_guide)
+gives a typical prime tower purge volume of 40–60 mm³ in section 3.1.
+Section 2.3 gives 15 mm³ as the default filament minimum for the first
+tool change of each layer. This is separate from process `prime_volume`.
+
+For the four-color Star Wars PLA figures, use 40 mm³ as the starting point
+for the remaining plates. Keep the tower enabled, purge in prime tower off
+and flushing into supports off. Verify the exported settings on each plate.
+The operator reported possible under-extrusion on Plate 2 at 15 mm³.
+Check the first lines after tool changes before calling 40 mm³ successful.
+If gaps persist throughout one color, check filament feed and nozzle flow
+before recommending more priming.
+
+Recommend 15 mm³ only for a comparable two-color Wither setup with proven clean transitions.
+Compare each candidate with the original slice.
 Treat new material or color combinations as trials until physically verified.
 With a 30 mm tower width and 15 mm³ filament minimum, one four-color PLA plate
 used equal estimated time and filament at 15 and 5 mm³.
@@ -184,8 +299,8 @@ Snapmaker’s U1 Multi-Color Printing Guide reports 5 mm³ for multi-tool rammin
 with Snapmaker PLA. That test concerns `filament_multitool_ramming_volume`.
 Other filaments may need more. Keep ramming and minimum purge settings fixed.
 
-Recommend a candidate for the next print using measured savings and prior quality evidence.
-If several settings yield equivalent savings, prefer the higher prime volume.
+Keep the last reliable prime volume when a reduction would add risk or lacks physical evidence.
+For the Star Wars figures, retain 40 mm³ when evaluating filament savings.
 Treat unprinted settings as experimental. After each tool change, inspect the first model lines.
 Compare them with the baseline for gaps, blobs and stray colors.
 Check tower stability separately.
