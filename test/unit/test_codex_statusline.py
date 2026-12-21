@@ -372,7 +372,7 @@ for line in sys.stdin:
 
     def test_format_server_ports_caps_and_prefers_wildcard_ip(self):
         module = load_module()
-        project = self.root / "proj"
+        project = self.root / "tid-1" / "proj"
         other = self.root / "other"
         endpoints = [(("127.0.0.1", str(3000 + i))) for i in range(10)]
         endpoints.append(("0.0.0.0", "3000"))
