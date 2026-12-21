@@ -157,8 +157,11 @@ Check which tools print each layer, including supports and interfaces.
 Look for layers that could end with the first tool needed on the next
 layer. Compare only supplied slices. With one slice, report potential
 savings as unverified and leave the project unchanged. For a comparison,
-verify that both slices use the same first-layer order, physical spool
-mapping, prime volume, tower settings and flush settings.
+verify that only the tool order above the first layer differs. Match the
+plate, geometry, layout, slicer version, materials and all other settings,
+including layer heights, first-layer order, physical spool mapping, prime
+volume, tower and flush settings. If that match cannot be verified, report
+the effect of tool order as unverified.
 
 Verify the actual tool changes in the exported paths, excluding startup and
 repeated selections of the same tool. Compare counts, tower grams, total
