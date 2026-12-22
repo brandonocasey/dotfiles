@@ -18,6 +18,7 @@ class PrePushTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.repo = Path(directory.name) / "repo"
         self.repo.mkdir()
+        # Drop the GIT_* variables that a hook sets when this test runs inside one.
         self.env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         self.env.update(HOME=directory.name, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
         self.git("init", "-q")

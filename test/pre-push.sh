@@ -1,13 +1,14 @@
 #!/bin/sh
-# Git pre-push hook: runs the tests that the pushed commits can affect, and blocks the push when one fails.
+# Git pre-push hook. It runs the tests the pushed commits can affect. A failing test blocks the push.
 # chezmoi's bootstrap script links it to .git/hooks/pre-push.
-# It tests an export of each pushed commit, so uncommitted edits neither break nor hide a failure.
+# It tests an export of each pushed commit. Uncommitted edits can neither cause nor hide a failure.
 set -eu
 
 MAX_JOBS=6
 
-# Prints the names of the test files to run for the changed paths in file $1.
-# The slow tests run when a file they cover, their own test file, or this hook changed; every other test always runs.
+# Prints the test file names to run for the changed paths in file $1.
+# Slow tests run only when a file they cover, their own file, or this hook changed.
+# Other tests always run.
 select_python_tests() {
   settings='home/\.chezmoitemplates/claude-settings-modify\.sh|test/unit/settings_template\.py'
   for file in test/unit/test_*.py; do
@@ -26,14 +27,16 @@ select_python_tests() {
   done
 }
 
-# Tests commit $1 against the changed paths in file $2, using $3 as a work directory for the export and logs.
-# Callers test its result, which turns off `set -e` inside it, so each step that can fail returns by itself.
+# Tests commit $1 against the changed paths in file $2.
+# Uses $3 as the work directory for the export and logs.
+# Callers test its result, which turns off `set -e` inside it.
+# Each step that can fail MUST return by itself.
 test_commit() {
   mkdir "$3/tree" "$3/logs" || return 1
   git archive -o "$3/tree.tar" "$1" || return 1
   tar -xf "$3/tree.tar" -C "$3/tree" || return 1
   (
-    # Git exports GIT_DIR and more to hooks; tests that create repositories would act on this one.
+    # Git sets GIT_DIR and more for hooks. Tests that create repositories would act on this one.
     # shellcheck disable=SC2046
     unset $(git rev-parse --local-env-vars)
     cd "$3/tree" || exit 1
@@ -55,7 +58,7 @@ test_commit() {
   )
 }
 
-# Tests put tmux sockets inside the export, and macOS limits a socket path to 104 bytes, which $TMPDIR uses up.
+# Some tests put a tmux socket inside the export. macOS limits its path to 104 bytes, so $TMPDIR is too long.
 work=$(mktemp -d /tmp/pre-push.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
@@ -65,7 +68,7 @@ while read -r _ local_sha _ remote_sha; do
   case $local_sha in *[!0]*) ;; *) continue ;; esac # a branch deletion pushes no commit
   count=$((count + 1))
   mkdir "$work/$count"
-  # A new branch, or a remote commit this clone lacks, has no base to compare: treat every file as changed.
+  # A new branch, or a remote commit this clone lacks, has no base. Treat every file as changed.
   if git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
     git diff --no-renames --name-only "$remote_sha" "$local_sha" >"$work/$count/changed"
   else
