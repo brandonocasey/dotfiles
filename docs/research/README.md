@@ -8,6 +8,7 @@ Each doc has the question, setup, exact results per arm, validity limits, the de
 
 ## Tests
 
+- [Reviewer model and effort A/B: Opus 5.6 vs Sonnet 5.6 at medium, high and xhigh](ab-tests/2026-12-21-reviewer-opus-sonnet-5-6-effort.md) — known bugs 21/27 Sonnet xhigh vs 21.5/27 Opus xhigh; $0.61 vs $1.18 per review
 - [Tester on Haiku vs Sonnet probes](ab-tests/2026-11-03-tester-haiku-vs-sonnet.md) — main bug found 2/2 both; tokens Sonnet 83k/140k vs Haiku 150k/178k
 - [Effort trials: Haiku roles medium vs xhigh; Opus reviewer high vs xhigh](ab-tests/2026-11-02-effort-trials.md) — medium = xhigh 20/20 tasks, 6.6 vs 11.1 s; reviewer 20 vs 17 of 31 bugs
 - [Haiku and Sonnet review replays against Opus and verified findings](ab-tests/2026-10-30-review-replays-vs-opus.md) — low tier 29 Haiku ($0.52) vs 30 Sonnet xhigh ($3.32) of 51 Opus findings
