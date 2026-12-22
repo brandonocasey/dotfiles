@@ -601,7 +601,7 @@ def problems(cmd: str, background: bool) -> list[Problem]:
     bare = code_only(cmd, False)
     if not background:
         # Commands ending in & run in the background, like the detached
-        # `nohup setsid sh -c '...' &` form the role shell rules suggest.
+        # `nohup perl ... sh -c '...' &` form the role shell rules suggest.
         fg = foreground(code, bare)
         if POLL_LOOP.search(fg):
             found.append(Problem(
