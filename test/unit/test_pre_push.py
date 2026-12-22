@@ -70,6 +70,13 @@ class PrePushTests(unittest.TestCase):
                 self.assertEqual(self.push(head, base).returncode, 1)
                 self.commit({f"test/unit/{name}.py": PASSING})
 
+    def test_slow_test_runs_when_its_own_file_or_the_hook_changed(self):
+        base = self.commit({"test/unit/test_bash_guard.py": PASSING, "test/pre-push.sh": "1\n"})
+        own = self.commit({"test/unit/test_bash_guard.py": FAILING})
+        hook = self.commit({"test/pre-push.sh": "2\n"})
+        self.assertEqual(self.push(own, base).returncode, 1)
+        self.assertEqual(self.push(hook, own).returncode, 1)
+
     def test_failed_export_blocks_the_push(self):
         base = self.commit({"test/unit/test_a.py": PASSING})
         tools = self.repo.parent / "tools"
