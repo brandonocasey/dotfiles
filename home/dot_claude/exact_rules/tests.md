@@ -3,6 +3,8 @@ paths:
   - "**/*.test.*"
   - "**/*.spec.*"
   - "**/*_test.*"
+  - "**/*Tests.{swift,kt,java,m}"
+  - "**/*_spec.rb"
   - "**/test_*.py"
   - "**/test/**"
   - "**/tests/**"
