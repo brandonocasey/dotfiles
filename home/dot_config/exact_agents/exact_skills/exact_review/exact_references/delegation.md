@@ -24,8 +24,8 @@ the change's or the rewrite drops a fact. For `high` and
 `medium` bugs, never kill a finding only because its trigger is rare; kill a `low` bug
 or nit unless you are certain. A passing test that covers the exact scenario refutes a
 finding. When a finding hinges on a test, `ux-verify` case, or benchmark, check
-`agt qa list` first. When it lacks that result, start a fresh `tester` for only that
-check and record it per [testing.md](testing.md) **Record**. Run it yourself only
+`agt qa list` first. When results are missing, start one fresh `tester` for
+all of the pass's missing checks and record them per [testing.md](testing.md) **Record**. Run it yourself only
 under testing.md's inline fallback.
 The main session then runs steps 3–5 itself; output.md and loop.md own worktree removal. If a code reviewer
 stalls or returns nothing, start one fresh reviewer, on another model when available, before

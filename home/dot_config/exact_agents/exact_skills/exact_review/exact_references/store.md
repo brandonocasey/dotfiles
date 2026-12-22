@@ -69,7 +69,7 @@ an end-point review), `HEAD` for a working-diff target, or the pinned merge-base
 MR/PR. Without it every branch commit counts as reviewed. For a commit or range target,
 also pass `--head HEAD` (the fix head) to every `pass start` after the first full
 review, to fix-check `list`, and to `run end`; `pass end`, `finding`, and
-`resolve` take no `--head`. Only `reply` and `resolve --fixed`/`--not-fixed`/`--rejected`/`--reply`
+`resolve` take no `--head`. Only `reply` and `resolve --fixed`/`--not-fixed`/`--rejected`/`--stale`/`--answered`/`--reply`
 add text.
 
 `--reviewers -` reads a JSON array from stdin, one entry per reviewer: `model`,

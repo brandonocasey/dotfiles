@@ -19,7 +19,9 @@ Use the `agt review` commands in [store.md](store.md), each with the
 5. Reply in one plain sentence and resolve the `fixed` and `stale` threads:
    one `agt review resolve <id>... --fixed <sha> --reply '<reply>'` for the fixed
    threads and one `agt review resolve <id>... --stale --reply '<reply>'` for
-   the stale ones (each thread its own call when the replies differ), then
+   the stale ones (each thread its own call when the replies differ). Give each call the main
+   session's `--model`, `--effort`, `--harness`, and `--harness-version`; without
+   them the reply posts as the user. Then run
    `agt review publish`. Add `--not-own` when the user did
    not author the MR/PR; it then posts only replies and resolves. Run
    `publish --dry-run` first, show its output, and publish without waiting only when its writes match the request.

@@ -92,8 +92,8 @@ Read [ci-and-conflicts.md](ci-and-conflicts.md) before these repairs.
   a fix branch per the `worktree` skill, preserving the original branch and checkout, and
   report it. A detached review worktree attaches to the branch only when the branch is
   checked out nowhere else. Retest per **Retest** in [testing.md](testing.md), record the
-  `Checked:` line, and commit per the `commit` skill. Do not push. Clean up any fix branch
-  you created per **Remove after push** in the `worktree` skill's [remove.md](../../worktree/references/remove.md).
+  `Checked:` line, and commit per the `commit` skill. Do not push. Once its commits are
+  pushed, clean up any fix branch you created per **Remove after push** in the `worktree` skill's [remove.md](../../worktree/references/remove.md).
 - **Working diff**: apply the fixes in place, retest per **Retest** in
   [testing.md](testing.md), record the `Checked:` line, and leave them
   uncommitted unless the user asks to commit.

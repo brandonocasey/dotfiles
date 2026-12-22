@@ -46,7 +46,7 @@ Before deciding whether review findings may be fixed, read **Fix authorization**
 
 ## 0–2. Target, review, verify
 
-Before the spawn, the main session reads no review references except [setup.md](references/setup.md), [testing.md](references/testing.md), [when-to-run.md](references/when-to-run.md) (automatic completion reviews only), and the references those files name (for setup, [store.md](references/store.md), plus [remote-target.md](references/remote-target.md) and [ci-and-conflicts.md](references/ci-and-conflicts.md) for MR/PR targets only; for test failures, the ones testing.md names). It never reviews
+Before the spawn, the main session reads no review references except [setup.md](references/setup.md), [testing.md](references/testing.md), [when-to-run.md](references/when-to-run.md) (automatic completion reviews only), [loop.md](references/loop.md)'s **Writing skip test**, and the references those files name (for setup, [store.md](references/store.md), plus [remote-target.md](references/remote-target.md) and [ci-and-conflicts.md](references/ci-and-conflicts.md) for MR/PR targets only; for test failures, the ones testing.md names). It never reviews
 or tests the code itself, except where testing.md has it run checks inline (documentation, Markdown, or comment-only changes, or no tester can run). Run setup
 yourself per setup.md, with `agt`, `git`, and `gh`/`glab` commands; no sub-agent.
 Its inputs: the user's target verbatim (a range or MR/PR the calling skill or loop
@@ -60,7 +60,8 @@ later passes).
 - Start the testing stage in [testing.md](references/testing.md) and the code
   reviewer in the same turn. Its **Stage order** owns when fixes may start.
 - Start one `reviewer` per target with the filled prompt verbatim. Select its
-  model and effort per [Delegation](references/delegation.md).
+  model and effort per the [review model rule](../sub-agents/references/roles.md#claude-code-review-model)
+  (Codex: the `reviewer` role pin).
 - In the first cycle's full review only, also start one `writing-reviewer` per target with
   setup.md's writing prompt verbatim, in the same turn as the first `tester` and the
   code reviewer, or before testing.md's inline checks when no tester runs. It reviews

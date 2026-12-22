@@ -178,7 +178,7 @@ or the repository's benchmark. The main session has the tester run it.
 A delegated reviewer ends with its `Risk:` line. `high`: the change touches auth,
 permissions, payments, database migrations, secret handling, what CI or deploy
 config can access, publish, or deploy, or a path under a REVIEW.md `High risk:`
-glob. A dependency bump, lockfile-only change, or other CI step change is `medium`. `low`: it changes only documentation, comments, or tests. `medium`:
+glob. A dependency bump, lockfile-only change, or other CI step change is `medium`. `low`: it changes only documentation, comments, tests, or paths under a REVIEW.md `Low risk:` glob. `medium`:
 everything else.
 
 ## Budget

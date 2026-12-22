@@ -2,7 +2,8 @@
 
 The main session prepares one review pass itself with `agt`, `git`, and `gh`/`glab`
 commands; no sub-agent. Read file paths, metadata, and CI status only, never the
-changed code or diff content. Edit no tracked files. The repository's AGENTS.md or
+changed code or diff content; when these cannot show a change's class, such as
+comment-only, use the higher risk tier. Edit no tracked files. The repository's AGENTS.md or
 CLAUDE.md override this file, such as a ban on worktrees (then use the current
 checkout). When a step needs judgement this file does not settle, decide it and list
 each choice in the report.

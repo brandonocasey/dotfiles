@@ -7,7 +7,7 @@ Run the [review](../review/SKILL.md) skill with `--fix --approve --merge` added 
 user's arguments (with `--land`, only `--fix`). Read and follow that skill once. `--fix` runs its fix loop.
 Preserve the user's target and every other flag, such as `--no-test`.
 
-Invoking this skill is the user's request to fix, approve, and merge the target.
+Without `--land`, invoking this skill is the user's request to fix, approve, and merge the target.
 These flags turn on review's **Full auto** in
 [approve-merge.md](../review/references/approve-merge.md): formal approval, no
 high-risk question, and rebase with force-push.
@@ -20,7 +20,8 @@ Optional flags, not passed to review:
   so the review targets the MR/PR it opens. The flag is the push authorization shipit
   needs.
 - `--land`: after the review and its fix loop, run the [land](../land/SKILL.md) skill
-  on the target. The flag is the request to land. Do not pass `--approve` or `--merge`
+  on the target, only when the **Gate** in approve-merge.md passes; otherwise name the
+  blocking findings and stop. The flag is the request to land. Do not pass `--approve` or `--merge`
   to review: they need an MR/PR.
 
 Use at most one of them. With both, ask which one and stop.

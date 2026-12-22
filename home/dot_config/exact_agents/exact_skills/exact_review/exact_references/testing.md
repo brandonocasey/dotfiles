@@ -6,7 +6,7 @@ A documentation, Markdown, or comment-only change (no test files) spawns no
 Every other review tests the target while the reviewers read it. A fresh `tester`
 sub-agent, started in the same turn as the reviewers, runs the repository's checks
 and the manual and UX cases in one pass.
-The main session tests itself only in the inline fallback below; it records the
+For those, the main session tests only in the inline fallback below; it records the
 results with `agt qa`, as it records reviewer findings with `agt review`.
 
 The tester always runs the automated checks. `--no-test` skips its manual and UX
