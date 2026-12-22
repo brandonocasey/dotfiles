@@ -16,8 +16,10 @@ targets for more pull requests. Monitor that one process per
 complete output; do not poll the same pull requests separately.
 
 When a pull request is queued (`agt pr show <number>` prints a non-null `queue`), or its
-checks passed but auto-merge has not merged it yet, run
-`agt ci wait --merged OWNER/REPO#NUMBER --timeout 3600` instead, with no `@SHA`.
+checks passed and auto-merge can merge it with no review or policy block, run
+`agt ci wait --merged OWNER/REPO#NUMBER --timeout 900` instead, with no `@SHA`. A failed
+check does not end this wait. On a timeout, refresh the inventory: repair a failed check,
+report a block, or wait again, at most 4 waits in all.
 
 The watcher is read-only and rejects a changed head SHA. It never pushes,
 retries, comments, changes pull request state, or merges.
