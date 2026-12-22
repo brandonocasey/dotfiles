@@ -24,11 +24,10 @@ CHEZMOI_CONFIG
     return $?
   }
   GIT_ORIGIN="$(_cmgit config --get remote.origin.url)"
-  if ! echo "$GIT_ORIGIN" | grep -q ssh; then
+  if [[ "$GIT_ORIGIN" == https://github.com/* ]]; then
     echo "changing chezmoi origin to ssh"
-    _cmgit remote remove origin
-    SSH_ORIGIN="${GIT_ORIGIN/https:\/\/github.com\//git@github.com:}"
-    _cmgit remote add origin "$SSH_ORIGIN"
+    # set-url keeps the branch's upstream, which removing the remote deletes.
+    _cmgit remote set-url origin "git@github.com:${GIT_ORIGIN#https://github.com/}"
   fi
   USER_NAME="$(_cmgit config --get user.name)"
   USER_EMAIL="$(_cmgit config --get user.email)"

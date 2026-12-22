@@ -188,5 +188,27 @@ class PiInstallTests(ScriptTestCase):
         self.assertEqual(installed_packages, expected_packages)
 
 
+class ChezmoiSetupTests(ScriptTestCase):
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.repo), *args], env=self.env, capture_output=True,
+                              text=True, check=True).stdout.strip()
+
+    def test_origin_uses_ssh_and_keeps_the_upstream_branch(self):
+        self.repo = self.root / "repo"
+        self.env.update(CHEZMOI_SOURCE_DIR=str(self.repo), GIT_CONFIG_GLOBAL=os.devnull)
+        subprocess.run(["git", "init", "-q", "-b", "main", str(self.repo)], env=self.env, check=True)
+        self.stub("chezmoi")
+        ssh_url = "git@github.com:owner/dotfiles.git"
+        self.git("remote", "add", "origin", ssh_url)
+        for url in (ssh_url, "https://github.com/owner/dotfiles.git"):
+            with self.subTest(url):
+                self.git("remote", "set-url", "origin", url)
+                self.git("config", "branch.main.remote", "origin")
+                result = self.run_script(SCRIPTS / "run_onchange_after_40-chezmoi-bootstrap.sh.tmpl")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.git("config", "remote.origin.url"), ssh_url)
+                self.assertEqual(self.git("config", "--default", "", "branch.main.remote"), "origin")
+
+
 if __name__ == "__main__":
     unittest.main()
