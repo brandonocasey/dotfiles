@@ -12,7 +12,8 @@ managed=$(
 {
   "attribution": {
     "commit": "",
-    "pr": ""
+    "pr": "",
+    "sessionUrl": false
   },
   "spellcheck": {
     "enabled": true
