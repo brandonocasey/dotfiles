@@ -54,7 +54,7 @@ Workflow `agent()` calls follow [workflows.md](workflows.md#agents).
 | `worker` | Design, debugging, implementation, orchestrated parts, research synthesis | claude-sonnet-5-5, medium; default sonnet. Pass `model: opus` only for a design decision with no written plan, or a root-cause hunt after a sonnet worker failed once. Never for review fixes, finishing a PR, CI edits, or commit splitting | gpt-6.2-sol, medium |
 | `tester` | Run checks, manual cases, and UX checks; inspect failures and validate evidence; the `review` skill runs it with every review; changes no tracked files | claude-haiku-5-5, high | gpt-6-luna, xhigh |
 | `consult` | Main-session escalation, design critique, and open-question picks only; read-only | claude-opus-5-5, xhigh | gpt-6.3-astra, xhigh |
-| `reviewer` | Independent adversarial review of a change; the `review` skill runs it for every review; read-only | claude-sonnet-5-5, xhigh; see [review model](#claude-code-review-model) | gpt-6.2-sol, xhigh |
+| `reviewer` | Independent adversarial review of a change; the `review` skill runs it for every review; read-only | claude-sonnet-5-6, xhigh; see [review model](#claude-code-review-model) | gpt-6.2-sol, xhigh |
 | `writing-reviewer` | Check the public text of a change (docs, code comments, commit messages, MR/PR title and description) against the writing rules; the `review` skill starts it beside the reviewer in the first full review; read-only | claude-haiku-5-5, xhigh | gpt-6-luna, xhigh |
 | `orchestrator` | Run one `orchestrate` handoff: spawns `worker`, `tester`, and reviewers and runs the stages; started only by a main session; the one role that may spawn | claude-sonnet-5-5, medium | none; work inline |
 
