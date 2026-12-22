@@ -405,7 +405,7 @@ class TmuxIntegrationTests(unittest.TestCase):
         return res.stdout.strip()
 
     def _make_fake_agent(self, name: str) -> Path:
-        # Copy /bin/sh rather than /bin/cat: uutils coreutils dispatches on
+        # Copy a shell rather than /bin/cat: uutils coreutils dispatches on
         # argv[0] and exits on unknown names like "codex" or "agy".
         fake = self.tmp / name
         # macOS refuses to copy a system shell's file flags, kills the copy unless it is signed again,
