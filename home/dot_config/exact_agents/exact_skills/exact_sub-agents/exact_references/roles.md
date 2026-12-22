@@ -9,11 +9,10 @@
 
 ## Claude Code review model
 
-Use [review setup's assessed risk](../../review/references/setup.md#5-risk-tier)
-for the current pass. For `high`, start the `reviewer` with the Agent tool's
-`model: opus` override. For `low` or `medium`, omit the model override and use the
-role's Sonnet default. Both use the role's `xhigh` effort. This rule owns model
-selection for Claude Code review passes.
+Start the `reviewer` without a model override at every risk tier, including `high`,
+so each pass uses the role's Sonnet default at `xhigh` effort. Only a model the user
+names for the review replaces it. This rule owns model selection for Claude Code
+review passes.
 
 ## Antigravity model defaults
 
