@@ -124,10 +124,10 @@ defer worktree removal until the preview ends.
   agt worktree delete <worktree-path> --yes
   ```
   Report the backup id it prints. If it refuses, follow the `worktree` skill's **Blocked removal** and **Submodules** sections, keep the branch, and report the refusal.
-- Then, only when `IN_WORKTREE` is true (or `BRANCH` is not checked out anywhere), unset its upstream and delete the landed branch from `<main-checkout>` (it is now an ancestor of `TARGET`, so `-d` is safe and refuses if it somehow is not):
+- Then, only when `IN_WORKTREE` is true (or `BRANCH` is not checked out anywhere), unset its upstream and delete the landed branch from `<target-checkout>`, the worktree that has `TARGET` checked out (`MAIN_WT`, or step 4's temporary worktree). Without an upstream, `-d` checks that worktree's HEAD, so it refuses a branch that did not land:
   ```sh
-  git -C <main-checkout> branch --unset-upstream <BRANCH> || true
-  git -C <main-checkout> branch -d <BRANCH>
+  git -C <target-checkout> branch --unset-upstream <BRANCH> || true
+  git -C <target-checkout> branch -d <BRANCH>
   ```
   When `IN_WORKTREE` is false, `BRANCH` stays checked out here: skip both commands, leave the branch and its upstream intact, and say so in the step 6 report.
 - If step 4 created a temporary target worktree, remove it last, per

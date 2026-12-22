@@ -74,10 +74,8 @@ Run this step last: after step 5's fix loop when `--fix` applies, otherwise afte
      including one that existed before this review. Run `agt worktree delete <path>` (the
      plan, no `--yes`) first. Keep a locked worktree, one whose plan's `snapshot_files` is
      above 0 (dirty work), and one agt refuses, and report it.
-   - Delete the local source branch per **Remove after push**. If the remote branch
-     is gone and `branch -d` refuses the squash-merged tip, run
-     `git branch -D <branch>` only when the local tip equals the merged MR/PR's
-     recorded head SHA. Otherwise keep it and report both IDs.
+   - Delete the local source branch per **Remove after push** in the `worktree` skill's
+     [remove.md](../../worktree/references/remove.md).
    - Run `git -C <main-checkout> fetch --prune origin`, then `git -C <main-checkout> worktree prune`.
 
 End the report with one line:

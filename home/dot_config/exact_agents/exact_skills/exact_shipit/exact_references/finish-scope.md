@@ -20,8 +20,8 @@
 - After every review and fix push ends, and the loop's step 5 list is empty or
   the user's answer resolves or accepts every item, restore any paused auto-merge
   per [auto-merge-pause.md](../../shared/auto-merge-pause.md).
-- With `--approve` or `--merge`, under that same condition and with no blocking
-  finding left,
-  follow [merge.md](merge.md) at the last `HEAD_SHA` before cleanup: **Approve**
-  only with `--approve`; **Inspect**, **Enable auto-merge**, and **Watch** only
-  with `--merge`.
+- With `--approve`, `--merge`, or the standing auto-merge consent in
+  [git-policy.md](../../shared/git-policy.md) (its exceptions apply), under that same
+  condition and with no blocking finding left, follow [merge.md](merge.md) at the last
+  `HEAD_SHA` before cleanup: **Approve** only with `--approve`; **Inspect** and
+  **Enable auto-merge** with `--merge` or that consent; **Watch** only with `--merge`.

@@ -22,8 +22,9 @@ When several MRs/PRs depend on each other, make one linear chain: each targets
 the branch directly below it, and the bottom targets the default branch. Never
 base one on a branch that has no MR/PR of its own.
 
-- GitHub: link the chain with `gh stack link <bottom> ... <top>`, from the
-  `github/gh-stack` extension. When the user has asked to merge and every PR in it has passing checks, run
+- GitHub: once every branch has its PR, link the chain with
+  `gh stack link <bottom-pr-number> ... <top-pr-number>`, from the `github/gh-stack` extension
+  (given branch names, it pushes them and opens PRs with generated text). When the user has asked to merge and every PR in it has passing checks, run
   `gh stack merge --squash --yes` from the top branch's checkout (or the repo's method). That merges the
   chain bottom-up in one step, with no new CI run per layer. Stacks do not
   support auto-merge, so do not enable it on stacked PRs. Exit code 9 means

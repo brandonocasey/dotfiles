@@ -15,6 +15,10 @@ targets for more pull requests. Monitor that one process per
 [monitoring.md](../../sub-agents/references/monitoring.md) and capture its
 complete output; do not poll the same pull requests separately.
 
+When a pull request is queued (`agt pr show <number>` prints a non-null `queue`), or its
+checks passed but auto-merge has not merged it yet, run
+`agt ci wait --merged OWNER/REPO#NUMBER --timeout 3600` instead, with no `@SHA`.
+
 The watcher is read-only and rejects a changed head SHA. It never pushes,
 retries, comments, changes pull request state, or merges.
 `required_checks_passed` describes check state only; apply the preflight in

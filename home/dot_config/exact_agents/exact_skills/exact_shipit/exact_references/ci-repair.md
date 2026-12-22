@@ -2,7 +2,7 @@
 
 ## Watch CI after shipping
 
-After each `shipit` push, without waiting for its review, start one `agt ci wait` with a `OWNER/REPO#PR@HEAD_SHA`, `GROUP/PROJECT!IID@HEAD_SHA`, or (Forgejo, Gitea) `#PR@HEAD_SHA` target for each MR/PR this run shipped, at its last recorded `HEAD_SHA`, and `--timeout 3300`. It needs `agt` 0.50.1 or newer (`0.37.0` for Forgejo or Gitea; [agt.md](../../shared/agt.md)).
+After each `shipit` push, without waiting for its review, start one `agt ci wait` with a `OWNER/REPO#PR@HEAD_SHA`, `GROUP/PROJECT!IID@HEAD_SHA`, or (Forgejo, Gitea) `#PR@HEAD_SHA` target for each MR/PR this run shipped, at its last recorded `HEAD_SHA`, and `--timeout 3300`. It needs `agt` 0.50.1 or newer ([agt.md](../../shared/agt.md)).
 Stop this session's earlier watch when a push replaces the watched head.
 Reuse any watch covering the same head, including [merge.md](merge.md)'s watch for `shipit --merge`.
 Skip watching if the user opts out or the platform is unsupported. Report why.

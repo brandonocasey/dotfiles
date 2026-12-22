@@ -37,7 +37,7 @@ Only an agt refusal blocks. Dirty tracked, untracked, and ignored files follow
   would clear it (push, commit, finish or abort the operation, move the files).
 - An unreadable or read-only directory git could not empty: fix its permissions
   with the `chmod -R u+rwX` command the error names, then plan again.
-- From `agt 0.42.0`, HEAD not on any branch (outside ignored paths): keep the
+- HEAD not on any branch (outside ignored paths): keep the
   reported commit on a branch before retrying. For ignored paths, the plan warns
   that the backup leaves those commits out.
 

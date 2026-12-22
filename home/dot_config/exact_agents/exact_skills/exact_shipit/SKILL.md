@@ -18,7 +18,7 @@ worktree with a clean tree and commits ahead of `TARGET`, excluding worktrees
 another task uses. Show each with its ahead count and ask once before the first
 push. For branches that depend on each other, follow **Chains of dependent
 MRs/PRs** in [dependent-branches.md](../shared/dependent-branches.md).
-Ordinary shipping ends after the push, MR/PR update, and any triggered review with its fix push.
+Ordinary shipping ends after the push, MR/PR update, any triggered review with its fix push, and [finish-scope.md](references/finish-scope.md)'s auto-merge step.
 When a rebase of more than about 5 commits conflicts on a lockfile, read
 [lockfile-rebase.md](references/lockfile-rebase.md).
 With `--approve` or `--merge`, read [merge.md](references/merge.md) before
@@ -37,6 +37,8 @@ user to type `/shipit`.
 Read [context.md](references/context.md) and [git-flow.md](../shared/git-flow.md)
 in one parallel batch (plus [default-branch.md](../shared/default-branch.md) and
 [git-policy.md](../shared/git-policy.md) if not already loaded).
+When `EXISTING` has auto-merge on and this run will push, pause it now per
+[auto-merge-pause.md](../shared/auto-merge-pause.md).
 
 ## 1. Commit gate
 
@@ -49,7 +51,7 @@ submodule and the gitlink bump before the superproject.
 
 Immediately before any push, refresh `BRANCH` and resolve the live
 `REMOTE_DEFAULT` again. Stop if `BRANCH` equals it or `TARGET`.
-Pause auto-merge on `EXISTING` and any submodule MR/PR per
+Recheck that auto-merge is paused on `EXISTING` and any submodule MR/PR per
 [auto-merge-pause.md](../shared/auto-merge-pause.md). If `EXISTING` is queued,
 follow its **Queued MR/PR** rule, then rerun step 0 on the new branch.
 If auto-merge cannot be disabled and the user agrees to push, review before the push; that is the hand-off review, so skip the after-push review.

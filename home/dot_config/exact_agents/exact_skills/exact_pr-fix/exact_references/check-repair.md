@@ -20,8 +20,11 @@ a failing check on the user's own non-fork branch (or any branch `review` full a
 A proven service or runner failure permits one retry per run: capture the run
 URL and failure reason, then `gh run rerun RUN_ID --failed`. Never rerun a code
 failure or an unproven flaky test. After the retry, refresh the inventory and
-classify the new result. Record the retry counter and the watched head SHA in
-the phase checkpoint per
+classify the new result.
+
+Make at most 2 fix pushes per pull request per run. At the cap, report the failure
+and stop repairing that PR. Record the retry and fix-push counters and the watched
+head SHA in the phase checkpoint per
 [workflows.md](../../sub-agents/references/workflows.md).
 
 For a fork-owned or another author's branch with a code failure (outside `review` full auto), report the

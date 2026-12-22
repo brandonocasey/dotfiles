@@ -142,7 +142,8 @@ approval or manual merge, read [merge.md](references/merge.md). Without
 
 On every exit path, when the task started servers, browsers, devices, or files outside scratch, follow
 [task-resources.md](../host-preflight/references/task-resources.md). Remove only
-worktrees this invocation created, never a pre-existing one. Keep the one
+worktrees this invocation created and, once a pull request merges or closes, its own
+task worktree; never one another task uses. Keep the one
 watcher running while any selected pull request still needs it. Retain or remove task-created worktrees per the `worktree` skill's **Remove**
 section (including review or policy blockers), and report retained paths and blockers.
 

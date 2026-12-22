@@ -36,22 +36,21 @@ agt worktree delete <worktree-path> --yes
 
 - When the plan refuses removal, follow **Blocked removal** in [removal-checks.md](removal-checks.md)
   (it covers main/locked checkouts, cwd, active processes/sessions, submodules,
-  unreadable directories, and `agt 0.42.0` detached-HEAD refusals).
+  unreadable directories, and detached-HEAD refusals).
 - When the plan's `hooks.remove` lists commands, `--yes` runs them first; a failing one stops the
   removal: report its command and log. Report `hooks.untrusted` as
   [prepare.md](prepare.md) says. Pass `--no-hooks` only when the user asks.
 - `--yes` creates a backup, then removes the worktree and its ignored files.
-  From agt 0.42.0, the backup is a `.tar.gz` archive of tracked files.
+  The backup is a `.tar.gz` archive of tracked files.
   Report the backup `id` and the restore command, `agt worktree restore <id>`.
 - When both `head_on_local_branch` and `head_on_remote_branch` are false,
   report the HEAD commit ID and any warning from agt.
   Git can garbage-collect commits that no ref keeps.
   For older backups, report the ref if `agt worktree backups show <id>` shows one.
 - It never deletes the branch. Delete a local branch only through **Remove after
-  push** below, `land`'s merged branch checks, the wrong-base cleanup in
-  [create.md](create.md), or the `-D` exceptions in `review`
-  step 7 and in a user-invoked `worktree-cleanup` run. If a deleted remote branch
-  prevents that proof, retain the local branch; the worktree can still be removed.
+  push** below (it owns the `-D` exception for a merged or closed MR/PR), `land`'s
+  merged branch checks, the wrong-base cleanup in [create.md](create.md), or a
+  user-invoked `worktree-cleanup` run.
   A squash merge does not prove the original commits are on the branch. Outside
   those exceptions, never force-delete a branch to finish cleanup.
 
@@ -80,8 +79,11 @@ git -C <main-checkout> rev-parse <branch>                     # local tip; must 
 Pass the full ref: a bare `<branch>` pattern also matches
 `refs/heads/<prefix>/<branch>` and can print a second ID.
 If the IDs differ or the command fails, keep the worktree and the branch and
-report both IDs. When `ls-remote` prints nothing, keep the branch; remove the
-worktree per **Remove**. Otherwise remove the worktree per **Remove**, then:
+report both IDs. When `ls-remote` prints nothing, remove the worktree per
+**Remove**, then run `git -C <main-checkout> branch -D <branch>` only when the MR/PR
+is merged or closed and the local tip equals its `head_sha` (`agt pr show <number>`);
+otherwise keep the branch and report both IDs. When the IDs match, remove the worktree
+per **Remove**, then:
 
 ```sh
 git -C <main-checkout> branch -d <branch>
