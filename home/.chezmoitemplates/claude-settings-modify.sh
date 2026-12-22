@@ -183,7 +183,7 @@ managed=$(
       "When the user asked to test on a LAN device in this session: serve a repo dev server, a local build, or a test page in a scratch directory under <worktree>/.cache/agents/scratch/ or ~/.cache/agents/scratch/ on 0.0.0.0. A static file server never serves a repo root or home directory. Stop the server when testing ends."
     ]
   },
-  "model": "claude-sonnet-5-5",
+  "model": "claude-sonnet-5-6",
   "autoCompactWindow": 400000,
   "idleCompaction": true,
   "promptCacheTtl": "1h",
@@ -193,7 +193,7 @@ managed=$(
     "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1",
     "LEFTHOOK_OUTPUT": "failure,summary",
     "NO_COLOR": "1",
-    "CLAUDE_CODE_SUBAGENT_MODEL": "claude-sonnet-5-5",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "claude-sonnet-5-6",
     "CLAUDE_CODE_SUBAGENT_EFFORT": "medium",
 {{- if eq .chezmoi.os "darwin" }}
     "CHROME_BIN": "{{ .chezmoi.homeDir }}/.local/bin/chrome-for-testing",
