@@ -408,8 +408,13 @@ class TmuxIntegrationTests(unittest.TestCase):
         # Copy /bin/sh rather than /bin/cat: uutils coreutils dispatches on
         # argv[0] and exits on unknown names like "codex" or "agy".
         fake = self.tmp / name
-        shutil.copy2("/bin/sh", fake)
+        # macOS refuses to copy a system shell's file flags, kills the copy unless it is signed again,
+        # and has a /bin/sh that only starts another shell, which would change the process name.
+        is_macos = sys.platform == "darwin"
+        shutil.copyfile("/bin/bash" if is_macos else "/bin/sh", fake)
         fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+        if is_macos:
+            subprocess.run(["codesign", "--force", "--sign", "-", str(fake)], check=True, capture_output=True)
         return fake
 
     def _wait_cmd(self, pane: str, want: str) -> None:

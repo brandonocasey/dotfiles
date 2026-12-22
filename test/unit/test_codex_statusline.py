@@ -196,7 +196,9 @@ for line in sys.stdin:
 """,
         )
         state = make_state("thread-1", repo_dir)
-        expected_ip = load_module().lan_ip()
+        module = load_module()
+        module.HOME = self.home
+        expected_ip = module.lan_ip()
         expected_tokens = ("tester", expected_ip, "ϟ100", "⟳1", "demo-repo#main")
         requests = [
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
