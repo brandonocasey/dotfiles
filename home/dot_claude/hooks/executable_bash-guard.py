@@ -600,8 +600,8 @@ def problems(cmd: str, background: bool) -> list[Problem]:
     code = code_only(cmd)
     bare = code_only(cmd, False)
     if not background:
-        # Commands ending in & run in the background, like the detached
-        # `nohup perl ... sh -c '...' &` form the role shell rules suggest.
+        # A command ending in `&` runs in the background.
+        # Example: `nohup perl ... sh -c '...' &`, from .chezmoitemplates/agents/shell.md.
         fg = foreground(code, bare)
         if POLL_LOOP.search(fg):
             found.append(Problem(
