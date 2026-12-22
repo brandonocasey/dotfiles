@@ -19,7 +19,8 @@
   to re-check, while the new CI runs. Push each later fix pass the same way.
 - After every review and fix push ends, and the loop's step 5 list is empty or
   the user's answer resolves or accepts every item, restore any paused auto-merge
-  per [auto-merge-pause.md](../../shared/auto-merge-pause.md).
+  per [auto-merge-pause.md](../../shared/auto-merge-pause.md). In a `review-auto` run,
+  leave it paused: review step 7 enables it.
 - With `--approve`, `--merge`, or the standing auto-merge consent in
   [git-policy.md](../../shared/git-policy.md) (its exceptions apply; `review-auto` runs of
   this skill do not use it, because review step 7 owns their merge), under that same

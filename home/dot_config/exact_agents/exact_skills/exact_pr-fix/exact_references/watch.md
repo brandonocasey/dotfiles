@@ -19,7 +19,11 @@ When a pull request is queued (`agt pr show <number>` prints a non-null `queue`)
 checks passed and auto-merge can merge it with no review or policy block, run
 `agt ci wait --merged OWNER/REPO#NUMBER --timeout 900` instead, with no `@SHA`. A failed
 check does not end this wait. On a timeout, refresh the inventory: repair a failed check,
-report a block, or wait again, at most 4 waits in all.
+report a block, or wait again, at most 4 waits in all. When a queued GitHub pull request is
+still open but `queue` is now null, the queue removed it, and its own checks can still be
+green. Do not wait again: find its failed run with `gh run list --repo OWNER/REPO
+--event merge_group --limit 100 --json conclusion,headBranch,url` (`headBranch` contains
+`/pr-<number>-`) and repair that failure. With no failed run, report the removal.
 
 The watcher is read-only and rejects a changed head SHA. It never pushes,
 retries, comments, changes pull request state, or merges.
