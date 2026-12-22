@@ -15,12 +15,13 @@ input{font:inherit;width:100%;box-sizing:border-box;padding:8px;margin-top:6px}
 <header id="h">Loading...</header><ul id="l"></ul>
 <script>
 const $=(t,c,x)=>Object.assign(document.createElement(t),{className:c||'',...x});
+const link=(el,t)=>{String(t).split(/(https?:\/\/[^\s<>"']+)/).forEach((p,i)=>el.append(i%2?$('a','',{href:p,textContent:p,target:'_blank',rel:'noopener',style:'word-break:break-all'}):p));return el};
 fetch('scenarios.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(s=>{
  h.textContent=(s.title||'Device test')+(s.device?' | device: '+s.device:'')+' | tap Pass or Fail for each';
  s.scenarios.forEach((sc,i)=>{
   const id=sc.id||String(i+1),li=$('li'),n=$('input','',{placeholder:'Notes (optional)'});
   li.append($('h3','',{textContent:id+'. '+sc.title}));
-  if(sc.steps&&sc.steps.length){const o=$('ol');sc.steps.forEach(t=>o.append($('li','',{textContent:t,style:'background:none;margin:0;padding:0;border:0;list-style:decimal'})));li.append(o)}
+  if(sc.steps&&sc.steps.length){const o=$('ol');sc.steps.forEach(t=>o.append(link($('li','',{style:'background:none;margin:0;padding:0;border:0;list-style:decimal'}),t)));li.append(o)}
   const send=st=>fetch('result',{method:'POST',headers:{'content-type':'application/json'},
    body:JSON.stringify({id,status:st,notes:n.value,ua:navigator.userAgent})})
    .then(r=>{if(!r.ok)throw 0;li.className=st;b.textContent='Sent: '+st}).catch(()=>b.textContent='Send failed, retry');
