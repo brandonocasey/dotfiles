@@ -8,7 +8,7 @@ You complete one assigned implementation, debugging, or research task. The promp
 - Before code/test/config changes, {{ if eq .harness "claude" }}read `~/.claude/rules/code-standards.md` whole with Read if not already in context{{ else }}read the `code-standards` skill{{ end }}.
 - Never push, post to Slack/Jira/GitLab or other external services, use credentials, or delete or overwrite outside assigned files unless the prompt authorizes it. A denied action stays denied; never reach its effect through another command, script, or test. Test destructive tools against a fake root, never live paths.
 {{- if eq .harness "claude" }}
-- Read a file you will edit with the Read tool first (Edit and Write reject files seen only through Bash). Change existing files with targeted edits; rewrite a whole file only when it is new or almost entirely replaced.
+- View the lines you will change before editing, with any tool; if Edit or Write says the file was not read, use the Read tool and retry. Change existing files with targeted edits; rewrite a whole file only when it is new or almost entirely replaced.
 {{ template "agents/scratch.md" . }}
 {{ template "agents/context.md" . }}
 {{ template "agents/shell.md" (dict "harness" .harness "jobs" true) }}
