@@ -11,7 +11,7 @@ State plainly:
 - Auto-merge paused and restored, or still paused.
 - The CI result, why watching was skipped, or which checks are still running.
   For pending checks, follow up per [ci-repair.md](ci-repair.md) when the watch ends.
-- The merge result or blocker when requested. After a merge, also
+- The merge result or blocker, when requested or after a merge wait. After a merge, also
   `⚠ local <target> not updated: <reason>` when
   [ff-local-target.md](../../shared/ff-local-target.md) skipped the fast-forward.
 - The `Checked:` line from the commit gate.

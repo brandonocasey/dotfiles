@@ -18,7 +18,7 @@ worktree with a clean tree and commits ahead of `TARGET`, excluding worktrees
 another task uses. Show each with its ahead count and ask once before the first
 push. For branches that depend on each other, follow **Chains of dependent
 MRs/PRs** in [dependent-branches.md](../shared/dependent-branches.md).
-Ordinary shipping ends after the push, MR/PR update, any triggered review with its fix push, and [finish-scope.md](references/finish-scope.md)'s auto-merge step.
+Ordinary shipping ends after the push, MR/PR update, any triggered review with its fix push, and [finish-scope.md](references/finish-scope.md)'s auto-merge and merge wait steps.
 When a rebase of more than about 5 commits conflicts on a lockfile, read
 [lockfile-rebase.md](references/lockfile-rebase.md).
 With `--approve` or `--merge`, read [merge.md](references/merge.md) before
@@ -100,7 +100,7 @@ Before finishing the requested shipping scope: [finish-scope.md](references/fini
 
 When the task started servers, browsers, devices, or files outside scratch, follow
 [task-resources.md](../host-preflight/references/task-resources.md),
-except keep a running CI watch from step 4. Once the MR/PR has merged or
+except keep a running CI watch or merge wait from step 4. Once the MR/PR has merged or
 closed, always remove the worktree and its local branch per the `worktree`
 skill's **Remove** section, without asking. If `IN_WORKTREE` is false, leave the
 main checkout and its branch in place. Report retained paths and reasons.

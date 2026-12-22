@@ -27,3 +27,13 @@
   condition and with no blocking finding left, follow [merge.md](merge.md) at the last
   `HEAD_SHA` before cleanup: **Approve** only with `--approve`; **Inspect** and
   **Enable auto-merge** with `--merge` or that consent; **Watch** only with `--merge`.
+- **Merge wait.** When this run ends with auto-merge on and had no `--merge`, wait for the
+  merge too, except in a `review-auto` run. Send the ship report first, and let the CI watch
+  and its repairs finish. Once the required checks pass and no review or policy blocks the
+  merge, run the `--merged` wait from pr-fix's [watch.md](../../pr-fix/references/watch.md) in
+  the background, with every such MR/PR as a target: at most 4 waits of 15 minutes per run.
+  Read state with `agt pr show <number>`; repairs follow [ci-repair.md](ci-repair.md) and its
+  caps. After a merge, run the after-merge steps in [merge.md](merge.md) **Watch**, then
+  `shipit` step 5, and report the merge and cleanup in one line. When it is blocked or still
+  open after the last wait, report that and keep the worktree. Skip the wait when the user
+  asks to stop watching.

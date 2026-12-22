@@ -13,7 +13,7 @@ While CI runs, give `Waiting on: CI watch, about <expected duration>`.
 
 On exit, read the exit code (0 passed or merged, 1 needs action, 2 usage error, 3 timeout, 6 query or runtime error, 130/143 stopped), then the final event's top-level `reason`, then each target's `results[].reason`, and report once per watch exit:
 
-- `checks_complete`: one line per MR/PR with its target reason, such as `required_checks_passed` or `merged`.
+- `checks_complete`: one line per MR/PR with its target reason, such as `required_checks_passed` or `merged`. When auto-merge is on, continue with **Merge wait** in [finish-scope.md](finish-scope.md).
 - `action_required`: for a target with `check_failed` or `check_cancelled`, list each failed or cancelled check with its job URL. For any other blocked target reason, give the reason and detail. Keep watching the remaining pending targets. Repair failures as below.
 - `deadline_exceeded`: CI is still running; say so per MR/PR, without pipeline links.
 - `cancelled`: say the watch was stopped.
