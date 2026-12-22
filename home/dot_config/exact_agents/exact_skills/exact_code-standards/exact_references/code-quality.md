@@ -49,4 +49,4 @@ Write for a teammate who knows the language and the repository but not this task
 
 ## Edge cases
 
-Before writing code that runs git on user repositories, deletes or moves user files, depends on another tool's output or config, handles async UI, polling, or time order, or runs on pages you do not control, read [edge-cases.md](../../code-standards/references/edge-cases.md). Handle each case that applies or name why it cannot occur.
+Before writing code that runs git on user repositories; deletes, moves, or restores user files; depends on the output, state, or config of another tool, host, or web API; handles async UI, polling, or events; orders, merges, or compares by time; or runs on pages you do not control, read [edge-cases.md](../../code-standards/references/edge-cases.md). Handle each case that applies or name why it cannot occur.
