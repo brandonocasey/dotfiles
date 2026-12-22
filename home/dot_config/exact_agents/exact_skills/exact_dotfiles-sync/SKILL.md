@@ -58,7 +58,9 @@ with no pipes, `;`, or variable assignments.
 6. **Pull and push.** Run `git pull --autostash`, with no strategy flag, so the
    repo's configured strategy applies and unstaged edits survive. Check the
    pull's exit code. Resolve clear conflicts. Stop and ask
-   when the intended result is not clear. Then run `git push`.
+   when the intended result is not clear. Then run `git push` with a 5-minute timeout: its
+   pre-push hook runs the affected tests. When they fail, fix the cause and commit;
+   never push with `--no-verify`.
 7. **Apply.** Run `chezmoi apply <targets>`, so the pushed sources take effect.
    Apply only the scoped targets (plus every target that renders an edited
    `.chezmoitemplates/` partial); a wider apply overwrites unsynced target edits.

@@ -42,4 +42,14 @@ CHEZMOI_CONFIG
     echo "Setting chezmoi git user.email"
     _cmgit config user.email "brandonocasey@gmail.com"
   fi
+
+  REPO="$(_cmgit rev-parse --show-toplevel)"
+  PRE_PUSH="$REPO/.git/hooks/pre-push"
+  if [ ! -e "$PRE_PUSH" ] && [ ! -L "$PRE_PUSH" ]; then
+    echo "Linking the chezmoi pre-push test hook"
+    mkdir -p "$REPO/.git/hooks"
+    ln -s ../../test/pre-push.sh "$PRE_PUSH"
+  elif [ "$(readlink "$PRE_PUSH")" != "../../test/pre-push.sh" ]; then
+    echo "warning: $PRE_PUSH is another hook; pushes will not run test/pre-push.sh" >&2
+  fi
 fi
