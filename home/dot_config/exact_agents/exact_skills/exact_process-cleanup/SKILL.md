@@ -70,7 +70,7 @@ The same 24-hour rule applies: the table leaves out trees and simulators younger
 
 ## Classify
 
-- `candidate`: an agent-made `orphan` row from `proc-audit made`, or a `dev` or `sim-browser` row, orphaned or idle with no port or connection, and not
+- `candidate`: an agent-made `orphan` row from `proc-audit made`, an `agent-script` simulator whose worktree is gone, or a `dev` or `sim-browser` row, orphaned or idle with no port or connection, and not
   inside an active worktree.
 - `needs review`: `agent` sessions (they may hold an unfinished conversation; list each by session
   name with `where`/`attached`, idle time and `cwd`, and say it can be resumed per

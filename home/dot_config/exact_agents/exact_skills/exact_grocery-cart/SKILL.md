@@ -1,6 +1,6 @@
 ---
 name: grocery-cart
-description: Fill the user's Walmart cart for the week from their usuals and their FamilyWall Shopping list, using the TakeHelm browser session. Use whenever the user asks to do the groceries, add their usual stuff, build or update the Walmart cart, restock, or add/remove/move items on the FamilyWall Shopping or Costco list, even if they only mention one of Walmart, FamilyWall, or TakeHelm. Never checks out.
+description: "Fill the user's weekly Walmart cart from their usuals and FamilyWall Shopping list through TakeHelm. Use for groceries, restocking, the Walmart cart, or changes to the FamilyWall Shopping or Costco list. Never checks out."
 ---
 
 # Grocery cart

@@ -119,6 +119,5 @@ wipe entire profile or shared cache roots. Age alone does not prove a cache file
   remains. Removing a worktree does not authorize deleting its scratch. Never remove shared
   entries until every consumer is accounted for. After approved worktree removal, recheck
   and clean its approved scratch; on failure or new activity, retain it and report why.
-- Remove worktrees with `agt worktree delete <path> --yes`, one at a time, from a surviving
-  checkout; use `worktree` for
+- Remove worktrees one at a time, from a surviving checkout; use `worktree` for
   blockers and submodules.

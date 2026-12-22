@@ -21,7 +21,7 @@ Size the phase to the cost of being wrong:
    - ordered steps, each with the file locations it touches;
    - "done means": each requirement in the user's words, then criteria that a command or observation can check;
    - open questions.
-4. For a high-risk design only, get one independent critique: a fresh `consult` given `design.md` and the evidence paths, per `sub-agents`. Apply or answer each point in the file.
+4. For the full-design tier only, get one independent critique: a fresh `consult` given `design.md` and the evidence paths, per `sub-agents`. Apply or answer each point in the file.
 5. For the full-design tier, show `design.md` to the user and wait for approval before implementing.
 6. The implementer follows `design.md` and returns a conflict with it as a question. It writes no second plan.
 

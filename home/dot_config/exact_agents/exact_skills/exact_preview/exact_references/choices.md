@@ -86,5 +86,5 @@ agent-preview stop --state-dir <state-dir>
 ```
 
 Keep private state until the task finishes and the user has finished with the
-URL. Save any decisions needed across sessions through `session-resume` before
-removing disposable state. Stop background waits before removing their files.
+URL, then leave it for `agt cleanup`. Save any decisions needed across sessions
+through `session-resume`. Stop background waits.

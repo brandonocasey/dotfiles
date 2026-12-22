@@ -54,8 +54,8 @@ follow **Merged or landed worktrees** in agent-resources.md. It owns the
 - Use verified supported session deletion per [agent-resources.md](references/agent-resources.md)
   **Sessions inactive for at least 30 days** and [tools.md](references/tools.md), and refresh
   the search index with `agt sessions search --rebuild` per `session-resume` when sessions were
-  removed. Isolate failures. Stop only cleanup-owned processes, and remove only this run's
-  disposable scratch.
+  removed. Isolate failures. Stop only cleanup-owned processes. Leave this run's
+  scratch for `agt cleanup`.
 - Re-enumerate affected resources and verify protected paths remain. Re-run `df -h`.
   Report removed counts/bytes by category and the observed filesystem change. Also
   report retained reasons, coverage gaps, and partial failures. Concurrent writes and

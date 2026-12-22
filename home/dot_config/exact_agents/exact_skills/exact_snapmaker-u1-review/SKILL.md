@@ -218,16 +218,9 @@ previous slice if the trial offers no measured benefit.
 - Preserve the original project. For a replacement, verify its color, position,
   clearance, first and last extruding layers and the original parts list.
   Check the new export and its digest before starting it.
-- Plate 2 had a loose black connector and reports of unwanted brims. Only
-  Waxer's DC-15 had an explicit 3 mm part brim. Check nearby support bases
-  separately. Plate 3 includes one likely match, the 18.2 mm abdomen connector
-  from Rex #22, without a brim, for 141 parts total.
-- Plate 3 uses textured PEI, 65 °C throughout, 220 °C initial nozzle temperature,
-  12.5 mm/s first-layer walls and 20 mm/s first-layer infill. The proposed
-  10 and 15 mm/s speeds and a local 2 mm brim remain untested alternatives.
-  The Minecraft skeleton trial slice used 70 °C then 65 °C. The job that
-  actually started used 65 °C throughout. Check the executed file before
-  describing any temperature or speed as proven.
+- For the Star Wars figures (Plates 2 and 3) or the Minecraft skeleton, read
+  [past-plates.md](references/past-plates.md).
+- Check the executed file before describing any temperature or speed as proven.
 
 ## Check the print settings
 

@@ -13,10 +13,10 @@ Fix bugs and remove ineffective text. Preserve every rule that changes behavior.
   Both harnesses' role bodies render from chezmoi's `.chezmoitemplates/agents/`; edit those templates.
   Role frontmatter lives in `dot_config/exact_agents/exact_agents/*.md.tmpl` and `dot_codex/exact_agents/*.toml.tmpl`.
 - **Rules:** audit always-loaded `AGENTS.md`, `CLAUDE.md`, and project equivalents. Tag each proposal (see **Safe and gating**); ask only about gating ones.
-  Defaults: `~/.config/agents/global/AGENTS.md` and the main-session rules in chezmoi's `.chezmoitemplates/main-rules.md`.
+  Defaults: `~/.config/agents/global/AGENTS.md`, `AGENTS.claude.md` beside it (Claude Code only), and the main-session rules in chezmoi's `.chezmoitemplates/main-rules.md`.
   Both render into the Gemini, opencode, and pi rules files; the main rules also render into `~/.claude/output-styles/main.md` and Codex `developer_instructions`.
   The Writing section comes from `.chezmoitemplates/writing-rules.md`, which also renders `shared/writing.md`; edit that template.
-  `~/.claude/rules/code-standards.md` renders from the code-standards references code-quality.md, tests-and-lint.md, and comments.md, plus its `paths:` list; edit those references, not the rule.
+  `~/.claude/rules/code-standards.md` renders from the code-standards references code-quality.md, tests-and-lint.md, and comments.md, plus the `paths:` list in chezmoi's `dot_claude/exact_rules/code-standards.md.tmpl`; edit those sources, not the rule.
 - **Harness config:** audit `~/.claude*/settings.json` hooks and `statusLine`, `~/.claude*/hooks/`,
   `~/.codex/config.toml`, `~/.codex/hooks.json`, and the repository's `.claude/skills/` and `.agents/skills/`.
   MCP servers: `mcpServers` and `disabledMcpServers` (top level and per project) in `~/.claude.json` and `~/.claude*/.claude.json`; project and plugin `.mcp.json`; and Codex `[mcp_servers.*]`.

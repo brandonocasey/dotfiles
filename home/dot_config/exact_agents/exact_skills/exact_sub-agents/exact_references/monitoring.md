@@ -13,7 +13,7 @@ Follow the main writing rule for a missed estimate. Give recurring progress coun
 When background jobs start, give one line: `Waiting on: <thing>, about <expected duration>`.
 
 A sub-agent's prompt cache expires after an idle period set by its harness and model; its next request rewrites its whole context.
-A waiting sub-agent wakes before that expiry: every 4.5 minutes in Claude Code (5-minute cache; the `subagent-wait` hook enforces it), every 25 minutes only on a verified API-billed OpenAI GPT-5.6 or later cache (30-minute minimum), and every 4 minutes on any other harness or model, or when unsure.
+A sub-agent waiting on its own background job wakes before that expiry: every 4.5 minutes in Claude Code (5-minute cache; the `subagent-wait` hook enforces it), every 25 minutes only on a verified API-billed OpenAI GPT-5.6 or later cache (30-minute minimum), and every 4 minutes on any other harness or model, or when unsure.
 Run the wait in the background and give each monitor or wait call a timeout no longer than that wake interval.
 On each wake, read the existing watcher's or process's output or status once; if it has not finished, wait again.
 Never start a second watcher or query the watched target directly.
@@ -25,7 +25,7 @@ Apply the global CI rule in AGENTS.md to the task's existing and new runs.
 Watch pending checks in the background while other work continues.
 Pin the current revision. After a merge, apply the global rule to the merged commit on the target branch.
 `agt ci wait` accepts GitHub `OWNER/REPO#PR@SHA`, GitLab `GROUP[/SUBGROUP...]/PROJECT!IID@SHA`, MR/PR URLs, GitHub Actions run URLs, `#PR`/`!IID`, and GitLab pipelines (`pipeline:ID` or URL).
-It needs [agt](../../shared/agt.md) 0.50.1 or newer. Forgejo and Gitea take `#PR[@SHA]` from 0.37.0.
+It needs [agt](../../shared/agt.md) 0.50.1 or newer. Forgejo and Gitea take `#PR[@SHA]`.
 For a push without an MR/PR, watch the commit or its pipeline.
 Use `agt ci wait @SHA` in the repository when its help lists commit targets.
 If the platform or tool cannot watch the run, report the blocker.

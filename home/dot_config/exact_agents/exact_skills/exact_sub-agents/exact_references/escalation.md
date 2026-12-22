@@ -9,7 +9,7 @@ After a failed attempt, retry in a fresh context with a 5-8 line brief of what w
 ## Escalate with `consult`
 
 Only the main session may escalate.
-Use the current model stated in the system prompt; do not invent one.
+Keep the role's pinned model per [roles.md](roles.md).
 Request a fresh independent assessment only when a failed attempt leaves a concrete question that fresh reasoning can settle, even if the consultant uses the same model.
 
 - **One hard sub-problem:** correct routine command, syntax, and setup errors inline.
