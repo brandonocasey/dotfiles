@@ -1,6 +1,7 @@
 """Check that the pre-push hook runs the affected tests of the pushed commit."""
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -59,6 +60,33 @@ class PrePushTests(unittest.TestCase):
         self.assertEqual(self.push(covered, docs).returncode, 1)
         self.assertEqual(self.push(docs, NO_COMMIT).returncode, 1)
         self.assertEqual(self.push(docs, "1" * 40).returncode, 1)
+
+    def test_settings_change_runs_the_tests_that_read_the_settings(self):
+        settings = "home/.chezmoitemplates/claude-settings-modify.sh"
+        for name in ("test_rule_gate", "test_code_shape"):
+            with self.subTest(name):
+                base = self.commit({f"test/unit/{name}.py": FAILING, settings: f"{name} 1\n"})
+                head = self.commit({settings: f"{name} 2\n"})
+                self.assertEqual(self.push(head, base).returncode, 1)
+                self.commit({f"test/unit/{name}.py": PASSING})
+
+    def test_failed_export_blocks_the_push(self):
+        base = self.commit({"test/unit/test_a.py": PASSING})
+        tools = self.repo.parent / "tools"
+        tools.mkdir()
+        (tools / "tar").write_text("#!/bin/sh\nexit 1\n")
+        (tools / "tar").chmod(0o755)
+        self.env["PATH"] = f"{tools}:{self.env['PATH']}"
+        self.assertEqual(self.push(base, NO_COMMIT).returncode, 1)
+
+    @unittest.skipUnless(shutil.which("node"), "node is required")
+    def test_failing_node_test_blocks_the_push(self):
+        script = "home/dot_config/exact_agents/exact_skills/exact_a/exact_test/a.test.js"
+        base = self.commit({"test/unit/test_a.py": PASSING})
+        head = self.commit({script: "require('node:test')('it', () => { throw new Error('broken'); });\n"})
+        blocked = self.push(head, base)
+        self.assertEqual(blocked.returncode, 1)
+        self.assertIn("broken", blocked.stderr)
 
     def test_uncommitted_edits_are_not_tested(self):
         base = self.commit({"test/unit/test_a.py": PASSING})

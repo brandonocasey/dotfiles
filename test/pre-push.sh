@@ -7,15 +7,16 @@ set -eu
 MAX_JOBS=6
 
 # Prints the names of the test files to run for the changed paths in file $1.
-# The slow tests run only when a file they cover changed; every other test always runs.
+# The slow tests run when a file they cover, their own test file, or this hook changed; every other test always runs.
 select_python_tests() {
+  settings='home/\.chezmoitemplates/claude-settings-modify\.sh|test/unit/settings_template\.py'
   for file in test/unit/test_*.py; do
     name=$(basename "$file" .py)
     case $name in
       test_agent_tmux_session) covers='home/dot_claude/hooks/.*\.sh|home/dot_codex/hooks\.json|home/dot_config/tmux/.*' ;;
       test_bash_guard) covers='home/dot_claude/hooks/executable_bash-guard\.py' ;;
-      test_code_shape) covers='home/private_dot_local/bin/executable_code-shape' ;;
-      test_rule_gate) covers='home/dot_claude/hooks/executable_rule-gate\.py' ;;
+      test_code_shape) covers="home/private_dot_local/bin/executable_code-shape|$settings" ;;
+      test_rule_gate) covers="home/dot_claude/hooks/executable_rule-gate\.py|$settings" ;;
       test_tmux_bell) covers='home/dot_claude/hooks/(executable_tmux-bell\.sh|codex-tmux-turn\.py)|home/dot_(codex|gemini/config)/hooks\.json|home/dot_config/tmux/.*' ;;
       *) covers='.*' ;;
     esac
@@ -25,19 +26,22 @@ select_python_tests() {
   done
 }
 
-# Tests commit $1 against the changed paths in file $2, using $3 as an empty work directory.
+# Tests commit $1 against the changed paths in file $2, using $3 as a work directory for the export and logs.
+# Callers test its result, which turns off `set -e` inside it, so each step that can fail returns by itself.
 test_commit() {
-  mkdir "$3/tree" "$3/logs"
-  git archive "$1" | tar -xf - -C "$3/tree"
+  mkdir "$3/tree" "$3/logs" || return 1
+  git archive -o "$3/tree.tar" "$1" || return 1
+  tar -xf "$3/tree.tar" -C "$3/tree" || return 1
   (
     # Git exports GIT_DIR and more to hooks; tests that create repositories would act on this one.
     # shellcheck disable=SC2046
     unset $(git rev-parse --local-env-vars)
-    cd "$3/tree"
+    cd "$3/tree" || exit 1
     [ -d test/unit ] || exit 0
     status=0
     select_python_tests "$2" >"$3/selected"
-    LOGS="$3/logs" xargs -P "$MAX_JOBS" -n 1 sh -c '
+    # GNU xargs runs its command once even when no test is selected.
+    [ ! -s "$3/selected" ] || LOGS="$3/logs" xargs -P "$MAX_JOBS" -n 1 sh -c '
       python3 -m unittest discover -s test/unit -p "$1.py" >"$LOGS/$1" 2>&1 && exit 0
       cat "$LOGS/$1"
       exit 1' sh <"$3/selected" >&2 || status=1
