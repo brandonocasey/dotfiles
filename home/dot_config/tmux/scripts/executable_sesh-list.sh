@@ -8,7 +8,7 @@
 # when any pane works. The tool is the agents the session runs
 # (claude, codex, agy), from tmux.conf's @agent_tool; blank when none. Agent
 # session names start with their project ("web-player#fix-login"), so no
-# project column shows. The name is colored by @session_color and drops a leading port, as in the session tabs; a
+# project column shows. The name is colored by @session_color. It drops a leading port, as in the session tabs; a
 # name that is only a port shows the active pane's folder.
 # A session whose pane runs ssh shows the state and tools of the remote tmux's
 # attached sessions instead, read over ssh (BatchMode, 2s timeout, one query per
