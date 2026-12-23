@@ -24,7 +24,7 @@
     count++
     session[count] = "$" $2
     label[count] = ($3 > $4 ? $3 : $4)
-    prefix[count] = length(count "") + 2   # number, dot, space
+    prefix[count] = length(count "") + 1   # number, space
   }
 
   # Gives each name that fits an equal share its full length. Sets `room` and
