@@ -31,3 +31,9 @@ pull_requests = { push = "auto" }
 host = "github.com"
 repo = "brandonocasey/agt"
 push = "manual"
+
+[[tracker]]
+host = "forgejo.koof.win"
+repo = "bcasey/takehelm"
+forge = "forgejo"
+push = "manual"
