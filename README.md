@@ -48,7 +48,7 @@ The idle hook also sets tmux's bell flag.
 Chezmoi manages `~/.config/agents/` and every owned folder under it as
 [exact directories](https://www.chezmoi.io/reference/source-state-attributes/).
 Applying removes files and folders absent from the source, including nested references.
-Claude's ignored `synced/` tree retains its existing ownership.
+Claude owns the ignored `synced/` and `.trash/` folders in `skills/`; applying leaves them alone.
 
 Delete owned skills or files from `home/dot_config/exact_agents/exact_skills/` in this repository.
 Commit and sync those source deletions, then apply on each machine.
