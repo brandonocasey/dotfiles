@@ -1,6 +1,6 @@
 #!/bin/sh
 # Lays out the session tabs of tmux.conf so they fill the client's whole width.
-# One row, or two when one row would cut a name to fewer than 10 characters.
+# One row, or two when one row would cut any name.
 # Short names take only the room they need; longer names share the rest.
 # For each client width in use it sets on every session:
 #   @session_tab_rows   " <client width>=<row> ..."
@@ -59,18 +59,10 @@
     share_room(first, last, waiting ? waiting : last - first + 1, waiting > 0)
   }
 
-  function names_too_short(    i, shown) {
-    for (i = 1; i <= count; i++) {
-      shown = cells[i] - prefix[i]
-      if (shown < 10 && shown < label[i]) return 1
-    }
-    return 0
-  }
-
   function layout(width,    i, row_end) {
     row_end = count
     layout_row(1, count, width)
-    if (count > 1 && names_too_short()) {
+    if (count > 1 && waiting) {   # a name did not fit
       row_end = int((count + 1) / 2)
       layout_row(1, row_end, width)
       layout_row(row_end + 1, count, width)
