@@ -82,6 +82,19 @@ if status is-interactive
         vibetree shell init fish | source
     end
     alias claude-two="CLAUDE_CONFIG_DIR=~/.claude-two claude"
+    # Claude Code on OpenCode Go; key is in pass at opencode-go/api-key
+    function claude-go
+        env -u ANTHROPIC_API_KEY \
+            CLAUDE_CONFIG_DIR=$HOME/.claude-go \
+            ANTHROPIC_BASE_URL=https://opencode.ai/inference/go/anthropic \
+            ANTHROPIC_AUTH_TOKEN=(pass show opencode-go/api-key | head -n1) \
+            ANTHROPIC_MODEL=deepseek-v4.1-flash \
+            ANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-v4.1-flash \
+            ANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-v4.1-flash \
+            ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-v4.1-flash \
+            CLAUDE_CODE_SUBAGENT_MODEL=deepseek-v4.1-flash \
+            claude $argv
+    end
     # Claude Desktop; the second instance has its own data folder and claude-two config dir
     if test (uname) = Darwin
         alias claude-desktop="open -a Claude"
