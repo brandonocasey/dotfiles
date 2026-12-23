@@ -3,64 +3,100 @@
 # One row, or two when one row would cut a name to fewer than 10 characters.
 # Short names take only the room they need; longer names share the rest.
 # For each client width in use it sets on every session:
-#   @session_tab_rows    " <client width>=<row> ..."
-#   @session_tab_widths  " <client width>=<tab cells> ..."
-# and sets `status` to the number of rows. tmux.conf runs this on load, when a
-# session is created, closed, or renamed, and when a client attaches, resizes, or
-# switches session.
+#   @session_tab_rows   " <client width>=<row> ..."
+#   @session_tab_names  " <client width>=<name cells> ..."
+# and sets `status` to the most rows any client on that session needs. tmux.conf
+# runs this on load, when a session is created, closed, or renamed, and when a
+# client attaches, detaches, resizes, or switches session.
 {
-  tmux list-clients -F 'c #{client_width} #{client_activity} #{session_id}' 2>/dev/null
-  # number, dot (always reserved, it comes and goes) and space, then the name
-  tmux list-sessions -F 's #{session_id} #{n:#{E:@session_tab_label}}' 2>/dev/null | sed 's/^s \$/s /' | sort -k2n
+  tmux list-clients -F 'client #{client_width} #{client_activity} #{session_id}' 2>/dev/null
+  # A name that is only a port shows a folder, which changes without a hook, so
+  # it always gets at least 10 cells.
+  tmux list-sessions -F 'session #{session_id} #{E:@session_tab_label_width} #{?#{E:@session_tab_bare},0,10}' 2>/dev/null |
+    sed 's/^session \$/session /' | sort -k2n
 } | awk '
-  $1 == "c" && $2 > 0 { widths[$2] = 1; on[$4] = (on[$4] > $2 ? on[$4] : $2); if ($3 >= last) { last = $3; recent = $2 } }
-  $1 == "s" { n++; id[n] = "$" $2; name[n] = $3; over[n] = length(n "") + 2 }
+  $1 == "client" && $2 > 0 {
+    widths[$2] = 1
+    viewers[$4] = viewers[$4] " " $2
+    if ($3 >= latest) { latest = $3; recent_width = $2 }
+  }
+  $1 == "session" {
+    count++
+    session[count] = "$" $2
+    label[count] = ($3 > $4 ? $3 : $4)
+    prefix[count] = length(count "") + 2   # number, dot, space
+  }
 
-  # Share width among tabs a..b, one cell between tabs. Returns 0 when a name is
-  # cut to fewer than 10 characters.
-  function layout(a, b, width,    i, room, left, open, share, changed, ok) {
-    room = width - (b - a); left = b - a + 1; ok = 1
-    for (i = a; i <= b; i++) open[i] = 1
-    do {
-      changed = 0; share = int(room / left)
-      for (i = a; i <= b; i++) if (open[i] && over[i] + name[i] <= share) {
-        cell[i] = over[i] + name[i]; room -= cell[i]; left--; open[i] = 0; changed = 1
-        if (!left) break
-        share = int(room / left)
-      }
-    } while (changed && left)
-    if (left) {            # the cut names share what is left
-      share = int(room / left); if (share < 4) share = 4
-      room -= share * left
-      for (i = a; i <= b; i++) if (open[i]) {
-        cell[i] = share + (room > 0 ? 1 : 0); room--
-        if (cell[i] - over[i] < 10 && cell[i] - over[i] < name[i]) ok = 0
-      }
-    } else {               # every name fits: widen all tabs to fill the row
-      left = b - a + 1; share = int(room / left); room -= share * left
-      for (i = a; i <= b; i++) { cell[i] += share + (room > 0 ? 1 : 0); room-- }
+  # Gives each name that fits an equal share its full length. Sets `room` and
+  # `waiting` to what is left for the names that do not fit.
+  function place_short_names(first, last,    i, placed) {
+    for (i = first; i <= last; i++) {
+      if (placed_full[i] || prefix[i] + label[i] > int(room / waiting)) continue
+      placed_full[i] = 1; placed = 1; waiting--
+      cells[i] = prefix[i] + label[i]
+      room -= cells[i]
+      if (!waiting) return 0
     }
-    return ok
+    return placed
+  }
+
+  # Adds an equal part of `room` to each tab, or only to the cut ones.
+  function share_room(first, last, tabs, only_cut,    i, share, extra) {
+    share = int(room / tabs); extra = room - share * tabs
+    for (i = first; i <= last; i++) {
+      if (only_cut && placed_full[i]) continue
+      cells[i] += share + (extra-- > 0 ? 1 : 0)
+      if (cells[i] < prefix[i] + 2) cells[i] = prefix[i] + 2
+    }
+  }
+
+  # Sizes the tabs of one row, with a one-cell bar between tabs.
+  function layout_row(first, last, width,    i) {
+    waiting = last - first + 1
+    room = width - (last - first)
+    for (i = first; i <= last; i++) { placed_full[i] = 0; cells[i] = 0 }
+    while (place_short_names(first, last)) continue
+    share_room(first, last, waiting ? waiting : last - first + 1, waiting > 0)
+  }
+
+  function names_too_short(    i, shown) {
+    for (i = 1; i <= count; i++) {
+      shown = cells[i] - prefix[i]
+      if (shown < 10 && shown < label[i]) return 1
+    }
+    return 0
+  }
+
+  function layout(width,    i, row_end) {
+    row_end = count
+    layout_row(1, count, width)
+    if (count > 1 && names_too_short()) {
+      row_end = int((count + 1) / 2)
+      layout_row(1, row_end, width)
+      layout_row(row_end + 1, count, width)
+    }
+    rows[width] = (row_end < count) ? 2 : 1
+    for (i = 1; i <= count; i++) {
+      row_list[i] = row_list[i] " " width "=" (i > row_end ? 2 : 1)
+      name_list[i] = name_list[i] " " width "=" (cells[i] - prefix[i])
+    }
+  }
+
+  function rows_needed(viewer_widths,    i, total, list, most) {
+    total = split(viewer_widths, list, " ")
+    for (i = 1; i <= total; i++) if (rows[list[i]] > most) most = rows[list[i]]
+    return most
   }
 
   END {
-    if (!n || !recent) exit
-    for (w in widths) {
-      rows[w] = 1; half = n
-      if (!layout(1, n, w + 0) && n > 1) {
-        rows[w] = 2; half = int((n + 1) / 2)
-        layout(1, half, w + 0); layout(half + 1, n, w + 0)
-      }
-      for (i = 1; i <= n; i++) {
-        r[i] = r[i] " " w "=" (i > half ? 2 : 1)
-        c[i] = c[i] " " w "=" cell[i]
-      }
-    }
-    for (i = 1; i <= n; i++) {
-      w = (id[i] in on) ? on[id[i]] : recent
-      printf "set-option -t \047%s\047 @session_tab_rows \"%s \"\n", id[i], r[i]
-      printf "set-option -t \047%s\047 @session_tab_widths \"%s \"\n", id[i], c[i]
-      printf "set-option -t \047%s\047 status %s\n", id[i], (rows[w] == 2 ? "2" : "on")
+    if (!count || !recent_width) exit
+    for (width in widths) layout(width + 0)
+    for (i = 1; i <= count; i++) {
+      target = "set-option -t \047" session[i] "\047 "
+      needed = rows_needed(session[i] in viewers ? viewers[session[i]] : recent_width)
+      print target "@session_tab_rows \"" row_list[i] " \""
+      print target "@session_tab_names \"" name_list[i] " \""
+      print target "status " (needed == 2 ? "2" : "on")
     }
     print "refresh-client -S"
   }' | tmux source-file - 2>/dev/null

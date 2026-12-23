@@ -13,13 +13,16 @@ tmux list-sessions -F '#{session_id}' 2>/dev/null | sed 's/^\$//' | sort -n | {
   while read -r id; do
     n=$((n + 1))
     id=\$$id
-    tmux set-option -t "$id" @session_number "$n"
+    commands="${commands:-}set-option -t '$id' @session_number $n
+"
     [ "${1:-}" = go ] && [ "${2:-}" = "$n" ] && target=$id
     [ "${1:-}" = next ] && [ "${before:-}" = "${2:-}" ] && target=$id
     [ "${1:-}" = prev ] && [ "$id" = "${2:-}" ] && target=${before:-}
     [ -z "${first:-}" ] && first=$id
     before=$id
   done
+  # one call for all sessions: each call waits for a redraw while clients are attached
+  printf %s "${commands:-}" | tmux source-file -
   [ "${1:-}" = next ] && [ -z "${target:-}" ] && target=${first:-}
   [ "${1:-}" = prev ] && [ -z "${target:-}" ] && target=${before:-}
   [ -n "${target:-}" ] && tmux switch-client ${3:+-c} ${3:+"$3"} -t "$target"
