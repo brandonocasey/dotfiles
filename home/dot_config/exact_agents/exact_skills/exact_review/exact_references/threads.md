@@ -11,7 +11,7 @@ Use the `agt review` commands in [store.md](store.md), each with the
 `--target <key>` that `sync` prints. Set `GITLAB_HOST=<host>` for a self-hosted GitLab.
 
 1. List unresolved discussions: `agt review sync --pr <n|url>`, then
-   `agt review list --open`.
+   `agt review list --open --full` (agt 0.51.0 or newer; without `--full` its JSON cuts comment text).
 2. Classify each one: `fixed` (cite the commit sha), `stale`, `valid`, or `question`.
    Record `valid` and `question` with `agt review resolve <id> --triage <class>`.
 3. If the user only asked about status, stop here and report the table from step 7.

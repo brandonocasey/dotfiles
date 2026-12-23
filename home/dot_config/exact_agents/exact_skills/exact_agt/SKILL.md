@@ -6,13 +6,14 @@ description: "Map of what the `agt` CLI does: reviews, QA, issues, tasks, worktr
 `agt` keeps agent work on disk, outside the chat. Use it instead of hand-rolled equivalents.
 This file only maps commands, as of agt 0.50.1 or newer. The skills named in **Rules** own the procedures.
 Run `agt <cmd> --help` for flags and its `Examples:`; do not guess flags. `agt doctor` checks setup (`--fix --yes` repairs it).
-Global flags: `-C <dir>` (like `git -C`), `--offline`, `--pick <path>` (print one field of the JSON result). Piped output is JSON.
+Global flags: `-C <dir>` (like `git -C`), `--offline`, `--pick <path>` (print one field of the JSON result). Piped output is JSON. Output is short by default: `"trimmed": true` means text was cut or left out, and `--full` (0.51.0 or newer) prints it whole.
 
 | Need | Command |
 |---|---|
 | Isolated checkout for a branch | `agt worktree create <branch>`; also `prepare`, `port`, `list`, `delete` (backs up first), `restore`, `backups` (`list`, `show`, `delete`), `trust` |
 | Record findings, threads, replies, resolutions | `agt review` (`run start/end`, `pass start/end/abort`, `finding kill`, `comment`, `reply`, `resolve`, `list`, `show`, `status`, `edit`, `delete`, `approve`, `publish`, `sync`) |
 | What is reviewed at this head, after fixes or rebases | `agt review status` |
+| One file with a change's diff, whole changed functions, and rule files | `agt review packet [<range>] --output <file>` (0.51.0 or newer) |
 | Record what was tested, where, outcome, bugs found | `agt qa` (`run`, `check`, `finding`, `comment`, `reply`, `list`, `show`, `status`, `resolve`, `approve`, `publish`, `sync`) |
 | Review and QA state of a PR/MR, worktree, or every open one | `agt status` (`--all`) |
 | Durable task records | `agt task` (`create`, `list`, `show`, `edit`, `delete`) |

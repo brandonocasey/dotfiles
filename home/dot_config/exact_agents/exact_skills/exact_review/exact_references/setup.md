@@ -134,6 +134,18 @@ and `Skip:` path globs, and what counts as broken in that code.
 
 ## 6. Reviewer prompts
 
+First save the packet: one file with the pinned diff, the whole changed functions, and
+the rule files. It needs [agt](../../shared/agt.md) 0.51.0 or newer. Run it in the review
+worktree, and never read the file yourself:
+
+```sh
+agt review packet <pinned range> --output <scratch>/packet-<short-hash>.md
+```
+
+Leave the range out for a working diff. For a single commit, pass `<sha>^..<sha>`. Make a new packet for every pass with a new pin,
+fix checks included. For another explicit target, or when the command fails, drop the
+`Packet` line from the prompts; report a failure in one line.
+
 Fill this template. Fill the fields and add nothing else: no summary of the change,
 focus areas, or earlier findings. `<target>` is the user's target verbatim, followed by
 `(pinned <range or diff path>)`; an MR/PR target is its URL. Drop the `Linked issue`
@@ -142,6 +154,7 @@ line when there is none.
 ```text
 Review <target> for verified defects.
 Worktree: <path>
+Packet: <packet path>
 Steps: follow <absolute path of reviewer-steps.md>, steps 0-2.
 Linked issue: <key, title, URL, and a few body lines>
 Repository rules: <paths of AGENTS.md / CLAUDE.md / CONTRIBUTING.md / REVIEW.md at the root and in every changed directory>
@@ -169,7 +182,7 @@ the returned prose to `pass end --findings` JSON per [store.md](store.md).
 ## Record
 
 Keep for later steps and report in at most 15 lines: the pin, worktree path, whether you created or reused it, starting
-SHA, whether you installed dependencies, each check command, the store
+SHA, the packet path, whether you installed dependencies, each check command, the store
 target (`--target <key>` for an MR/PR, `--range <range>`, `--default-branch <ref>`, or
 none), the MR/PR facts (with the linked issue and `squash:`), any `writing MR/PR`, `risk: <tier> (<rule or paths>)`, and `lines: <N>`.
 Or report `empty` or the blocker, with any worktree you created.

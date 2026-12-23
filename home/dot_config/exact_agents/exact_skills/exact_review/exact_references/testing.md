@@ -92,6 +92,7 @@ For a working-diff target, give the old and new diff paths instead.
 ```text
 Test <target> (pinned <range or diff path>).
 Worktree: <path>
+Packet: <setup's packet path; only for scope `whole change`, else drop the line>
 Scope: <scope>
 Rerun: <names of checks and cases that failed last time, or `none`>
 Checks: <test, lint, and typecheck commands from setup, or `none documented; choose relevant ones`>

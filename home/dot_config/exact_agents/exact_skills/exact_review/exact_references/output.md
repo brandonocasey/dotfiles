@@ -42,7 +42,7 @@ is a valid result.
 
 Before reporting findings, for a GitHub, GitLab, Forgejo, or Gitea MR/PR, run `agt review sync --pr <n|url>`
 (with `GITLAB_HOST=<host>` for a self-hosted GitLab), then
-`agt review list --target <key>` once for every thread with its resolved state
+`agt review list --target <key> --full` (agt 0.51.0 or newer) once for every thread with its resolved state
 ([store.md](store.md)). Then:
 - A finding that matches a thread with a `review-finding` or `agent-review` marker,
   open or resolved, is kept, reported, and fixed as usual, but not added again. On an

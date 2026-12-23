@@ -89,7 +89,7 @@ question. Never invent a key, project, status, or version.
    - Then run `agt issue link <key> --pr <url> --comment`.
    - Run `agt issue list --tracker <owner/repo> --pending`. Stop and ask when
      anything besides this run's keys is pending.
-   - Run `agt issue push --tracker <owner/repo> --dry-run` and show it. Stop and
+   - Run `agt issue push --tracker <owner/repo> --dry-run --full` (agt 0.51.0 or newer) and show it. Stop and
      ask when it touches other issues. `--dry-run` previews even when `push` is `off`.
    - Run `agt issue push --tracker <owner/repo>`. It sends every pending change
      on that tracker, so the pending check above is required.

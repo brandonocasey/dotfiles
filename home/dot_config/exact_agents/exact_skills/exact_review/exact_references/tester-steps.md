@@ -26,6 +26,8 @@ duplication and boolean logic checks`, also report a blocked check named
 
 Skip this and the next section when the prompt says `Cases: skipped`.
 
+When the prompt has a `Packet` line, read its index first. Then read only the line ranges
+you need from it, in place of diff commands and the rule files it holds.
 Read repository run instructions and the changed code's callers.
 Derive cases from `Expected:` first. A case with no stated expected result is
 reported as `question` with the observed behavior, not pass or fail. As a fallback

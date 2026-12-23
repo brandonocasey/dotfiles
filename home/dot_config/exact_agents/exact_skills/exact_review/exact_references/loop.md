@@ -25,7 +25,8 @@ one full review and up to 3 fix checks. A pass is a full review or a fix check. 
      with its applied fix, and each killed finding with its one-line reason;
    - the fix delta. The delta is
      `<last-reviewed-sha>..<new-head-sha>`; for a working-diff target, save the new
-     working diff to a file and send both the old and new diff paths.
+     working diff to a file and send both the old and new diff paths;
+   - for a commit range, a `Packet` line for the delta ([setup.md](setup.md) section 6).
 
    Ask them to mark each surviving finding `fixed` or `not fixed` with evidence, then
    review the delta and the code it calls or is called by, returning new findings in the
