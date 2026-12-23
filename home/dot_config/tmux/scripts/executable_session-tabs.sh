@@ -12,7 +12,7 @@
   tmux list-clients -F 'client #{client_width} #{client_activity} #{session_id}' 2>/dev/null
   # A name that is only a port shows a folder, which changes without a hook, so
   # it always gets at least 10 cells.
-  tmux list-sessions -F 'session #{session_id} #{E:@session_tab_label_width} #{?#{E:@session_tab_bare},0,10}' 2>/dev/null |
+  tmux list-sessions -F 'session #{session_id} #{E:@session_tab_label_width} #{?#{!=:#{E:@session_tab_bare},},0,10}' 2>/dev/null |
     sed 's/^session \$/session /' | sort -k2n
 } | awk '
   $1 == "client" && $2 > 0 {
@@ -45,7 +45,7 @@
     share = int(room / tabs); extra = room - share * tabs
     for (i = first; i <= last; i++) {
       if (only_cut && placed_full[i]) continue
-      cells[i] += share + (extra-- > 0 ? 1 : 0)
+      cells[i] += share + (extra > 0 ? 1 : 0); extra--
       if (cells[i] < prefix[i] + 2) cells[i] = prefix[i] + 2
     }
   }
