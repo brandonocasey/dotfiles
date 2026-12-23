@@ -242,8 +242,12 @@ previous slice if the trial offers no measured benefit.
 - Check the pending leveling and flow options against the startup sequence.
   During printing, verify `print_task_config.auto_bed_leveling` in the status capture.
   For dynamic flow, check `flow_calibrate` and `flow_calib_extruders` for every
-  used toolhead, plus the sliced calibration calls. Check both features are on
-  unless the user requested otherwise. Cancellation can reset both switches.
+  used toolhead, plus the sliced calibration calls. Keep leveling enabled unless
+  the user requests otherwise. Skip dynamic flow for a spool that printed
+  successfully and stayed loaded in the same physical slot. Select each new,
+  changed or unverified spool in use. Check the selection by physical slot
+  after mapping the sliced tools. Enable dynamic flow only when at least one
+  slot needs it. Recheck after cancellation because it can reset both switches.
 - Report enabled, running and completed separately. Use fresh printer messages
   in the supplied log for actual execution.
   Stored values and calibration commands alone cannot confirm a new calibration.
