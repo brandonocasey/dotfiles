@@ -77,6 +77,9 @@ class SkillSyncTests(unittest.TestCase):
             ignored = skills / "synced/account/example/SKILL.md"
             ignored.parent.mkdir(parents=True)
             ignored.write_text("Claude owns this\n")
+            trashed = skills / ".trash/entry/example/SKILL.md"
+            trashed.parent.mkdir(parents=True)
+            trashed.write_text("Claude trashed this\n")
             untracked = installed_reference.parent / "untracked-reference.md"
             untracked.write_text("stale\n")
             probes = []
@@ -101,6 +104,7 @@ class SkillSyncTests(unittest.TestCase):
             for probe in probes:
                 self.assertFalse(probe.exists(), f"Remove stale files from {probe.parent}")
             self.assertEqual(ignored.read_text(), "Claude owns this\n")
+            self.assertEqual(trashed.read_text(), "Claude trashed this\n")
             self.assertTrue(neighbor.exists())
             apply()
             for name in ("llm-setup-audit", "pr-fix", "shipit"):
