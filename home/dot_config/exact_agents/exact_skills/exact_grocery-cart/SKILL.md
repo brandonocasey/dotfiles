@@ -1,13 +1,21 @@
 ---
 name: grocery-cart
-description: "Fill the user's weekly Walmart cart from their usuals and FamilyWall Shopping list through TakeHelm. Use for groceries, restocking, the Walmart cart, or changes to the FamilyWall Shopping or Costco list. Never checks out."
+description: "Fill the user's weekly Walmart cart from their usuals and FamilyWall Shopping list, using the FamilyWall MCP for lists and TakeHelm for Walmart. Use for groceries, restocking, the Walmart cart, or changes to the FamilyWall Shopping or Costco list. Never checks out."
 ---
 
 # Grocery cart
 
 Build the Walmart cart from two sources: Walmart's own "Your usuals" and the open items on the FamilyWall Shopping list. Then add the user's extras. Stop at a full cart. Placing an order is the user's step, so never open payment or press a place-order button. Checkout is not gated in settings or code; this rule is prose only.
 
+## Access (FamilyWall)
+
+- Use the FamilyWall MCP (`mcp__familywall__*`, found with ToolSearch) for all list work. If its tools are missing or fail, use the FamilyWall website through TakeHelm instead. After a failed or uncertain write, read the list again first so nothing is added twice.
+- "Grocery list" means the Shopping list, `taskList/3259536_1557462`. The Costco list is `taskList/3259536_24250338`. If an id fails, find the list by name with `list_lists`.
+- For a request that only changes a list, skip TakeHelm and the Walmart steps.
+
 ## Access (TakeHelm)
+
+Use TakeHelm for Walmart, and for FamilyWall only as the fallback.
 
 - TakeHelm is an MCP server. If its tools are missing, call `mcp__takehelm__authenticate`, give the user the URL, and have them paste back the `localhost:.../callback?...` URL. Pass it to `mcp__takehelm__complete_authentication`. If the user declines the call, do not retry until they say so.
 - Use the `groceries` session. It is usually paused: `start_session` first. It shows the one shared Brave browser. Logins live in that browser.
@@ -27,7 +35,7 @@ The shared browser sometimes freezes ("Waiting for the shared browser…") or ap
 
 ## Steps
 
-1. **Read the FamilyWall Shopping list.** Open `https://www.familywall.com/tasks.php?metaId=taskList/3259536_1557462`. Open items are on top. Completed items below are history. Zoom out (`ctrl+minus`) to read, and reset with `ctrl+0` before editing. If the list URL has changed, open Lists and pick Shopping.
+1. **Read the FamilyWall Shopping list.** Call `list_items` with the Shopping list id; it returns only open items. Fallback in TakeHelm: open `https://www.familywall.com/tasks.php?metaId=taskList/3259536_1557462`. Open items are on top, completed ones below. Zoom out (`ctrl+minus`) to read, and reset with `ctrl+0` before editing. If the URL has changed, open Lists and pick Shopping.
 2. **Add Walmart's usuals.** `https://www.walmart.com/my-items`, then "Your usuals" → "See items". This pre-selects about 50 items at Walmart's suggested quantities. Add them all, then fix quantities the user names. Report any quantity that looks high.
 3. **Match each open FamilyWall item to a Walmart product.** Search it. Walmart marks past purchases ("Bought N times") and shows a stepper when the item is already in the cart. Choose in this order:
    1. a product the user has bought before;
@@ -35,7 +43,7 @@ The shared browser sometimes freezes ("Waiting for the shared browser…") or ap
    Do not add something that is already in the cart. Raise its quantity only if the user asked.
 4. **Do not guess these.** Ask the user, with the options, for items with no size, style or brand (socks), items that are a person's name plus a product, and brands with many variants where no past purchase exists. Skip things that Walmart does not sell or that are not products ("Costco", furniture) and list them in the report.
 5. **Apply the user's changes** (see Known choices). Remove items from the cart on the cart page: `ctrl+f` the product name, then click Remove. Stepper minus clicks are less reliable.
-6. **Move items between FamilyWall lists when asked** (for example Costco things). Open the item, then the ⋮ menu, then Edit, scroll down, open "Related list", pick the list, and press Save. Screenshot before picking: the dropdown puts recently used lists first, so positions change. Check the list counts afterwards. The category resets to Uncategorized on the Costco list.
+6. **Move items between FamilyWall lists when asked** (for example Costco things). The MCP has no move tool: call `add_list_items` on the target list, confirm the item reads back or was skipped as already open there, then call `delete_list_items` on the old one. This makes a new item, so the old item's notes, due date and repeat are lost. Confirm with the user before moving more than 5. Fallback in TakeHelm, which keeps the item: open the item, then the ⋮ menu, then Edit, scroll down, open "Related list", pick the list, and press Save. Screenshot before picking: the dropdown puts recently used lists first, so positions change. Check the list counts afterwards. The category resets to Uncategorized on the Costco list.
 7. **Check the cart page** and compare with the list.
 
 ## Known choices
