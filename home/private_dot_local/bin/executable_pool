@@ -162,6 +162,10 @@ class MachineBusy(PoolError):
     pass
 
 
+class ProjectError(PoolError):
+    pass
+
+
 @dataclass
 class Project:
     root: Path
@@ -249,13 +253,6 @@ class Host:
         except BlockingIOError:
             lock.close()
             return None
-
-    def take_slot(self) -> tuple[int, TextIO] | None:
-        for slot in range(self.jobs):
-            lock = self.lock_slot(slot)
-            if lock:
-                return slot, lock
-        return None
 
     def busy_slots(self) -> int:
         locks = [self.lock_slot(slot) for slot in range(self.jobs)]
@@ -513,18 +510,31 @@ def run_on(host: Host, workspace: str, project: Project | None, options: argpars
     return code
 
 
+def read_project_again() -> Project:
+    try:
+        return read_project()
+    except (PoolError, FileNotFoundError) as error:
+        raise ProjectError(f"could not read the project after the wait: {error}") from None
+
+
 def run_if_free(
     host: Host, project: Project | None, options: argparse.Namespace, waited: bool
 ) -> int:
-    taken = host.take_slot()
-    if taken is None:
-        raise MachineBusy(f"its {host.jobs} job slots are in use")
-    slot, lock = taken
-    with lock:
-        # Files can be added or deleted during the wait.
-        current = read_project() if project and waited else project
-        workspace = prepare_workspace(host, current, slot)
-        return run_on(host, workspace, current, options)
+    busy = MachineBusy(f"its {host.jobs} job slots are in use")
+    for slot in range(host.jobs):
+        lock = host.lock_slot(slot)
+        if lock is None:
+            continue
+        with lock:
+            # Files can be added or deleted during the wait.
+            current = read_project_again() if project and waited else project
+            try:
+                workspace = prepare_workspace(host, current, slot)
+            except MachineBusy as error:
+                busy = error
+                continue
+            return run_on(host, workspace, current, options)
+    raise busy
 
 
 def try_machines(
@@ -539,6 +549,8 @@ def try_machines(
             busy.append(host)
             if not waited:
                 say(f"skipping {host.name}: {error}")
+        except ProjectError:
+            raise
         except PoolError as error:
             say(f"skipping {host.name}: {error}")
     return None, busy

@@ -122,12 +122,7 @@ class PoolTest(unittest.TestCase):
     def test_copy_with_a_leftover_job_is_not_reused_or_deleted(self):
         self.machine("one")
         self.configure('[hosts.one]\nssh="one"\n')
-        self.pool("run", "--", "true")
-        [copy] = (self.machines / "one/.cache/agent-pool").iterdir()
-        leftover = subprocess.Popen(["sleep", "20"], start_new_session=True)
-        self.addCleanup(leftover.wait)
-        self.addCleanup(leftover.kill)
-        (copy / "job").write_text(f"{leftover.pid}\n")
+        copy, _ = self.leave_job_running()
         self.assertEqual(self.pool("run", "--", "pwd").stdout.strip(), str(self.project))
         self.assertEqual(self.pool("clean", f"one/{copy.name}").returncode, 1)
         self.assertTrue((copy / "src/kept.txt").exists())
@@ -196,15 +191,38 @@ class PoolTest(unittest.TestCase):
         self.assertIn("/machines/one/", output)
         self.assertEqual(output.split()[1:], ["added.txt", "sub"])
 
-    def test_run_here_false_waits_for_a_leftover_job(self):
+    def test_project_error_after_a_wait_is_not_blamed_on_the_machine(self):
         self.machine("one")
         self.configure('run_here=false\n[hosts.one]\nssh="one"\n')
+        slots = self.home / ".cache/agent-pool/slots"
+        slots.mkdir(parents=True)
+        with open(slots / "one.0", "w") as slot:
+            fcntl.flock(slot, fcntl.LOCK_EX)
+            run = self.start_waiting_run("--", "echo", "ran")
+            self.write("a\nb", "new")
+        output, _ = run.communicate(timeout=20)
+        self.assertEqual((run.returncode, output), (2, ""))
+
+    def leave_job_running(self):
         self.pool("run", "--", "true")
         [copy] = (self.machines / "one/.cache/agent-pool").iterdir()
         leftover = subprocess.Popen(["sleep", "20"], start_new_session=True)
         self.addCleanup(leftover.wait)
         self.addCleanup(leftover.kill)
         (copy / "job").write_text(f"{leftover.pid}\n")
+        return copy, leftover
+
+    def test_leftover_job_leaves_the_other_slot_usable(self):
+        self.machine("one")
+        self.configure('run_here=false\n[hosts.one]\nssh="one"\njobs=2\n')
+        copy, _ = self.leave_job_running()
+        result = self.pool("run", "--", "pwd")
+        self.assertIn(f"{copy.name[:-1]}1/src", result.stdout, result.stderr)
+
+    def test_run_here_false_waits_for_a_leftover_job(self):
+        self.machine("one")
+        self.configure('run_here=false\n[hosts.one]\nssh="one"\n')
+        _, leftover = self.leave_job_running()
         run = self.start_waiting_run("--", "pwd")
         leftover.kill()
         leftover.wait()
