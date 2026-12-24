@@ -14,8 +14,8 @@ For shell syntax, use: pool run -- sh -c 'a && b'
 
 Without `--os` or `--host`, only machines with this computer's system and CPU type are used. The
 free machine with the highest priority is used, then the least busy. When none is free, the
-command runs here, unless `run_here = false`, `--os`, `--host`, or a `--needs` tool missing here
-rules this computer out.
+command runs here unless this computer is ruled out. `run_here = false`, `--os`, `--host`, or a
+`--needs` tool missing here rules it out.
 
 `status` shows each machine's load, free memory, free disk, and job slots in use by this
 computer. `clean` lists the project copies `run` left on each machine. Name copies from
@@ -549,6 +549,7 @@ def try_machines(
             busy.append(host)
             if not waited:
                 say(f"skipping {host.name}: {error}")
+        # A project error is not the machine's fault, so stop instead of skipping it.
         except ProjectError:
             raise
         except PoolError as error:
