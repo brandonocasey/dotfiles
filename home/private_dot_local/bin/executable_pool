@@ -1,0 +1,640 @@
+#!/usr/bin/env python3
+"""Run heavy commands on the least busy machine in a pool, over SSH.
+
+Usage:
+  pool status
+  pool run [--os linux|macos|any] [--host NAME] [--needs TOOL]... [--out PATH]...
+           [--no-sync] -- <command> [args...]
+  pool clean [MACHINE/COPY]...
+
+`run` copies the Git project's tracked and unignored files (never `.git` or ignored
+files), runs the command in the same subdirectory, streams its output, and exits with
+its exit code. `--out` copies a path, relative to the project root, back afterwards.
+For shell syntax, use: pool run -- sh -c 'a && b'
+
+Without `--os` or `--host`, only machines with this computer's system and CPU type are used. When
+none is free, the command runs here, unless `--os`, `--host`, or a `--needs` tool missing
+here rules this computer out.
+
+`status` shows each machine's load, free memory, free disk, and job slots in use by this
+computer. `clean` lists the project copies `run` left on each machine. Name copies from
+that list to delete them, with any build output in them. Copies that are in use, or that
+another computer made, are not deleted.
+
+Config: ${XDG_CONFIG_HOME:-~/.config}/agent-pool/pool.toml, local to each computer:
+
+  [hosts.desktop]
+  ssh = "me@192.168.1.20"   # SSH alias or user@host; key login must already work
+  key = "~/.ssh/id_ed25519" # private key to log in with (default: your SSH settings)
+  jobs = 2                  # most jobs at once from this computer (default 1)
+  wsl = true                # Windows machine: run inside WSL (default false)
+  enabled = true            # false skips the machine (default true)
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import os
+import platform
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import TextIO
+
+SSH = [
+    "ssh", "-T",
+    "-o", "BatchMode=yes",
+    "-o", "ConnectTimeout=5",
+    "-o", "RemoteCommand=none",
+    "-o", "ControlMaster=no",
+    "-o", "ControlPath=none",
+    "-o", "ServerAliveInterval=15",
+    "-o", "ServerAliveCountMax=4",
+]  # fmt: skip
+SSH_FAILED = 255
+NO_MACHINE = 75
+REMOTE_ROOT = ".cache/agent-pool"
+COPY_NAME = r"[A-Za-z0-9_-]+-[0-9a-f]{12}-[0-9]+"
+OS_NAMES = {"Linux": "linux", "Darwin": "macos"}
+ARCH_NAMES = {"amd64": "x86_64", "aarch64": "arm64"}
+SETTING_TYPES = {"ssh": str, "key": str, "jobs": int, "wsl": bool, "enabled": bool}
+
+REMOTE_PATH = """
+for d in /home/linuxbrew/.linuxbrew/bin /usr/local/bin /opt/homebrew/bin \
+  "$HOME/.cargo/bin" "$HOME/.local/share/mise/shims" "$HOME/.local/bin"; do
+  [ -d "$d" ] && PATH="$d:$PATH"
+done
+export PATH
+"""
+
+PROBE = """
+export LC_ALL=C
+echo "os=$(uname -s)"
+echo "arch=$(uname -m)"
+echo "cores=$(getconf _NPROCESSORS_ONLN)"
+echo "load=$(uptime | sed 's/.*averages*: *//; s/[, ].*//')"
+if [ -r /proc/meminfo ]; then
+  awk '$1 == "MemTotal:" {print "memory_total=" $2} $1 == "MemAvailable:" {print "memory_free=" $2}' \
+    /proc/meminfo
+else
+  total=$(($(sysctl -n hw.memsize) / 1024))
+  echo "memory_total=$total"
+  memory_pressure -Q | awk -v total="$total" '/percentage/ {print "memory_free=" int(total * $NF / 100)}'
+fi
+# In WSL, the Linux disk can report more free space than the Windows drive holding it.
+windows_drive=
+[ -d /mnt/c ] && windows_drive=/mnt/c
+df -Pk "$HOME" $windows_drive |
+  awk 'NR > 1 && (free == "" || $4 < free) {free = $4} END {print "disk_free=" free}'
+"""
+
+LIST_COPIES = f"""
+for copy in {REMOTE_ROOT}/*/; do
+  copy=${{copy%/}}
+  [ -f "$copy/files" ] && [ ! -L "$copy" ] || continue
+  size=$(du -sk "$copy" | cut -f1)
+  printf '%s\\t%s\\t%s\\t%s\\n' "${{copy##*/}}" "$size" "$(date -r "$copy/files" +%s)" \\
+    "$(cat "$copy/origin" 2>/dev/null)"
+done
+"""
+
+# The job gets its own process group, which is stopped when stdin closes. That happens
+# when the local side exits for any reason. Only bash, not dash, does this without a terminal.
+RUN = """{
+  set -m
+  exec 3<&0
+  mkdir -p %(directory)s && cd %(directory)s || exit 1
+  %(job)s 3<&- &
+  job=$!
+  echo "$job" >%(job_file)s
+  (cat; kill -TERM -"$job") <&3 >/dev/null 2>&1 &
+  watcher=$!
+  exec 3<&-
+  wait "$job"
+  code=$?
+  kill -TERM -"$watcher" 2>/dev/null
+  : >%(job_file)s
+  exit "$code"
+}
+"""
+
+
+# A lost connection can free the local slot before the remote job stops.
+REFUSE_IF_RUNNING = """
+if [ -s %(folder)s/job ] && kill -0 -- -"$(cat %(folder)s/job)" 2>/dev/null; then
+  echo "an earlier job is still running there" >&2
+  exit 1
+fi
+"""
+
+
+class PoolError(Exception):
+    pass
+
+
+@dataclass
+class Project:
+    root: Path
+    files: list[str]
+    subdirectory: str
+    remote_name: str
+    origin: str
+
+
+@dataclass
+class Copy:
+    name: str
+    size_kb: int
+    used_at: int
+    origin: str
+
+
+class Host:
+    def __init__(self, name: str, settings: dict[str, object]):
+        self.name = name
+        self.ssh = settings["ssh"]
+        key = []
+        if "key" in settings:
+            key = ["-i", str(Path(settings["key"]).expanduser()), "-o", "IdentitiesOnly=yes"]
+        self.connect = [*SSH, *key]
+        self.jobs = settings.get("jobs", 1)
+        self.wsl_prefix = "wsl.exe --cd ~ -e " if settings.get("wsl", False) else ""
+        self.enabled = settings.get("enabled", True)
+        self.error = ""
+
+    def shell(self) -> list[str]:
+        return [*self.connect, self.ssh, f"{self.wsl_prefix}bash -s"]
+
+    def run_script(self, script: str, timeout_seconds: int = 60) -> str:
+        try:
+            result = subprocess.run(
+                self.shell(), input=os.fsencode(script), capture_output=True, check=False,
+                timeout=timeout_seconds,
+            )
+        except subprocess.TimeoutExpired:
+            raise PoolError("timed out") from None
+        if result.returncode:
+            # wsl.exe prints its own errors as UTF-16.
+            lines = result.stderr.replace(b"\0", b"").decode(errors="replace").split("\n")
+            messages = [line.strip() for line in lines if line.strip()]
+            raise PoolError(messages[-1] if messages else f"exit {result.returncode}")
+        return os.fsdecode(result.stdout)
+
+    def probe(self, needs: list[str]) -> None:
+        checks = "".join(
+            f"command -v {tool} >/dev/null || echo missing={tool}\n"
+            for tool in map(shlex.quote, needs)
+        )
+        rsync_check = "command -v rsync >/dev/null || echo missing=rsync\n"
+        try:
+            output = self.run_script(rsync_check + login_shell(PROBE + checks) + "\n")
+            pairs = [line.split("=", 1) for line in output.splitlines() if "=" in line]
+            facts = dict(pairs)
+            self.os = OS_NAMES.get(facts["os"], facts["os"])
+            self.arch = normal_arch(facts["arch"])
+            self.cores = int(facts["cores"])
+            self.load = float(facts["load"])
+            self.memory_free = gigabytes(facts.get("memory_free"))
+            self.memory_total = gigabytes(facts.get("memory_total"))
+            self.disk_free = gigabytes(facts.get("disk_free"))
+        except PoolError as error:
+            self.error = str(error)
+            return
+        except (KeyError, ValueError) as error:
+            self.error = f"unexpected reply to the check: {error}"
+            return
+        missing = [value for key, value in pairs if key == "missing"]
+        if missing:
+            self.error = f"missing {', '.join(missing)}"
+
+    def lock_slot(self, slot: int) -> TextIO | None:
+        directory = xdg("XDG_CACHE_HOME", ".cache") / "agent-pool" / "slots"
+        directory.mkdir(parents=True, exist_ok=True)
+        lock = open(directory / f"{self.name}.{slot}", "w")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return lock
+        except BlockingIOError:
+            lock.close()
+            return None
+
+    def take_slot(self) -> tuple[int, TextIO] | None:
+        for slot in range(self.jobs):
+            lock = self.lock_slot(slot)
+            if lock:
+                return slot, lock
+        return None
+
+    def busy_slots(self) -> int:
+        locks = [self.lock_slot(slot) for slot in range(self.jobs)]
+        for lock in locks:
+            if lock:
+                lock.close()
+        return locks.count(None)
+
+    def copies(self) -> list[Copy]:
+        rows = [line.split("\t", 3) for line in self.run_script(LIST_COPIES, 300).splitlines()]
+        return [Copy(name, int(size), int(used), origin) for name, size, used, origin in rows]
+
+    def delete_copy(self, name: str) -> None:
+        lock = self.lock_slot(int(name.rsplit("-", 1)[1]))
+        if lock is None:
+            raise PoolError("in use by a running job")
+        # The origin file goes last, so a failed delete can be run again.
+        with lock:
+            self.run_script(
+                REFUSE_IF_RUNNING % {"folder": f"{REMOTE_ROOT}/{name}"}
+                + f"cd {REMOTE_ROOT} && rm -rf -- {name}/src && rm -rf -- {name}", timeout_seconds=600
+            )
+
+    def rsync(self, arguments: list[str], files: bytes = b"") -> None:
+        connection = ["-e", shlex.join(self.connect), f"--rsync-path={self.wsl_prefix}rsync"]
+        result = subprocess.run(
+            ["rsync", *connection, *arguments], input=files, stdout=sys.stderr, check=False
+        )
+        if result.returncode:
+            raise PoolError(f"file copy failed (rsync exit {result.returncode})")
+
+    def upload(self, project: Project, workspace: str) -> None:
+        folder = shlex.quote(workspace)
+        previous = self.run_script(
+            REFUSE_IF_RUNNING % {"folder": folder}
+            + f"mkdir -p {folder}/src && if [ -f {folder}/files ]; then cat {folder}/files; fi"
+        )
+        stale = sorted(set(previous.split("\n")) - set(project.files) - {""})
+        removals = "".join(f"rm -f -- {shlex.quote(name)}\n" for name in stale)
+        listing = "\n".join(project.files)
+        self.run_script(
+            f"cd {folder}/src || exit 1\n{removals}"
+            f"printf '%s\\n' {shlex.quote(project.origin)} > ../origin\n"
+            f"cat > ../files <<'POOL_END_OF_FILES'\n{listing}\nPOOL_END_OF_FILES\n"
+        )
+        # rsync skips listed names that start with # or ;, so each name starts with ./
+        # Worktrees share a workspace. Comparing content, and not copying times, gives each
+        # changed file a new time, so build tools see the change.
+        self.rsync(
+            ["-lpz", "--checksum", "--force", "--from0", "--files-from=-",
+             f"{project.root}/", f"{self.ssh}:{workspace}/src/"],
+            files=b"\0".join(os.fsencode(f"./{name}") for name in project.files),
+        )  # fmt: skip
+
+    def run_job(self, workspace: str, directory: str, command: list[str]) -> int:
+        job = login_shell(f"exec {shlex.join(command)}")
+        script = RUN % {
+            "directory": shlex.quote(directory),
+            "job": job,
+            "job_file": f'"$HOME"/{shlex.quote(workspace)}/job' if workspace else "/dev/null",
+        }
+        process = subprocess.Popen(self.shell(), stdin=subprocess.PIPE, bufsize=0)
+        try:
+            with contextlib.suppress(BrokenPipeError):
+                process.stdin.write(os.fsencode(script))
+            return process.wait()
+        finally:
+            process.stdin.close()
+
+
+def say(message: str) -> None:
+    print(f"pool: {message}", file=sys.stderr, flush=True)
+
+
+def xdg(name: str, default: str) -> Path:
+    return Path(os.environ.get(name) or Path.home() / default)
+
+
+def config_path() -> Path:
+    return xdg("XDG_CONFIG_HOME", ".config") / "agent-pool" / "pool.toml"
+
+
+def normal_arch(arch: str) -> str:
+    return ARCH_NAMES.get(arch.lower(), arch.lower())
+
+
+def gigabytes(kilobytes: str | None) -> str:
+    return f"{int(kilobytes) / 1024**2:.1f} GB" if kilobytes else "unknown"
+
+
+def login_shell(script: str) -> str:
+    return f"bash -lc {shlex.quote(REMOTE_PATH + script)} </dev/null"
+
+
+def check_settings(name: str, settings: object) -> None:
+    where = f"{config_path()}: hosts.{name}"
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", name) or not isinstance(settings, dict):
+        raise PoolError(f"{where} is not a valid machine entry")
+    for key, value in settings.items():
+        if type(value) is not SETTING_TYPES.get(key):
+            raise PoolError(f"{where}.{key} is not a known setting or has the wrong type")
+    if not re.fullmatch(r"[^-\s:][^\s:]*", settings.get("ssh", "")):
+        raise PoolError(f"{where}.ssh must be an SSH alias or user@host")
+    if settings.get("jobs", 1) < 1:
+        raise PoolError(f"{where}.jobs must be 1 or more")
+
+
+def load_hosts() -> list[Host]:
+    path = config_path()
+    if not path.exists():
+        return []
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        raise PoolError("needs Python 3.11 or newer") from None
+    try:
+        config = tomllib.loads(path.read_text())
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
+        raise PoolError(f"{path}: {error}") from None
+    machines = config.get("hosts", {})
+    if set(config) - {"hosts"} or not isinstance(machines, dict):
+        raise PoolError(f"{path}: only [hosts.NAME] sections are allowed")
+    for name, settings in machines.items():
+        check_settings(name, settings)
+    return [Host(name, settings) for name, settings in machines.items()]
+
+
+def probe_enabled(hosts: list[Host], needs: list[str]) -> None:
+    with ThreadPoolExecutor(max(len(hosts), 1)) as executor:
+        list(executor.map(lambda host: host.probe(needs), [h for h in hosts if h.enabled]))
+
+
+def git(directory: Path, *arguments: str) -> bytes:
+    result = subprocess.run(["git", "-C", str(directory), *arguments], capture_output=True, check=False)
+    if result.returncode:
+        raise PoolError(result.stderr.decode(errors="replace").strip())
+    return result.stdout
+
+
+def project_files(root: Path, prefix: str = "") -> list[str]:
+    listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    files = []
+    for name in sorted({os.fsdecode(raw) for raw in listed.split(b"\0") if raw}):
+        path = root / name
+        if "\n" in name:
+            raise PoolError(f"cannot copy a file name with a line break: {name!r}")
+        is_submodule = not path.is_symlink() and not name.endswith("/") and (path / ".git").exists()
+        if path.is_symlink() or path.is_file():
+            files.append(prefix + name)
+        elif is_submodule:
+            files += project_files(path, f"{prefix}{name}/")
+    return files
+
+
+def read_project() -> Project:
+    here = Path.cwd().resolve()
+    try:
+        root = Path(os.fsdecode(git(here, "rev-parse", "--show-toplevel")).rstrip("\n"))
+        shared = os.fsdecode(
+            git(here, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        ).rstrip("\n")
+    except PoolError as error:
+        raise PoolError(f"{error}; use --no-sync to run without a project") from None
+    repository = Path(shared).parent.name if Path(shared).name == ".git" else Path(shared).name
+    readable = re.sub(r"[^A-Za-z0-9_-]+", "-", repository).strip("-")[:60] or "project"
+    origin = f"{platform.node()}:{shared}"
+    identity = hashlib.sha256(os.fsencode(origin)).hexdigest()[:12]
+    return Project(
+        root=root,
+        files=project_files(root),
+        subdirectory=here.relative_to(root.resolve()).as_posix(),
+        remote_name=f"{readable}-{identity}",
+        origin=origin,
+    )
+
+
+def reason_to_skip(host: Host, wanted_os: str | None, is_named: bool) -> str:
+    here = (OS_NAMES.get(platform.system()), normal_arch(platform.machine()))
+    if not host.enabled:
+        return "off in the config"
+    if host.error:
+        return host.error
+    if wanted_os:
+        return "" if wanted_os in ("any", host.os) else f"runs {host.os}"
+    if is_named or (host.os, host.arch) == here:
+        return ""
+    return f"runs {host.os} {host.arch}, not {here[0]} {here[1]}"
+
+
+def usable_hosts(hosts: list[Host], options: argparse.Namespace) -> list[Host]:
+    usable = []
+    for host in hosts:
+        reason = reason_to_skip(host, options.os, is_named=bool(options.host))
+        if reason:
+            say(f"skipping {host.name}: {reason}")
+        else:
+            usable.append(host)
+    return sorted(usable, key=lambda host: host.load / host.cores)
+
+
+def check_outputs(options: argparse.Namespace) -> None:
+    if options.no_sync and options.out:
+        raise PoolError("--out needs the project copy, so it cannot be used with --no-sync")
+    for out in options.out:
+        path = PurePosixPath(out)
+        if path.is_absolute() or ".." in path.parts or not path.parts:
+            raise PoolError(f"--out must be a path inside the project: {out}")
+
+
+def exit_code(code: int) -> int:
+    return code if code >= 0 else 128 - code
+
+
+def run_here(options: argparse.Namespace) -> int:
+    wrong_os = options.os not in (None, "any", OS_NAMES.get(platform.system()))
+    if options.host or wrong_os:
+        say("no matching machine is free")
+        return NO_MACHINE
+    missing = [tool for tool in options.needs if not shutil.which(tool)]
+    if missing:
+        say(f"no machine is free, and this computer is missing {', '.join(missing)}")
+        return NO_MACHINE
+    say("running on this computer")
+    try:
+        return exit_code(subprocess.run(options.command, check=False).returncode)
+    except OSError as error:
+        say(str(error))
+        return 127
+
+
+def prepare_workspace(host: Host, project: Project | None, slot: int) -> str:
+    if project is None:
+        return ""
+    workspace = f"{REMOTE_ROOT}/{project.remote_name}-{slot}"
+    host.upload(project, workspace)
+    return workspace
+
+
+def run_on(host: Host, workspace: str, project: Project | None, options: argparse.Namespace) -> int:
+    say(f"running on {host.name}")
+    directory = f"{workspace}/src/{project.subdirectory}" if project else "."
+    code = exit_code(host.run_job(workspace, directory, options.command))
+    if code == SSH_FAILED:
+        say(f"lost {host.name}, or the command exited {SSH_FAILED}; not running it again")
+        return code
+    for out in options.out:
+        try:
+            host.rsync(["-rlptzR", f"{host.ssh}:{workspace}/src/./{out}", f"{project.root}/"])
+        except PoolError as error:
+            say(f"could not bring back {out}: {error}")
+            code = code or 1
+    return code
+
+
+def run(options: argparse.Namespace) -> int:
+    check_outputs(options)
+    hosts = [host for host in load_hosts() if options.host in (None, host.name)]
+    if options.host and not hosts:
+        raise PoolError(f"no machine named {options.host} in {config_path()}")
+    probe_enabled(hosts, options.needs)
+    candidates = usable_hosts(hosts, options)
+    project = read_project() if candidates and not options.no_sync else None
+    for host in candidates:
+        taken = host.take_slot()
+        if taken is None:
+            say(f"skipping {host.name}: its {host.jobs} job slots are in use")
+            continue
+        slot, lock = taken
+        with lock:
+            try:
+                workspace = prepare_workspace(host, project, slot)
+            except PoolError as error:
+                say(f"skipping {host.name}: {error}")
+                continue
+            return run_on(host, workspace, project, options)
+    return run_here(options)
+
+
+def status() -> int:
+    hosts = load_hosts()
+    if not hosts:
+        say(f"no machines in {config_path()}; every job runs on this computer")
+    probe_enabled(hosts, [])
+    for host in hosts:
+        if not host.enabled:
+            print(f"{host.name}: off in the config")
+        elif host.error:
+            print(f"{host.name}: not usable: {host.error}")
+        else:
+            print(
+                f"{host.name}: ready, {host.os} {host.arch}, {host.cores} cores, "
+                f"load {host.load:g}, memory {host.memory_free} free of {host.memory_total}, "
+                f"disk {host.disk_free} free, {host.busy_slots()} of {host.jobs} job slots in use"
+            )
+    return 0
+
+
+def is_from_here(copy: Copy) -> bool:
+    return copy.origin.startswith(f"{platform.node()}:")
+
+
+def list_copies(hosts: list[Host]) -> int:
+    failed = False
+    for host in hosts:
+        try:
+            copies = host.copies()
+        except PoolError as error:
+            say(f"could not check {host.name}: {error}")
+            failed = True
+            continue
+        if not copies:
+            print(f"{host.name}: no project copies")
+        for copy in sorted(copies, key=lambda copy: -copy.size_kb):
+            days = max(int(time.time() - copy.used_at), 0) // 86400
+            note = "" if is_from_here(copy) else " (cannot be deleted from this computer)"
+            print(
+                f"{host.name}/{copy.name}: {copy.size_kb / 1024:.1f} MB, "
+                f"last used {days} days ago, from {copy.origin or 'unknown'}{note}"
+            )
+    return 1 if failed else 0
+
+
+def delete_copies(hosts: list[Host], targets: list[str]) -> int:
+    machines = {host.name: host for host in hosts}
+    wanted: dict[str, list[str]] = {}
+    for target in targets:
+        machine, _, name = target.partition("/")
+        if machine not in machines or not re.fullmatch(COPY_NAME, name):
+            raise PoolError(f"not a MACHINE/COPY name from `pool clean`: {target}")
+        wanted.setdefault(machine, []).append(name)
+    failed = False
+    for machine, names in wanted.items():
+        try:
+            found = {copy.name: copy for copy in machines[machine].copies()}
+        except PoolError as error:
+            say(f"could not check {machine}: {error}")
+            failed = True
+            continue
+        for name in names:
+            try:
+                delete_listed(machines[machine], found.get(name), name)
+            except PoolError as error:
+                say(f"kept {machine}/{name}: {error}")
+                failed = True
+    return 1 if failed else 0
+
+
+def delete_listed(host: Host, copy: Copy | None, name: str) -> None:
+    if copy is None:
+        print(f"{host.name}/{name}: already gone")
+        return
+    if not is_from_here(copy):
+        raise PoolError("not made by this computer")
+    host.delete_copy(name)
+    print(f"{host.name}/{name}: deleted, {copy.size_kb / 1024:.1f} MB")
+
+
+def clean(targets: list[str]) -> int:
+    hosts = [host for host in load_hosts() if host.enabled]
+    if not hosts and not targets:
+        say(f"no machines in use in {config_path()}")
+    return delete_copies(hosts, targets) if targets else list_copies(hosts)
+
+
+def parse_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="pool", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    actions = parser.add_subparsers(dest="action", required=True)
+    actions.add_parser("status", help="show each machine")
+    runner = actions.add_parser("run", help="run a command on a free machine")
+    runner.add_argument("--os", choices=["linux", "macos", "any"])
+    runner.add_argument("--host", metavar="NAME")
+    runner.add_argument("--needs", action="append", default=[], metavar="TOOL")
+    runner.add_argument("--out", action="append", default=[], metavar="PATH")
+    runner.add_argument("--no-sync", action="store_true")
+    runner.add_argument("command", nargs=argparse.REMAINDER)
+    cleaner = actions.add_parser("clean", help="list or delete project copies on machines")
+    cleaner.add_argument("copies", nargs="*", metavar="MACHINE/COPY")
+    options = parser.parse_args()
+    if options.action == "run":
+        if options.command[:1] == ["--"]:
+            options.command = options.command[1:]
+        if not options.command:
+            runner.error("give a command after --")
+    return options
+
+
+def main() -> int:
+    options = parse_arguments()
+    try:
+        if options.action == "status":
+            return status()
+        if options.action == "clean":
+            return clean(options.copies)
+        return run(options)
+    except PoolError as error:
+        say(str(error))
+        return 2
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

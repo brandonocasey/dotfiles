@@ -52,6 +52,9 @@ Library/
 .chezmoiscripts/any-linux/**
 {{- end }}
 
+# Machines in the job pool; each computer keeps its own list.
+.config/agent-pool
+
 # Synced by Claude; do not track
 .config/agents/skills/synced
 .config/agents/skills/.trash

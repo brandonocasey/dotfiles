@@ -49,7 +49,7 @@ managed=$(
       "Bash(chezmoi status *)",
       "Bash(chezmoi diff *)",
       "Bash(chezmoi apply *)",
-      "Edit(~/.local/share/chezmoi/home/dot_config/exact_agents/exact_global/private_AGENTS.md)",
+      "Edit(~/.local/share/chezmoi/home/dot_config/exact_agents/exact_global/private_AGENTS.md.tmpl)",
       "Edit(~/.local/share/chezmoi/home/.chezmoitemplates/main-rules.md)",
       "Bash(glab mr list *)",
       "Bash(glab mr view *)",
