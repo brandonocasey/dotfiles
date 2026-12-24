@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run heavy commands on the least busy machine in a pool, over SSH.
+"""Run heavy commands on the best free machine in a pool, over SSH.
 
 Usage:
   pool status
@@ -12,9 +12,10 @@ files), runs the command in the same subdirectory, streams its output, and exits
 its exit code. `--out` copies a path, relative to the project root, back afterwards.
 For shell syntax, use: pool run -- sh -c 'a && b'
 
-Without `--os` or `--host`, only machines with this computer's system and CPU type are used. When
-none is free, the command runs here, unless `--os`, `--host`, or a `--needs` tool missing
-here rules this computer out.
+Without `--os` or `--host`, only machines with this computer's system and CPU type are used. The
+free machine with the highest priority is used, then the least busy. When none is free, the
+command runs here unless this computer is ruled out. `run_here = false`, `--os`, `--host`, or a
+`--needs` tool missing here rules it out.
 
 `status` shows each machine's load, free memory, free disk, and job slots in use by this
 computer. `clean` lists the project copies `run` left on each machine. Name copies from
@@ -29,6 +30,13 @@ Config: ${XDG_CONFIG_HOME:-~/.config}/agent-pool/pool.toml, local to each comput
   jobs = 2                  # most jobs at once from this computer (default 1)
   wsl = true                # Windows machine: run inside WSL (default false)
   enabled = true            # false skips the machine (default true)
+  priority = 10             # higher goes first; equal ones by load (default 0)
+
+To keep jobs off this computer, put this line above the first [hosts.NAME] section:
+
+  run_here = false          # when every machine is busy, wait for one (default true)
+
+With it, a job that no machine can take exits 75.
 """
 
 from __future__ import annotations
@@ -62,11 +70,19 @@ SSH = [
 ]  # fmt: skip
 SSH_FAILED = 255
 NO_MACHINE = 75
+WAIT_SECONDS = 2
 REMOTE_ROOT = ".cache/agent-pool"
 COPY_NAME = r"[A-Za-z0-9_-]+-[0-9a-f]{12}-[0-9]+"
 OS_NAMES = {"Linux": "linux", "Darwin": "macos"}
 ARCH_NAMES = {"amd64": "x86_64", "aarch64": "arm64"}
-SETTING_TYPES = {"ssh": str, "key": str, "jobs": int, "wsl": bool, "enabled": bool}
+SETTING_TYPES = {
+    "ssh": str,
+    "key": str,
+    "jobs": int,
+    "wsl": bool,
+    "enabled": bool,
+    "priority": int,
+}
 
 REMOTE_PATH = """
 for d in /home/linuxbrew/.linuxbrew/bin /usr/local/bin /opt/homebrew/bin \
@@ -129,15 +145,24 @@ RUN = """{
 
 
 # A lost connection can free the local slot before the remote job stops.
-REFUSE_IF_RUNNING = """
+STILL_RUNNING = "an earlier job is still running there"
+REFUSE_IF_RUNNING = f"""
 if [ -s %(folder)s/job ] && kill -0 -- -"$(cat %(folder)s/job)" 2>/dev/null; then
-  echo "an earlier job is still running there" >&2
+  echo "{STILL_RUNNING}" >&2
   exit 1
 fi
 """
 
 
 class PoolError(Exception):
+    pass
+
+
+class MachineBusy(PoolError):
+    pass
+
+
+class ProjectError(PoolError):
     pass
 
 
@@ -169,6 +194,7 @@ class Host:
         self.jobs = settings.get("jobs", 1)
         self.wsl_prefix = "wsl.exe --cd ~ -e " if settings.get("wsl", False) else ""
         self.enabled = settings.get("enabled", True)
+        self.priority = settings.get("priority", 0)
         self.error = ""
 
     def shell(self) -> list[str]:
@@ -186,7 +212,8 @@ class Host:
             # wsl.exe prints its own errors as UTF-16.
             lines = result.stderr.replace(b"\0", b"").decode(errors="replace").split("\n")
             messages = [line.strip() for line in lines if line.strip()]
-            raise PoolError(messages[-1] if messages else f"exit {result.returncode}")
+            message = messages[-1] if messages else f"exit {result.returncode}"
+            raise MachineBusy(message) if message == STILL_RUNNING else PoolError(message)
         return os.fsdecode(result.stdout)
 
     def probe(self, needs: list[str]) -> None:
@@ -226,13 +253,6 @@ class Host:
         except BlockingIOError:
             lock.close()
             return None
-
-    def take_slot(self) -> tuple[int, TextIO] | None:
-        for slot in range(self.jobs):
-            lock = self.lock_slot(slot)
-            if lock:
-                return slot, lock
-        return None
 
     def busy_slots(self) -> int:
         locks = [self.lock_slot(slot) for slot in range(self.jobs)]
@@ -340,10 +360,10 @@ def check_settings(name: str, settings: object) -> None:
         raise PoolError(f"{where}.jobs must be 1 or more")
 
 
-def load_hosts() -> list[Host]:
+def load_config() -> tuple[list[Host], bool]:
     path = config_path()
     if not path.exists():
-        return []
+        return [], True
     try:
         import tomllib
     except ModuleNotFoundError:
@@ -353,11 +373,14 @@ def load_hosts() -> list[Host]:
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
         raise PoolError(f"{path}: {error}") from None
     machines = config.get("hosts", {})
-    if set(config) - {"hosts"} or not isinstance(machines, dict):
-        raise PoolError(f"{path}: only [hosts.NAME] sections are allowed")
+    if set(config) - {"hosts", "run_here"} or not isinstance(machines, dict):
+        raise PoolError(f"{path}: only run_here and [hosts.NAME] sections are allowed")
+    may_run_here = config.get("run_here", True)
+    if type(may_run_here) is not bool:
+        raise PoolError(f"{path}: run_here must be true or false")
     for name, settings in machines.items():
         check_settings(name, settings)
-    return [Host(name, settings) for name, settings in machines.items()]
+    return [Host(name, settings) for name, settings in machines.items()], may_run_here
 
 
 def probe_enabled(hosts: list[Host], needs: list[str]) -> None:
@@ -430,7 +453,7 @@ def usable_hosts(hosts: list[Host], options: argparse.Namespace) -> list[Host]:
             say(f"skipping {host.name}: {reason}")
         else:
             usable.append(host)
-    return sorted(usable, key=lambda host: host.load / host.cores)
+    return sorted(usable, key=lambda host: (-host.priority, host.load / host.cores))
 
 
 def check_outputs(options: argparse.Namespace) -> None:
@@ -487,34 +510,85 @@ def run_on(host: Host, workspace: str, project: Project | None, options: argpars
     return code
 
 
+def read_project_again() -> Project:
+    try:
+        return read_project()
+    except (PoolError, FileNotFoundError) as error:
+        raise ProjectError(f"could not read the project after the wait: {error}") from None
+
+
+def run_if_free(
+    host: Host, project: Project | None, options: argparse.Namespace, waited: bool
+) -> int:
+    busy = MachineBusy(f"its {host.jobs} job slots are in use")
+    for slot in range(host.jobs):
+        lock = host.lock_slot(slot)
+        if lock is None:
+            continue
+        with lock:
+            # Files can be added or deleted during the wait.
+            current = read_project_again() if project and waited else project
+            try:
+                workspace = prepare_workspace(host, current, slot)
+            except MachineBusy as error:
+                busy = error
+                continue
+            return run_on(host, workspace, current, options)
+    raise busy
+
+
+def try_machines(
+    hosts: list[Host], project: Project | None, options: argparse.Namespace, waited: bool
+) -> tuple[int | None, list[Host]]:
+    """Run the job on the first free machine. Returns its exit code, or None and the busy ones."""
+    busy = []
+    for host in hosts:
+        try:
+            return run_if_free(host, project, options, waited), []
+        except MachineBusy as error:
+            busy.append(host)
+            if not waited:
+                say(f"skipping {host.name}: {error}")
+        # A project error is not the machine's fault, so stop instead of skipping it.
+        except ProjectError:
+            raise
+        except PoolError as error:
+            say(f"skipping {host.name}: {error}")
+    return None, busy
+
+
 def run(options: argparse.Namespace) -> int:
     check_outputs(options)
-    hosts = [host for host in load_hosts() if options.host in (None, host.name)]
+    all_hosts, may_run_here = load_config()
+    hosts = [host for host in all_hosts if options.host in (None, host.name)]
     if options.host and not hosts:
         raise PoolError(f"no machine named {options.host} in {config_path()}")
     probe_enabled(hosts, options.needs)
     candidates = usable_hosts(hosts, options)
     project = read_project() if candidates and not options.no_sync else None
-    for host in candidates:
-        taken = host.take_slot()
-        if taken is None:
-            say(f"skipping {host.name}: its {host.jobs} job slots are in use")
-            continue
-        slot, lock = taken
-        with lock:
-            try:
-                workspace = prepare_workspace(host, project, slot)
-            except PoolError as error:
-                say(f"skipping {host.name}: {error}")
-                continue
-            return run_on(host, workspace, project, options)
-    return run_here(options)
+    waited = False
+    while candidates:
+        code, busy = try_machines(candidates, project, options, waited)
+        if code is not None:
+            return code
+        if may_run_here or not busy:
+            break
+        if not waited:
+            say(f"waiting for a free job slot on {', '.join(host.name for host in busy)}")
+        waited = True
+        candidates = busy
+        time.sleep(WAIT_SECONDS)
+    if may_run_here:
+        return run_here(options)
+    say("no machine can take this job, and this computer is not used (run_here = false)")
+    return NO_MACHINE
 
 
 def status() -> int:
-    hosts = load_hosts()
+    hosts, may_run_here = load_config()
     if not hosts:
-        say(f"no machines in {config_path()}; every job runs on this computer")
+        where = "every job runs on this computer" if may_run_here else "no job can run"
+        say(f"no machines in {config_path()}; {where}")
     probe_enabled(hosts, [])
     for host in hosts:
         if not host.enabled:
@@ -525,8 +599,11 @@ def status() -> int:
             print(
                 f"{host.name}: ready, {host.os} {host.arch}, {host.cores} cores, "
                 f"load {host.load:g}, memory {host.memory_free} free of {host.memory_total}, "
-                f"disk {host.disk_free} free, {host.busy_slots()} of {host.jobs} job slots in use"
+                f"disk {host.disk_free} free, {host.busy_slots()} of {host.jobs} job slots in use, "
+                f"priority {host.priority}"
             )
+    if hosts and not may_run_here:
+        print("this computer: not used (run_here = false)")
     return 0
 
 
@@ -591,7 +668,7 @@ def delete_listed(host: Host, copy: Copy | None, name: str) -> None:
 
 
 def clean(targets: list[str]) -> int:
-    hosts = [host for host in load_hosts() if host.enabled]
+    hosts = [host for host in load_config()[0] if host.enabled]
     if not hosts and not targets:
         say(f"no machines in use in {config_path()}")
     return delete_copies(hosts, targets) if targets else list_copies(hosts)

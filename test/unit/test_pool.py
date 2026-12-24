@@ -1,3 +1,4 @@
+import fcntl
 import os
 import shutil
 import signal
@@ -121,12 +122,7 @@ class PoolTest(unittest.TestCase):
     def test_copy_with_a_leftover_job_is_not_reused_or_deleted(self):
         self.machine("one")
         self.configure('[hosts.one]\nssh="one"\n')
-        self.pool("run", "--", "true")
-        [copy] = (self.machines / "one/.cache/agent-pool").iterdir()
-        leftover = subprocess.Popen(["sleep", "20"], start_new_session=True)
-        self.addCleanup(leftover.wait)
-        self.addCleanup(leftover.kill)
-        (copy / "job").write_text(f"{leftover.pid}\n")
+        copy, _ = self.leave_job_running()
         self.assertEqual(self.pool("run", "--", "pwd").stdout.strip(), str(self.project))
         self.assertEqual(self.pool("clean", f"one/{copy.name}").returncode, 1)
         self.assertTrue((copy / "src/kept.txt").exists())
@@ -159,6 +155,84 @@ class PoolTest(unittest.TestCase):
         self.assertEqual(first.stdout.readline(), b"up\n")
         result = self.pool("run", "--", "pwd")
         self.assertEqual(result.stdout.strip(), str(self.project), result.stderr)
+
+    def test_priority_beats_load(self):
+        self.machine("busy", load="9.00")
+        self.machine("idle", load="0.10")
+        self.configure('[hosts.idle]\nssh="idle"\n[hosts.busy]\nssh="busy"\npriority=1\n')
+        result = self.pool("run", "--", "pwd")
+        self.assertIn("/machines/busy/", result.stdout, result.stderr)
+
+    def start_waiting_run(self, *arguments):
+        run = subprocess.Popen(
+            [sys.executable, POOL, "run", *arguments],
+            cwd=self.project, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True,
+        )  # fmt: skip
+        self.addCleanup(run.communicate)
+        self.addCleanup(run.kill)
+        for line in run.stderr:
+            if "waiting for a free job slot on one" in line:
+                return run
+        self.fail("the run did not wait")
+
+    def test_run_here_false_waits_for_a_slot_and_copies_current_files(self):
+        self.machine("one")
+        self.configure('run_here=false\n[hosts.one]\nssh="one"\n')
+        slots = self.home / ".cache/agent-pool/slots"
+        slots.mkdir(parents=True)
+        with open(slots / "one.0", "w") as slot:
+            fcntl.flock(slot, fcntl.LOCK_EX)
+            run = self.start_waiting_run("--host", "one", "--", "sh", "-c", "pwd; ls")
+            self.write("added.txt", "new")
+            (self.project / "kept.txt").unlink()
+        output, _ = run.communicate(timeout=20)
+        self.assertEqual(run.returncode, 0)
+        self.assertIn("/machines/one/", output)
+        self.assertEqual(output.split()[1:], ["added.txt", "sub"])
+
+    def test_project_error_after_a_wait_is_not_blamed_on_the_machine(self):
+        self.machine("one")
+        self.configure('run_here=false\n[hosts.one]\nssh="one"\n')
+        slots = self.home / ".cache/agent-pool/slots"
+        slots.mkdir(parents=True)
+        with open(slots / "one.0", "w") as slot:
+            fcntl.flock(slot, fcntl.LOCK_EX)
+            run = self.start_waiting_run("--", "echo", "ran")
+            self.write("a\nb", "new")
+        output, _ = run.communicate(timeout=20)
+        self.assertEqual((run.returncode, output), (2, ""))
+
+    def leave_job_running(self):
+        self.pool("run", "--", "true")
+        [copy] = (self.machines / "one/.cache/agent-pool").iterdir()
+        leftover = subprocess.Popen(["sleep", "20"], start_new_session=True)
+        self.addCleanup(leftover.wait)
+        self.addCleanup(leftover.kill)
+        (copy / "job").write_text(f"{leftover.pid}\n")
+        return copy, leftover
+
+    def test_leftover_job_leaves_the_other_slot_usable(self):
+        self.machine("one")
+        self.configure('run_here=false\n[hosts.one]\nssh="one"\njobs=2\n')
+        copy, _ = self.leave_job_running()
+        result = self.pool("run", "--", "pwd")
+        self.assertIn(f"{copy.name[:-1]}1/src", result.stdout, result.stderr)
+
+    def test_run_here_false_waits_for_a_leftover_job(self):
+        self.machine("one")
+        self.configure('run_here=false\n[hosts.one]\nssh="one"\n')
+        _, leftover = self.leave_job_running()
+        run = self.start_waiting_run("--", "pwd")
+        leftover.kill()
+        leftover.wait()
+        output, _ = run.communicate(timeout=20)
+        self.assertIn("/machines/one/", output)
+
+    def test_run_here_false_never_runs_here(self):
+        self.configure('run_here=false\n[hosts.asleep]\nssh="asleep"\n')
+        refused = self.pool("run", "--", "pwd")
+        self.assertEqual((refused.returncode, refused.stdout), (75, ""))
 
     def test_killed_run_stops_the_remote_job(self):
         self.machine("one")
@@ -226,6 +300,7 @@ class PoolTest(unittest.TestCase):
             ('[hosts.one]\nssh="-oProxyCommand=x"\n', []),
             ('[hosts.one]\nssh="one"\njobs=0\n', []),
             ('[hosts.one]\nssh="one"\nspeed=1\n', []),
+            ('run_here="no"\n[hosts.one]\nssh="one"\n', []),
             ('[hosts.one]\nssh="one"\n', ["--out", "../x"]),
         ]:
             with self.subTest(config=config, arguments=arguments):
