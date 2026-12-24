@@ -160,6 +160,31 @@ class PoolTest(unittest.TestCase):
         result = self.pool("run", "--", "pwd")
         self.assertEqual(result.stdout.strip(), str(self.project), result.stderr)
 
+    def test_priority_beats_load(self):
+        self.machine("busy", load="9.00")
+        self.machine("idle", load="0.10")
+        self.configure('[hosts.idle]\nssh="idle"\n[hosts.busy]\nssh="busy"\npriority=1\n')
+        result = self.pool("run", "--", "pwd")
+        self.assertIn("/machines/busy/", result.stdout, result.stderr)
+
+    def test_run_here_false_waits_for_a_slot_and_never_runs_here(self):
+        self.machine("one")
+        self.configure('run_here=false\n[hosts.one]\nssh="one"\n')
+        first = subprocess.Popen(
+            [sys.executable, POOL, "run", "--no-sync", "--", "sh", "-c", "echo up; exec sleep 3"],
+            cwd=self.project, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )  # fmt: skip
+        self.addCleanup(first.wait)
+        self.addCleanup(first.stdout.close)
+        self.addCleanup(first.kill)
+        self.assertEqual(first.stdout.readline(), b"up\n")
+        result = self.pool("run", "--", "pwd")
+        self.assertIn("/machines/one/", result.stdout, result.stderr)
+        self.assertIn("waiting for a free job slot on one", result.stderr)
+        self.configure('run_here=false\n[hosts.asleep]\nssh="asleep"\n')
+        refused = self.pool("run", "--", "pwd")
+        self.assertEqual((refused.returncode, refused.stdout), (75, ""))
+
     def test_killed_run_stops_the_remote_job(self):
         self.machine("one")
         self.configure('[hosts.one]\nssh="one"\n')
@@ -226,6 +251,7 @@ class PoolTest(unittest.TestCase):
             ('[hosts.one]\nssh="-oProxyCommand=x"\n', []),
             ('[hosts.one]\nssh="one"\njobs=0\n', []),
             ('[hosts.one]\nssh="one"\nspeed=1\n', []),
+            ('run_here="no"\n[hosts.one]\nssh="one"\n', []),
             ('[hosts.one]\nssh="one"\n', ["--out", "../x"]),
         ]:
             with self.subTest(config=config, arguments=arguments):
