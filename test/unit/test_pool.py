@@ -1,3 +1,4 @@
+import fcntl
 import os
 import shutil
 import signal
@@ -167,20 +168,50 @@ class PoolTest(unittest.TestCase):
         result = self.pool("run", "--", "pwd")
         self.assertIn("/machines/busy/", result.stdout, result.stderr)
 
-    def test_run_here_false_waits_for_a_slot_and_never_runs_here(self):
+    def start_waiting_run(self, *arguments):
+        run = subprocess.Popen(
+            [sys.executable, POOL, "run", *arguments],
+            cwd=self.project, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True,
+        )  # fmt: skip
+        self.addCleanup(run.communicate)
+        self.addCleanup(run.kill)
+        for line in run.stderr:
+            if "waiting for a free job slot on one" in line:
+                return run
+        self.fail("the run did not wait")
+
+    def test_run_here_false_waits_for_a_slot_and_copies_current_files(self):
         self.machine("one")
         self.configure('run_here=false\n[hosts.one]\nssh="one"\n')
-        first = subprocess.Popen(
-            [sys.executable, POOL, "run", "--no-sync", "--", "sh", "-c", "echo up; exec sleep 3"],
-            cwd=self.project, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        )  # fmt: skip
-        self.addCleanup(first.wait)
-        self.addCleanup(first.stdout.close)
-        self.addCleanup(first.kill)
-        self.assertEqual(first.stdout.readline(), b"up\n")
-        result = self.pool("run", "--", "pwd")
-        self.assertIn("/machines/one/", result.stdout, result.stderr)
-        self.assertIn("waiting for a free job slot on one", result.stderr)
+        slots = self.home / ".cache/agent-pool/slots"
+        slots.mkdir(parents=True)
+        with open(slots / "one.0", "w") as slot:
+            fcntl.flock(slot, fcntl.LOCK_EX)
+            run = self.start_waiting_run("--host", "one", "--", "sh", "-c", "pwd; ls")
+            self.write("added.txt", "new")
+            (self.project / "kept.txt").unlink()
+        output, _ = run.communicate(timeout=20)
+        self.assertEqual(run.returncode, 0)
+        self.assertIn("/machines/one/", output)
+        self.assertEqual(output.split()[1:], ["added.txt", "sub"])
+
+    def test_run_here_false_waits_for_a_leftover_job(self):
+        self.machine("one")
+        self.configure('run_here=false\n[hosts.one]\nssh="one"\n')
+        self.pool("run", "--", "true")
+        [copy] = (self.machines / "one/.cache/agent-pool").iterdir()
+        leftover = subprocess.Popen(["sleep", "20"], start_new_session=True)
+        self.addCleanup(leftover.wait)
+        self.addCleanup(leftover.kill)
+        (copy / "job").write_text(f"{leftover.pid}\n")
+        run = self.start_waiting_run("--", "pwd")
+        leftover.kill()
+        leftover.wait()
+        output, _ = run.communicate(timeout=20)
+        self.assertIn("/machines/one/", output)
+
+    def test_run_here_false_never_runs_here(self):
         self.configure('run_here=false\n[hosts.asleep]\nssh="asleep"\n')
         refused = self.pool("run", "--", "pwd")
         self.assertEqual((refused.returncode, refused.stdout), (75, ""))
