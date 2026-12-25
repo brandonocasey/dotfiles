@@ -845,6 +845,13 @@ class ClaudePortNameTests(TmuxCase):
         agy_home = self.home / "agy"
         agy_home.mkdir()
         self.env["AGY_HOME"] = str(agy_home)
+        # Hide a real agy that runs these tests: the hook would hand off to a watcher.
+        fake_bin = self.home / "fake-ps"
+        fake_bin.mkdir()
+        (fake_bin / "ps").write_text(
+            "#!/bin/sh\ncase $* in *ppid=*) echo 1 ;; *) echo sh ;; esac\n")
+        (fake_bin / "ps").chmod(0o755)
+        self.env["PATH"] = str(fake_bin) + os.pathsep + self.env["PATH"]
         subprocess.run(["sqlite3", str(agy_home / "conversation_summaries.db"),
                         "CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT);"
                         "INSERT INTO conversation_summaries VALUES ('c1', 'Agy summary 47950');"],
