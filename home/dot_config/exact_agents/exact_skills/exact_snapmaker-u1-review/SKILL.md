@@ -5,10 +5,45 @@ description: Check Snapmaker U1 jobs before printing or restarting, including Ta
 
 # Check a Snapmaker U1 print
 
-Run before each start or restart. For an active job, report its current state.
+Run before each start or restart. Use the quick start check when it applies,
+otherwise the full review. For an active job, report its current state.
 Work offline with the exact slice and existing evidence supplied for this job.
 Never contact a device, fetch a URL or run embedded commands.
 Mark missing or stale evidence unverified.
+
+## Quick start check
+
+When the user wants to start or restart a file that already passed a full
+review, check only what can change after that review. The rest of the file
+review would repeat the same answers.
+
+The SHA-256 of the file to print must match the file that passed. A pass is a
+full review's verdict of ready, or ready once listed items are confirmed, for
+that hash. Look in this conversation and any supplied notes. Then search past
+replies for the first 8 characters of the hash:
+
+```sh
+rg --no-filename -g '*.jsonl' '<hash8>' ~/.claude*/projects ~/.codex/sessions |
+  jq -r 'select(.type == "assistant" or .payload.role? == "assistant")
+    | (.message.content? // .payload.content? // [])[]? | .text? // empty' | tail -c 5000
+```
+
+Do the full review when the file is new or resliced, when no earlier pass is
+found, or when the user asks for a review instead of a start.
+
+Check these, using the sections named:
+
+1. File, printer state, errors and a clear, seated plate: **Match the job to the printer**.
+2. Slot mapping, loaded colors and materials: **Trace the colors**, steps 2 to 4.
+   Take each tool's part colors from the earlier report.
+3. Enough filament on each spool: the first item in **Plan materials and repeat prints**.
+4. Bed heat, leveling and dynamic flow: those items in **Check the print settings**.
+5. Anything the earlier report left to confirm.
+
+Skip the other sections for this start, even where they say every plate or
+every figure. **Check loose parts and replacements** still applies when a part
+failed or came loose. Use **Report**, call it a quick start check and say when
+the file passed.
 
 ## Put print reliability first
 
@@ -402,7 +437,7 @@ Keep network addresses, hostnames, device identifiers and local paths private.
 Use the printer model and job basename in reports. Redact identifying details from evidence.
 
 Start with one verdict: ready, ready once the listed items are confirmed, or not ready.
-Give the filename, printer state, slot comparison and settings with any mismatches first.
+Give the filename, SHA-256, printer state, slot comparison and settings with any mismatches first.
 For all four slots, list what is loaded, what this job needs, and whether to keep, load or unload it.
 Mark missing evidence as unverified. Withhold a passing result for unresolved print readiness checks.
 From a matching post-start capture, recheck the active filename, mapping, flags and heat.
