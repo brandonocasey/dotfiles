@@ -29,6 +29,13 @@ rg --no-filename -g '*.jsonl' '<hash8>' ~/.claude*/projects ~/.codex/sessions |
     | "\($time) \(.text[:500])" | gsub("\n"; " ")' | sort | tail -n 8
 ```
 
+This lists the start of each reply. Read the whole report before using it. To
+print it, run the search again with this as its last line:
+
+```sh
+    | select($time == "<time>") | .text'
+```
+
 Do the full review when the file is new or resliced, when no earlier pass is
 found, or when the user asks for a review instead of a start.
 

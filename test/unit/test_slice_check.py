@@ -80,6 +80,26 @@ class SliceCheckTest(unittest.TestCase):
         self.assertIn("none found", report[UNDERSIDES])
         self.assertIn("longest bridge 9", report[MOST])
 
+    def test_handles_an_object_that_never_touches_the_bed(self):
+        report = self.report(layer(0.2, ("Base", 0, "Inner wall", 90, 50, 60)),
+                             layer(0.4, ("Hat", 0, "Support interface", 50, 50, 60)),
+                             layer(0.6, ("Hat", 0, "Inner wall", 50, 50, 60)))
+        self.assertIn("Base #0: model", report["FIRST LAYER"])
+        self.assertIn("Hat #0: 10", report["SUPPORT CONTACT"])
+
+    def test_lists_a_tool_only_the_slicer_counted(self):
+        report = self.report(layer(0.2, ("Arm", 0, "Inner wall", 50, 50, 60)), ["; filament used [g] = 0.01, 2.30"])
+        self.assertIn("no paths; paths 0.00, slicer 2.30", report["FILAMENT BY TOOL"])
+
+    def test_copies_do_not_hide_a_second_spot(self):
+        def copies(z, feature, *spots):
+            one = layer(z, *(("Arm", 0, feature, 50, x0, x1) for x0, x1 in spots))
+            return one + [line.replace("copy_0", f"copy_{n}").replace("Y50", f"Y{50 + 20 * n}")
+                          for n in (1, 2) for line in one[3:]]
+        report = self.report(copies(0.2, "Inner wall", (50, 60), (90, 100)),
+                             copies(0.4, "Outer wall", (50, 70), (90, 105)))
+        self.assertRegex(report[AIR], r"x3 \[no support\]: 6 at z 0.4; longest 9.\d mm .*; 4.\d mm ")
+
     def test_lists_a_loose_overhang(self):
         report = self.report(layer(0.2, ("Arm", 0, "Inner wall", 50, 50, 60)),
                              layer(0.4, ("Arm", 0, "Overhang wall", 50, 80, 70)))

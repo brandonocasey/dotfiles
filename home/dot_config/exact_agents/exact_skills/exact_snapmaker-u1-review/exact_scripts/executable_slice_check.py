@@ -21,6 +21,8 @@ REACH = 2           # cells: a line rests on anything within 0.4 mm
 SUPPORT_GAP = 0.4   # mm of air allowed between support and the line it holds
 MIN_RUN = 1.5       # mm of path over air worth listing
 PART = -1
+FILAMENT_RADIUS = 0.875      # mm
+PLA_DENSITY = 1.24           # g/cm3, used when the export names none
 
 PLAIN_WALLS = {"Outer wall", "Inner wall"}
 # Paths inside a part normally cross open infill, so they are not checked for air.
@@ -387,7 +389,7 @@ class Report:
         self.supported = {fold(obj) for obj in facts.supported}
 
     def label(self, obj):
-        count = len(self.copies[fold(obj)])
+        count = len(self.copies.get(fold(obj), ()))
         return short(obj) + (f" x{count}" if count > 1 else "")
 
     def flagged(self, obj):
@@ -428,9 +430,14 @@ class Report:
             for key in data.keys() & plate.keys():
                 if data[key] != plate[key]:
                     changed[key][data[key]].append(short(name))
-        self.rows(f"{key}: plate-wide {plate[key]}; " + "; ".join(
-            f"{value} on " + (", ".join(names) if len(names) < 4 else f"{len(names)} objects or parts")
-            for value, names in values.items()) for key, values in sorted(changed.items()))
+        lines = []
+        for key, values in sorted(changed.items()):
+            line = f"{key}: plate-wide {plate[key]}"
+            for value, names in values.items():
+                holders = ", ".join(names) if len(names) < 4 else f"{len(names)} objects or parts"
+                line += f"; {value} on {holders}"
+            lines.append(line)
+        self.rows(lines)
 
     def heat(self):
         print("\nBED HEAT COMMANDS (line, layer, command)")
@@ -442,13 +449,14 @@ class Report:
         colours, types = self.listed("filament_colour"), self.listed("filament_type")
         densities = self.listed("filament_density")
         lines = []
-        for tool in sorted({tool for tool, _ in facts.grams}):
+        counted = {tool for tool, total in enumerate(totals) if total and float(total)}
+        for tool in sorted(counted | {tool for tool, _ in facts.grams}):
             def value(values, default="?"):
                 return values[tool] if tool < len(values) and values[tool] else default
-            each = math.pi * 0.875 ** 2 / 1000 * float(value(densities, 1.24))
-            grams = {kind: facts.grams[tool, kind] * each for kind in KIND_ORDER if (tool, kind) in facts.grams}
+            grams_per_mm = math.pi * FILAMENT_RADIUS ** 2 / 1000 * float(value(densities, PLA_DENSITY))
+            grams = {kind: facts.grams[tool, kind] * grams_per_mm for kind in KIND_ORDER if (tool, kind) in facts.grams}
             lines.append(f"T{tool} {value(colours)} {value(types)}: "
-                         + ", ".join(f"{kind} {amount:.2f}" for kind, amount in grams.items())
+                         + (", ".join(f"{kind} {amount:.2f}" for kind, amount in grams.items()) or "no paths")
                          + f"; paths {sum(grams.values()):.2f}, slicer {value(totals)}")
         self.rows(lines)
         print(f"  tool changes {facts.changes}; slicer says {facts.settings.get('total filament change', '?')}")
@@ -493,7 +501,9 @@ class Report:
         lines = []
         for obj, runs in sorted(groups.items(), key=lambda item: -len(item[1])):
             low, high = min(run.z for run in runs), max(run.z for run in runs)
-            worst = sorted(runs, key=lambda run: -run.length)[:3]
+            # Copies repeat each spot, so keep one run per height and length.
+            spots = {(run.z, round(run.length, 1)): run for run in reversed(runs)}
+            worst = sorted(spots.values(), key=lambda run: -run.length)[:3]
             lines.append(f"{self.flagged(obj)}: {len(runs)} at z {low:g}{f'-{high:g}' if high > low else ''}; longest "
                          + "; ".join(f"{run.length:.1f} mm at z {run.z:g} {run.start} to {run.end}" for run in worst))
         self.rows(lines)
