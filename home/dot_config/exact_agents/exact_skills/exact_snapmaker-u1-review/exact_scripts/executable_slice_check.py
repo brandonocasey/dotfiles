@@ -501,9 +501,9 @@ class Report:
         lines = []
         for obj, runs in sorted(groups.items(), key=lambda item: -len(item[1])):
             low, high = min(run.z for run in runs), max(run.z for run in runs)
-            # Copies repeat each spot, so keep one run per height and length.
-            spots = {(run.z, round(run.length, 1)): run for run in reversed(runs)}
-            worst = sorted(spots.values(), key=lambda run: -run.length)[:3]
+            # Copies repeat each spot, so show the runs of one copy.
+            one = max(runs, key=lambda run: run.length).obj
+            worst = sorted((run for run in runs if run.obj == one), key=lambda run: -run.length)[:3]
             lines.append(f"{self.flagged(obj)}: {len(runs)} at z {low:g}{f'-{high:g}' if high > low else ''}; longest "
                          + "; ".join(f"{run.length:.1f} mm at z {run.z:g} {run.start} to {run.end}" for run in worst))
         self.rows(lines)

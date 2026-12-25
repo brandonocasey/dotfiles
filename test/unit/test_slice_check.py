@@ -100,6 +100,12 @@ class SliceCheckTest(unittest.TestCase):
                              copies(0.4, "Outer wall", (50, 70), (90, 105)))
         self.assertRegex(report[AIR], r"x3 \[no support\]: 6 at z 0.4; longest 9.\d mm .*; 4.\d mm ")
 
+    def test_shows_equal_spots_on_one_object(self):
+        report = self.report(layer(0.2, ("Arm", 0, "Inner wall", 50, 50, 60), ("Arm", 0, "Inner wall", 90, 50, 60)),
+                             layer(0.4, ("Arm", 0, "Outer wall", 50, 50, 70), ("Arm", 0, "Outer wall", 90, 50, 70)))
+        self.assertIn("(69.8, 50.0)", report[AIR])
+        self.assertIn("(69.8, 90.0)", report[AIR])
+
     def test_lists_a_loose_overhang(self):
         report = self.report(layer(0.2, ("Arm", 0, "Inner wall", 50, 50, 60)),
                              layer(0.4, ("Arm", 0, "Overhang wall", 50, 80, 70)))
