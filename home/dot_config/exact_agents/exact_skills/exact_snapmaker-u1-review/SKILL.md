@@ -328,8 +328,9 @@ previous slice if the trial offers no measured benefit.
 ## Check loose parts and replacements
 
 - When a print failed, or a part failed or came loose, start the reply with
-  `Print failed:`, the filename and the first 8 characters of its SHA-256. The
-  quick start check searches for that hash, and otherwise finds only the pass.
+  `Print failed:`, the filename and the first 8 characters of its SHA-256. Any
+  verdict comes after that line. The quick start check searches for that hash,
+  and otherwise finds only the pass.
 - For a part that came off the bed, compare its photo with the sliced outline,
   ball diameter, stem length and socket shape. Distinguish lookalikes by size.
   Record a photo match as tentative until measured or fitted.
@@ -452,6 +453,7 @@ Keep network addresses, hostnames, device identifiers and local paths private.
 Use the printer model and job basename in reports. Redact identifying details from evidence.
 
 Start with one verdict: ready, ready once the listed items are confirmed, or not ready.
+Only a `Print failed:` line goes before it.
 Give the filename, SHA-256, printer state, slot comparison and settings with any mismatches first.
 For all four slots, list what is loaded, what this job needs, and whether to keep, load or unload it.
 Mark missing evidence as unverified. Withhold a passing result for unresolved print readiness checks.
