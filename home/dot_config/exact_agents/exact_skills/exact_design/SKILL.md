@@ -12,7 +12,7 @@ Size the phase to the cost of being wrong:
 ## Steps
 
 1. List the unknowns that change the design. Answer every one the code, docs, or history can. For a new flag, mode, setting, or field, also list every sibling path that reads or writes the same thing (other commands and handlers, docs, skip and dry-run flows), data already written, and what must run before the first side effect; give each a "done means" check.
-2. Send design choices with no safe default to `consult` per `sub-agents` [escalation.md](../sub-agents/references/escalation.md) **Settle open questions**. Ask the user only the ones it returns undecided, batched as numbered options with a recommended default, per the [reply formats](../shared/reply-formats.md). Choose only in-scope implementation details that are cheap to undo. List them in the design.
+2. Ask the user directly about preference or intent. Send technical design choices with no safe default to `consult` per `sub-agents` [escalation.md](../sub-agents/references/escalation.md) **Settle open questions**. Of those, ask the user only the ones it returns undecided, batched as numbered options with a recommended default, per the [reply formats](../shared/reply-formats.md). Choose only in-scope implementation details that are cheap to undo. List them in the design.
 3. Write `design.md` at `<scratch>/design.md` (under `agents/output/<task>/` when it needs approval), only as long as the implementer needs, with:
    - goal;
    - decisions, each with a one-line reason;
