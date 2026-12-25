@@ -1,33 +1,32 @@
 #!/bin/sh
-# Renames the tmux session that holds an agent "<project>#<name>". <name> is the
-# worktree it works in, else the agent's session title, in plain words (fix
-# stop-hook loop). A name the user chose (Claude /rename or -n, a Codex thread
-# rename) beats both. A session with neither is named "<project>" alone. The
+# Renames the tmux session that holds an agent "<project>#<name>". For Claude,
+# <name> is the topic auto-title.sh wrote, never the branch. For other agents it
+# is the worktree it works in, else the agent's session title, in plain words. A
+# name the user chose (Claude /rename or -n, a Codex thread rename) beats these.
+# A session with none is named "<project>" alone. The
 # project is the repository of the worktree (kept after the session leaves it),
 # else of the session's directory. The name never carries the session's port.
-# The agent's own title never carries the project. Usage:
+# In Claude the same name reads "<project>: <topic>". Usage:
 #   agent-tmux-session.sh claude|codex   SessionStart or Stop hook, JSON on stdin
-#   agent-tmux-session.sh set <title> [sid] [dir]
-#                                        from auto-title.sh, right after Haiku; <dir> is
-#                                        the session's directory
+#   agent-tmux-session.sh set <topic> <project>
+#                                        from auto-title.sh, right after Haiku
 #   agent-tmux-session.sh restore        SessionEnd hook, JSON on stdin
 #   agent-tmux-session.sh sync <title> [sid]
 #                                        from the Claude status line after /rename;
 #                                        renames only when the title changed
 #   agent-tmux-session.sh tidy <title> [max]
 #                                        print the cleaned title only
+#   agent-tmux-session.sh clean <title> [max]
+#                                        the same, with spaces kept
 #   agent-tmux-session.sh plain <title>  print the title as words, without a port
 #   agent-tmux-session.sh bare <title>   print the title without a port in front
 #   agent-tmux-session.sh uncap <title>  print an automatic title with its first
 #                                        word in lowercase
 #   agent-tmux-session.sh part <title>   print the name for work continued after
 #                                        /clear: the title with the next Part N
-#   agent-tmux-session.sh worktree <sid> print the worktree name of Claude session
-#                                        <sid>: a branch not yet taken, else the last
-#                                        one taken
 #   agent-tmux-session.sh own <sid> <title> <transcript>
 #                                        print <title> when the user chose it, not
-#                                        Haiku, Claude, or a worktree
+#                                        auto-title.sh or Claude
 #   agent-tmux-session.sh worktree-branch <dir>
 #                                        print the branch (detached: the folder name)
 #                                        of the linked worktree <dir> is in
@@ -56,11 +55,10 @@ hyphenate() {
   LC_ALL=C sed -e 's/-* [ -]*/-/g'
 }
 
-# The title as plain words (case kept) joined by hyphens, never spaces, at most
-# 60 (or $2) bytes, cut at a word break, without a closing period. Claude shows
-# this form. A cut drops a
-# split UTF-8 character; tmux rejects a name with one.
-tidy() {
+# The title as plain words (case kept), at most 60 (or $2) bytes, cut at a word
+# break, without a closing period. A cut drops a split UTF-8 character; tmux
+# rejects a name with one.
+clean() {
   printf '%s' "$1" | LC_ALL=C tr -d '[:cntrl:]' |
     LC_ALL=C sed -e 's/[.!?]*[[:space:]]*$//' -e 's/[[:space:]][[:space:]]*/ /g' -e 's/^ //' -e 's/ $//' |
     LC_ALL=C awk -v m="${2:-60}" '{
@@ -69,7 +67,12 @@ tidy() {
         sub(/([\300-\337]|[\340-\357][\200-\277]?|[\360-\367][\200-\277]?[\200-\277]?)$/, "")
       }
       print
-    }' | hyphenate
+    }'
+}
+
+# The same, joined by hyphens, never spaces.
+tidy() {
+  clean "$@" | hyphenate
 }
 
 # The branch checked out at <dir> when <dir> is in a linked git worktree; a
@@ -120,8 +123,7 @@ headless() {
   [ "${CLAUDE_CODE_SESSION_ATTENDED:-1}" = 0 ] && [ -z "${CLAUDE_JOB_DIR:-}" ]
 }
 
-# Titles saved before ports left session names start with the session's port
-# ("47950 Fix login"). The pattern MUST match session-port.sh's block layout.
+# A title can start with the session's port ("47950 Fix login"). The pattern MUST match session-port.sh's block layout.
 bare() {
   printf '%s' "$1" | LC_ALL=C sed -E 's/^4[0-8][0-9][0-9]0([ -]+|$)//'
 }
@@ -135,61 +137,17 @@ uncap() {
   }'
 }
 
-# The title as Claude shows it: words joined by hyphens, no port, no closing period.
+# The form titles are compared in: words joined by hyphens, no port, no closing
+# period.
 plain() {
   bare "$1" | LC_ALL=C sed 's/[.!?]*[[:space:]]*$//' | hyphenate
 }
 
 # After /clear, Claude carries the old name over and auto-title.sh records it.
-# That name, and a port-only name saved before ports left session names, count
-# as no title.
+# That name, and a port-only name, count as no title.
 cleared_name() {
   [ -n "$1" ] || return 0
   cat "$title_state/$1.cleared" 2>/dev/null
-}
-
-# A branch auto-title.sh found mid-turn names session <sid> until Claude takes
-# it as the title at the next prompt. Right after /clear, it may still be in the
-# Claude process's handoff file.
-pending_branch() {
-  [ -n "$1" ] || return 0
-  cat "$title_state/$1.branch" 2>/dev/null && return 0
-  case ${CLAUDE_PID:-} in '' | *[!0-9]*) ;; *) cat "$title_state/pid-$CLAUDE_PID.branch" 2>/dev/null ;; esac
-  return 0
-}
-
-# The last worktree name auto-title.sh took for Claude session <sid>. The
-# process's record survives /clear; the session's own survives a resume.
-taken_branch() {
-  [ -n "$1" ] || return 0
-  case ${CLAUDE_PID:-} in '' | *[!0-9]*) ;; *)
-    [ -s "$title_state/pid-$CLAUDE_PID.named" ] && {
-      cat "$title_state/pid-$CLAUDE_PID.named"
-      return 0
-    }
-    ;;
-  esac
-  cat "$title_state/$1.named" 2>/dev/null
-  return 0
-}
-
-worktree_name() {
-  name=$(pending_branch "$1")
-  printf '%s' "${name:-$(taken_branch "$1")}"
-}
-
-# The project auto-title.sh saved with the worktree name, like taken_branch.
-taken_project() {
-  [ -n "$1" ] || return 0
-  case ${CLAUDE_PID:-} in '' | *[!0-9]*) ;; *)
-    [ -s "$title_state/pid-$CLAUDE_PID.named-project" ] && {
-      cat "$title_state/pid-$CLAUDE_PID.named-project"
-      return 0
-    }
-    ;;
-  esac
-  cat "$title_state/$1.named-project" 2>/dev/null
-  return 0
 }
 
 # The project for the name <1>: the worktree's <3> when <1> is the worktree name
@@ -204,11 +162,12 @@ naming_project() {
 
 # "<project>#<name>", or "<project>" for an empty name. tmux turns '.' and ':'
 # in a name into '_', and '#' separates the project, so the project loses them
-# too. A name the user already typed with the project in front stays as is.
+# too. A name that already has the project in front gets it only
+# once.
 full_name() {
   project=$(printf '%s' "$2" | LC_ALL=C tr -d '[:cntrl:]' | LC_ALL=C tr '.:#' '___')
   t=$1
-  case $t in "$project#"*) t=${t#"$project#"} ;; "$2#"*) t=${t#"$2#"} ;; esac
+  case $t in "$project#"*) t=${t#"$project#"} ;; "$2#"*) t=${t#"$2#"} ;; "$2: "*) t=${t#"$2: "} ;; esac
   t=$(safe "$t")
   if [ -z "$project" ]; then
     printf '%s' "$t"
@@ -232,16 +191,35 @@ transcript_titles() {
 
 # Prints <title>, the custom title of Claude session <sid>, when the user chose
 # it. A title is automatic when it is the carried name after /clear (<cleared>),
-# Claude's own ai-title, this session's Haiku title, or a worktree name, taken
-# or still the title when one was found.
+# Claude's own ai-title, or one auto-title.sh logged. Titles in the .haiku, .named,
+# and .branch-from files also count as automatic.
 own_title() {
   [ -n "$(bare "$2")" ] && [ "$2" != "$4" ] || return 0
   name=$(plain "$2")
+  grep -Fqx -e "$name" "$title_state/$1.autos" 2>/dev/null && return 0
   for automatic in "$3" "$(cat "$title_state/$1.haiku" 2>/dev/null)" \
-    "$(worktree_name "$1")" "$(cat "$title_state/$1.branch-from" 2>/dev/null)"; do
+    "$(cat "$title_state/$1.named" 2>/dev/null)" "$(cat "$title_state/$1.branch-from" 2>/dev/null)"; do
     [ "$name" != "$(plain "$automatic")" ] || return 0
   done
   printf '%s' "$2"
+}
+
+# Prints the tmux name of Claude session <sid>. Arguments: custom title <2>,
+# ai-title <3>, carried name <4>, directory <5>. The user's choice wins, then
+# auto-title.sh's name, then whichever title there is.
+claude_name() {
+  worktree_project=$(cat "$title_state/$1.named-project" 2>/dev/null)
+  project=${worktree_project:-$(project_of "$5")}
+  t=$(own_title "$1" "$2" "$3" "$4")
+  if [ -z "$t" ] && [ -s "$title_state/$1.title" ]; then
+    t=$(cat "$title_state/$1.title")
+    project=${worktree_project:-${t%%: *}}
+    t=${t#*: }
+  elif [ -z "$t" ]; then
+    t=$2
+    no_title "$t" "$4" && t=$(uncap "$3")
+  fi
+  full_name "$t" "$project"
 }
 
 # The last custom title in a Claude transcript.
@@ -249,21 +227,21 @@ custom_title() {
   transcript_titles "$1" | sed -n 1p
 }
 
-# "Fix-login" becomes "Fix-login-Part-2", and "Fix-login-Part-2" becomes
-# "Fix-login-Part-3". The base is cut so the part number survives the 60-character
-# cut.
+# "Fix login" becomes "Fix login Part 2", "Fix login Part 2" becomes "Fix login
+# Part 3", and the older "Fix-login-Part-2" becomes "Fix-login Part 3". The base is cut so the part number
+# survives the 60-character cut.
 part() {
-  t=$(tidy "$(bare "$1")" 1000)
+  t=$(clean "$(bare "$1")" 1000)
   [ -n "$t" ] || return 0
-  n=$(printf '%s' "$t" | LC_ALL=C sed -nE 's/^.+-Part-([1-9][0-9]{0,5})$/\1/p')
+  n=$(printf '%s' "$t" | LC_ALL=C sed -nE 's/^.+[ -]Part[ -]([1-9][0-9]{0,5})$/\1/p')
   if [ -n "$n" ]; then
-    t=${t%-Part-$n}
+    t=$(printf '%s' "$t" | LC_ALL=C sed -E 's/[ -]Part[ -][0-9]+$//')
     n=$((n + 1))
   else
     n=2
   fi
-  suffix="-Part-$n"
-  printf '%s%s' "$(tidy "$t" $((60 - ${#suffix})))" "$suffix"
+  suffix=" Part $n"
+  printf '%s%s' "$(clean "$t" $((60 - ${#suffix})))" "$suffix"
 }
 
 no_title() {
@@ -271,6 +249,10 @@ no_title() {
 }
 
 case $agent in
+clean)
+  clean "${2:-}" "${3:-}"
+  exit 0
+  ;;
 tidy)
   tidy "${2:-}" "${3:-}"
   exit 0
@@ -289,10 +271,6 @@ plain)
   ;;
 part)
   part "${2:-}"
-  exit 0
-  ;;
-worktree)
-  worktree_name "${2:-}"
   exit 0
   ;;
 own)
@@ -368,8 +346,7 @@ rename() {
 }
 
 if [ "$agent" = set ]; then
-  title=${2:-}
-  rename "$(full_name "$title" "$(naming_project "$title" "$(worktree_name "${3:-}")" "$(taken_project "${3:-}")" "${4:-$PWD}")")"
+  rename "$(full_name "${2:-}" "${3:-}")"
   exit 0
 fi
 
@@ -378,13 +355,8 @@ fi
 if [ "$agent" = sync ]; then
   [ "$target" = tmux ] || exit 0
   no_title "${2:-}" "$(cleared_name "${3:-}")" && exit 0
-  title=${2:-}
-  if [ -z "$(own_title "${3:-}" "$title" '' "$(cleared_name "${3:-}")")" ]; then
-    branch=$(worktree_name "${3:-}")
-    title=${branch:-$title}
-  fi
   session=$(tmux display-message -p -t "$TMUX_PANE" '#{session_id}' 2>/dev/null) || exit 0
-  name=$(full_name "$title" "$(naming_project "$title" "$(worktree_name "${3:-}")" "$(taken_project "${3:-}")" "$PWD")")
+  name=$(claude_name "${3:-}" "$2" '' "$(cleared_name "${3:-}")" "$PWD")
   [ "$name" = "$(tmux show-options -qv -t "$session" @agent_name)" ] && exit 0
   rename "$name"
   exit 0
@@ -493,7 +465,6 @@ claude)
   transcript=$(printf '%s' "$hook_input" | jq -r '.transcript_path // empty' 2>/dev/null)
   [ -n "$transcript" ] || exit 0
   sid=$(printf '%s' "$hook_input" | jq -r '.session_id // empty' 2>/dev/null)
-  haiku_file=$title_state/$sid.haiku
   project_dir=$(printf '%s' "$hook_input" | jq -r '.cwd // empty' 2>/dev/null)
   cleared=$(cleared_name "$sid")
   # At /clear, auto-title.sh may not have recorded the carried name yet.
@@ -608,29 +579,8 @@ watch-agy)
   ;;
 esac
 
-# Claude: a title the user chose wins; then the worktree name; then
-# auto-title.sh's Haiku title, then Claude's own ai-title. After /clear with none
-# of them, the carried name with its next Part N.
+# The title of a Codex or agy session.
 session_title() {
-  if [ "$agent" = claude ]; then
-    { IFS= read -r custom; IFS= read -r ai; } <<EOF
-$(transcript_titles "$transcript")
-EOF
-    chosen=$(own_title "$sid" "$custom" "$ai" "$cleared")
-    [ -n "$chosen" ] || chosen=$(worktree_name "$sid")
-    if [ -n "$chosen" ]; then
-      printf '%s' "$chosen"
-      return 0
-    fi
-    [ -r "$transcript" ] || return 0
-    haiku=
-    [ -n "$sid" ] && [ -s "$haiku_file" ] && haiku=$(cat "$haiku_file")
-    no_title "$custom" "$cleared" && custom=
-    title=${custom:-$(uncap "${haiku:-$ai}")}
-    [ -n "$title" ] || title=$(part "$cleared")
-    printf '%s' "$title"
-    return 0
-  fi
   if [ "$agent" = agy ] || [ "$agent" = watch-agy ]; then
     [ -r "$agy_db" ] && command -v sqlite3 >/dev/null 2>&1 || return 0
     sql_id=$(printf '%s' "$session_id" | sed "s/'/''/g")
@@ -710,20 +660,29 @@ fi
 
 # The title entry can land just after the hook fires, so retry briefly. A
 # session without a title or worktree is named after its project alone.
-if [ "$agent" = claude ]; then
-  project_for() { naming_project "$1" "$(worktree_name "$sid")" "$(taken_project "$sid")" "${project_dir:-$PWD}"; }
-else
-  project_for() { project_of "${project_dir:-$PWD}"; }
-fi
 attempt=0
 while [ "$attempt" -lt 10 ]; do
-  title=$(worktree_title "$(session_title)" "$(worktree_branch "${hook_cwd:-}")")
-  if [ -n "$title" ]; then
-    rename "$(full_name "$title" "$(project_for "$title")")"
-    agy_exit
+  if [ "$agent" = claude ]; then
+    { IFS= read -r custom; IFS= read -r ai; } <<EOF
+$(transcript_titles "$transcript")
+EOF
+    if [ -s "$title_state/$sid.title" ] || [ -n "$ai" ] || ! no_title "$custom" "$cleared"; then
+      rename "$(claude_name "$sid" "$custom" "$ai" "$cleared" "${project_dir:-$PWD}")"
+      exit 0
+    fi
+  else
+    title=$(worktree_title "$(session_title)" "$(worktree_branch "${hook_cwd:-}")")
+    if [ -n "$title" ]; then
+      rename "$(full_name "$title" "$(project_of "${project_dir:-$PWD}")")"
+      agy_exit
+    fi
   fi
   attempt=$((attempt + 1))
   sleep 0.1
 done
-rename "$(full_name '' "$(project_for '')")"
+if [ "$agent" = claude ]; then
+  rename "$(claude_name "$sid" '' '' '' "${project_dir:-$PWD}")"
+else
+  rename "$(full_name '' "$(project_of "${project_dir:-$PWD}")")"
+fi
 agy_exit

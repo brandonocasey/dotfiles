@@ -401,16 +401,6 @@ managed=$(
     ],
     "SessionEnd": [
       {
-        "matcher": "clear",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh ~/.claude/hooks/auto-title.sh end",
-            "timeout": 5
-          }
-        ]
-      },
-      {
         "hooks": [
           {
             "type": "command",

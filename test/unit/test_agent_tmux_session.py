@@ -422,12 +422,12 @@ class ClaudePortNameTests(TmuxCase):
         payload = dict(session_id="one", transcript_path=str(transcript))
         self.run_hook("agent-tmux-session", "claude", payload=payload)
         self.assertEqual(self.name(), "HOME#native-title")
-        (self.state / "one.haiku").write_text("Haiku title\n")
+        self.titled("haiku title")
         self.run_hook("agent-tmux-session", "claude", payload=payload)
         self.assertEqual(self.name(), "HOME#haiku-title")
 
     def test_set_and_sync_drop_port(self):
-        self.run_hook("agent-tmux-session", "set", "Haiku title", "one")
+        self.run_hook("agent-tmux-session", "set", "Haiku title", "HOME")
         self.assertEqual(self.name(), "HOME#Haiku-title")
         self.run_hook("agent-tmux-session", "sync", "47950", "one")
         self.assertEqual(self.name(), "HOME#Haiku-title")
@@ -445,91 +445,293 @@ class ClaudePortNameTests(TmuxCase):
         port = (self.ports / "port-two").read_text().strip()
         self.assertIn(f"export PORT={port}\n", env_file.read_text())
 
-    def test_user_name_loses_port_on_next_prompt(self):
-        (self.state / "one").touch()
-        self.assertEqual(self.prompt("My name"), "My-name")
-        self.assertEqual(self.prompt("47950-My-name"), "My-name")
-        self.assertIsNone(self.prompt("My-name"))
-        self.assertEqual(self.prompt("41230 My name"), "My-name")
+    def test_user_name_stays_as_typed_and_is_never_refreshed(self):
+        self.haiku("a haiku title")
+        self.assertEqual(self.prompt("47950 My name"), "My name")
+        for _ in range(12):
+            self.assertIsNone(self.prompt("My name", text="please fix the login page bug"))
+        self.assertEqual(self.asked(), [])
 
-    def test_first_name_is_user_named_check_ignores_port(self):
-        self.assertIsNone(self.prompt("47950"))
-        self.assertFalse((self.state / "one").exists())
-        self.assertEqual(self.prompt("Picked by user"), "Picked-by-user")
-        self.assertTrue((self.state / "one").exists())
+    def test_pasted_text_is_a_prompt(self):
+        self.haiku("fix failing build")
+        paste = '<pasted_content id="a1">\n<b>ERROR</b> ' + "x" * 3000 + '\n</pasted_content id="a1">\nwhy does this fail'
+        self.prompt("", text=paste)
+        self.settle()
+        self.assertIn("ERROR", self.asked()[0])
+        self.assertIn("why does this fail", self.asked()[0])
+        self.assertNotIn("pasted_content", self.asked()[0])
+        self.assertEqual(self.prompt("", text="ok"), "HOME: fix failing build")
+        self.prompt("", text="<div> is not centered on the page", sid="two")
+        self.settle("two")
+        self.assertEqual(len(self.asked()), 2)
 
-    def test_haiku_title_has_no_port(self):
-        (self.state / "one.haiku").write_text("Fix login\n")
-        self.assertEqual(self.prompt("47950"), "Fix-login")
-        (self.state / "one").unlink()
-        self.assertEqual(self.prompt("47950-Fix-login"), "Fix-login")
-        self.assertIsNone(self.prompt("Fix-login"))
+    def test_title_about_usage_limits_is_kept(self):
+        for number, (answer, kept) in enumerate({"fix usage limit display": True, "You've hit your limit": False,
+                                                 "Claude AI usage limit reached": False}.items()):
+            self.haiku(answer)
+            self.prompt("", text="please fix the limit display", sid=f"s{number}")
+            self.settle(f"s{number}")
+            self.assertEqual((self.state / f"s{number}.title").exists(), kept, answer)
+
+    def haiku(self, answer):
+        """Haiku answers <answer>; what it was asked is added to haiku.log."""
+        (self.home / "bin/claude").write_text(
+            f"#!/bin/sh\n{{ printf -- '---\\n'; cat; }} >>{self.home}/haiku.log\necho {shlex.quote(answer)}\n")
+
+    def asked(self):
+        log = self.home / "haiku.log"
+        return log.read_text().split("---\n")[1:] if log.exists() else []
+
+    def settle(self, sid="one"):
+        deadline = time.monotonic() + 8
+        while (self.state / f"{sid}.busy").exists() and time.monotonic() < deadline:
+            time.sleep(0.03)
+        self.assertFalse((self.state / f"{sid}.busy").exists())
+
+    def titled(self, topic="fix login page", project="HOME", sid="one"):
+        """Session <sid> already has an automatic title."""
+        title = f"{project}: {topic}"
+        (self.state / f"{sid}.haiku").write_text(topic + "\n")
+        (self.state / f"{sid}.title").write_text(title + "\n")
+        (self.state / f"{sid}.autos").write_text(self.plain(title).rstrip("\n") + "\n")
+        return title
+
+    def test_topic_names_claude_and_tmux(self):
+        self.haiku("Edit Battle Network saves.")
+        self.assertIsNone(self.prompt("", text="please support battle network saves"))
+        self.settle()
+        self.wait_name("HOME#edit-Battle-Network-saves")
+        self.assertEqual(self.prompt("", text="ok"), "HOME: edit Battle Network saves")
+        self.assertIsNone(self.prompt("HOME: edit Battle Network saves", text="ok"))
+        self.assertEqual(len(self.asked()), 1)
+
+    def test_notices_and_greetings_do_not_name(self):
+        self.haiku("a wrong title")
+        for text in ("<task-notification> <task-id>b8</task-id> disk scan has completed",
+                     '<agent-message from="a1">the build is done and green</agent-message>',
+                     '<channel source="x">please look at this now</channel>',
+                     "Another Claude session sent a message about the build",
+                     "[Request interrupted by user for tool use]", "/clear now and start over", "hi there"):
+            self.assertIsNone(self.prompt("", text=text), text)
+        self.assertEqual(self.asked(), [])
+
+    def test_slash_command_is_named_by_its_pull_request(self):
+        agt = self.home / "bin/agt"
+        agt.write_text(f"#!/bin/sh\necho \"$@\" >>{self.home}/agt.log\necho 'fix: keep checksum'\n")
+        agt.chmod(0o755)
+        self.haiku("review PR 41, keep checksum")
+        url = "https://git.example/o/r/pulls/41"
+        cases = {"/review-auto 41": "41", "/review-fix --fix #41 now": "41", f"/pr-fix {url} please": url,
+                 "/plugin:review 41": "41", "/review PR 41": "41",
+                 "/review the last 3 commits": None, "/ship bump node to 22": None, "/preview 8080": None, "/disk-cleanup": None, "/goal fix 41 bugs": None}
+        for number, (text, wanted) in enumerate(cases.items()):
+            (self.home / "agt.log").write_text("")
+            self.prompt("", text=text, sid=f"s{number}")
+            self.settle(f"s{number}")
+            looked_up = (self.home / "agt.log").read_text()
+            self.assertEqual(f" pr show {wanted} --pick title" in looked_up, wanted is not None, text)
+            self.assertEqual("<pull_request>PR 41: fix: keep checksum</pull_request>" in self.asked()[-1],
+                             wanted is not None, text)
+            self.assertIn(text, self.asked()[-1])
+        self.assertEqual(self.prompt("", sid="s0"), "HOME: review PR 41, keep checksum")
+
+    def test_every_tenth_prompt_refreshes_the_title(self):
+        title = self.titled()
+        self.haiku("add dark mode")
+        for _ in range(9):
+            self.assertIsNone(self.prompt(title, text="ok"))
+            self.prompt(title, text="<task-notification>not a prompt</task-notification>")
+        self.assertEqual(self.asked(), [])
+        self.prompt(title, text="now add dark mode")
+        self.settle()
+        self.assertIn("<current_title>fix login page</current_title>", self.asked()[0])
+        self.wait_name("HOME#add-dark-mode")
+        # The replaced title is still known as automatic.
+        self.assertEqual(self.prompt(title, text="ok"), "HOME: add dark mode")
+        self.assertEqual(len(self.asked()), 1)
+
+    def test_refresh_keeps_a_title_that_fits(self):
+        title = self.titled()
+        (self.state / "one.count").write_text("9\n")
+        self.haiku("KEEP")
+        self.prompt(title, text="ok")
+        self.settle()
+        self.assertEqual(len(self.asked()), 1)
+        self.assertIsNone(self.prompt(title, text="ok"))
+
+    def test_failed_haiku_call_is_retried(self):
+        self.prompt("", text="please fix the login page bug")
+        self.settle()
+        self.assertFalse((self.state / "one.title").exists())
+        self.haiku("fix login page")
+        self.prompt("", text="please fix the login page bug")
+        self.settle()
+        self.assertEqual(self.prompt("", text="ok"), "HOME: fix login page")
+
+    def test_rename_while_haiku_works_wins(self):
+        transcript = self.home / "claude.jsonl"
+        transcript.write_text("")
+        self.haiku("haiku title")
+        fake = self.home / "bin/claude"
+        fake.write_text(fake.read_text().replace("echo ", "sleep 0.5\necho "))
+        self.prompt("", text="please fix the login page bug", transcript="claude.jsonl")
+        transcript.write_text('{"type":"custom-title","customTitle":"Mine"}\n')
+        self.settle()
+        self.assertFalse((self.state / "one.title").exists())
+        self.assertEqual(self.name(), "original")
+        self.assertIsNone(self.prompt("Mine", transcript="claude.jsonl"))
+
+    def test_haiku_sees_recent_prompts_from_the_transcript(self):
+        rows = ["make saves editable", "<task-notification>noise</task-notification>",
+                "<command-message>goal</command-message> <command-name>/goal</command-name> "
+                "<command-args>support exports</command-args>"]
+        (self.home / "claude.jsonl").write_text("".join(
+            json.dumps(dict(type="user", message=dict(content=row))) + "\n" for row in rows)
+            + json.dumps(dict(type="user", isMeta=True, message=dict(content="hidden"))) + "\n")
+        self.haiku("edit saves")
+        self.prompt("", text="and now the last one", transcript="claude.jsonl")
+        self.settle()
+        self.assertIn("<prompts>\nmake saves editable\n/goal support exports\nand now the last one\n</prompts>",
+                      self.asked()[0])
+
+    def pr_opened(self, command, stdout, **extra):
+        self.run_hook("auto-title", "branch", payload=dict(
+            session_id="one", hook_event_name="PostToolUse", tool_name="Bash", cwd=str(self.home),
+            transcript_path=str(self.home / "missing.jsonl"), tool_input=dict(command=command),
+            tool_response=dict(stdout=stdout), **extra))
+        self.settle()
+
+    def test_opening_a_pull_request_refreshes_once(self):
+        title = self.titled()
+        agt = self.home / "bin/agt"
+        agt.write_text("#!/bin/sh\necho 'feat: dark mode'\n")
+        agt.chmod(0o755)
+        self.haiku("add dark mode")
+        url = "https://git.example/o/r/pull/7"
+        self.pr_opened("gh pr view 7", url)
+        self.pr_opened("echo 'pr create'", url)
+        self.pr_opened("gh pr create --fill", "failed")
+        self.assertEqual(self.asked(), [])
+        self.pr_opened("git push && agt -C /x pr create --title x", json.dumps(dict(number=7, url=url)))
+        self.assertIn("<opened_pull_request>PR 7: feat: dark mode</opened_pull_request>", self.asked()[0])
+        self.pr_opened("gh pr create --fill", url)
+        self.assertEqual(len(self.asked()), 1)
+        self.assertEqual(self.prompt(title, text="ok"), "HOME: add dark mode")
+
+    def test_missed_pull_request_refresh_is_made_up_for(self):
+        title = self.titled()
+        url = "https://git.example/o/r/pulls/7"
+        self.pr_opened("tea pulls create --title x", url)
+        self.assertFalse((self.state / "one.prs").exists())
+        self.haiku("KEEP")
+        self.prompt(title, text="ok")
+        self.settle()
+        self.assertEqual((self.state / "one.prs").read_text(), url + "\n")
+        self.prompt(title, text="ok")
+        self.settle()
+        self.assertEqual(len(self.asked()), 1)
+
+    def test_names_from_the_old_hook_are_replaced(self):
+        (self.state / "one.haiku").write_text("Fix-login\n")
+        (self.state / "one.named").write_text("feat/x-y.1\n")
+        self.haiku("add dark mode")
+        self.prompt("feat/x-y.1", text="please add a dark mode")
+        self.settle()
+        self.assertEqual(self.prompt("feat/x-y.1", text="ok"), "HOME: add dark mode")
 
     def test_haiku_title_starts_lowercase_but_keeps_names(self):
-        cases = {"Fix login page": "fix-login-page", "GitHub sync fails": "GitHub-sync-fails",
-                 "PROJ-123 is open": "PROJ-123-is-open", "iOS build breaks": "iOS-build-breaks"}
-        for answer, expected in cases.items():
-            (self.home / "bin/claude").write_text(f"#!/bin/sh\necho {answer}\n")
-            for leftover in self.state.glob("one*"):
-                leftover.unlink()
-            self.prompt("47950", text="please fix the login page bug")
-            deadline = time.monotonic() + 4
-            while not (self.state / "one.haiku").read_text() and time.monotonic() < deadline:
-                time.sleep(0.05)
-            self.assertEqual((self.state / "one.haiku").read_text(), expected + "\n", answer)
-            self.wait_name("HOME#" + expected)
+        cases = {"Fix login page": "fix login page", "GitHub sync fails": "GitHub sync fails",
+                 "PROJ-123 is open": "PROJ-123 is open", "iOS build breaks": "iOS build breaks",
+                 "HOME: Fix it": "fix it"}
+        for number, (answer, expected) in enumerate(cases.items()):
+            self.haiku(answer)
+            self.prompt("47950", text="please fix the login page bug", sid=f"s{number}")
+            self.settle(f"s{number}")
+            self.assertEqual((self.state / f"s{number}.title").read_text(), f"HOME: {expected}\n", answer)
 
     def test_part_names(self):
-        cases = {"45060 Fix login": "Fix-login-Part-2", "Fix login Part 2": "Fix-login-Part-3",
-                 "47950 feat/x Part 9": "feat/x-Part-10", "Part 2": "Part-2-Part-2",
-                 "Fix Part 0": "Fix-Part-0-Part-2", "Fix part 2": "Fix-part-2-Part-2",
-                 "": "", "45060": ""}
+        cases = {"45060 Fix login": "Fix login Part 2", "Fix login Part 2": "Fix login Part 3",
+                 "Fix-login-Part-2": "Fix-login Part 3", "47950 feat/x Part 9": "feat/x Part 10",
+                 "Part 2": "Part 2 Part 2", "Fix Part 0": "Fix Part 0 Part 2", "": "", "45060": ""}
         for title, expected in cases.items():
             self.assertEqual(self.run_hook("agent-tmux-session", "part", title), expected, title)
         long = self.run_hook("agent-tmux-session", "part", "word " * 20 + "Part 99")
-        self.assertTrue(long.endswith("-Part-100"), long)
+        self.assertTrue(long.endswith(" Part 100"), long)
         self.assertLessEqual(len(long), 60)
         self.assertLessEqual(len(self.run_hook("agent-tmux-session", "part", "x" * 80)), 60)
 
-    def test_clear_continues_as_next_part(self):
-        self.run_hook("auto-title", "new", payload=dict(
-            session_id="one", source="clear", session_title="45060 My name"))
-        self.assertEqual(self.prompt("45060 My name"), "My-name-Part-2")
-        self.assertTrue((self.state / "one").exists())
-        self.assertIsNone(self.prompt("My-name-Part-2"))
-        self.assertFalse((self.state / "one.cleared").exists())
-        self.port("two", "41230")
-        self.run_hook("auto-title", "new", payload=dict(
-            session_id="two", source="clear", session_title="47950-My-name-Part-2"))
-        self.assertEqual(self.prompt("47950-My-name-Part-2", sid="two"), "My-name-Part-3")
+    def cleared(self, old="HOME: fix login page"):
+        self.run_hook("auto-title", "new", payload=dict(session_id="one", source="clear", session_title=old))
+        return old
 
-    def test_clear_of_unnamed_session_waits_for_haiku(self):
-        self.run_hook("auto-title", "new", payload=dict(
-            session_id="one", source="clear", session_title="45060"))
-        self.assertIsNone(self.prompt("45060"))
-        self.assertFalse((self.state / "one").exists())
+    def test_clear_names_new_work_from_its_prompt(self):
+        old = self.cleared()
+        self.haiku("add dark mode")
+        interim = self.prompt(old, text="please add a dark mode to it")
+        self.assertEqual(interim, "HOME: please add a dark mode to it")
+        self.settle()
+        self.assertIn("<previous_session>fix login page</previous_session>", self.asked()[0])
+        self.assertEqual(self.prompt(interim, text="ok"), "HOME: add dark mode")
+
+    def test_clear_continues_as_next_part(self):
+        old = self.cleared()
+        self.haiku("CONTINUE")
+        self.assertIsNone(self.prompt(old, text="continue"))
+        self.settle()
+        self.assertEqual(self.prompt(old, text="ok"), "HOME: fix login page Part 2")
 
     def test_startup_records_no_cleared_name(self):
         self.run_hook("auto-title", "new", payload=dict(
             session_id="one", source="startup", session_title="Named with -n"))
         self.assertFalse((self.state / "one.cleared").exists())
 
-    def test_tmux_shows_next_part_after_clear(self):
+    def test_part_drops_the_project_of_another_worktree(self):
+        main, _ = self.worktree()
+        self.env["CLAUDE_PID"] = "4242"
+        # Resuming in a new process restores the worktree's project.
+        (self.state / "zero.named-project").write_text("other\n")
+        self.run_hook("auto-title", "new", payload=dict(session_id="zero", source="resume", cwd=str(main)))
+        old = self.cleared("other: edit saves")
+        self.haiku("CONTINUE")
+        self.run_hook("auto-title", payload=dict(session_id="one", session_title=old, prompt="continue", cwd=str(main)))
+        self.settle()
+        self.assertEqual((self.state / "one.title").read_text(), "repo: edit saves Part 2\n")
+
+    def test_second_pull_request_opened_meanwhile_is_kept(self):
+        self.titled()
+        self.haiku("KEEP")
+        fake = self.home / "bin/claude"
+        fake.write_text(fake.read_text().replace("echo ", "sleep 1\necho "))
+        for number in (1, 2):
+            self.run_hook("auto-title", "branch", payload=dict(
+                session_id="one", hook_event_name="PostToolUse", cwd=str(self.home),
+                tool_input=dict(command="gh pr create"),
+                tool_response=dict(stdout=f"https://git.example/o/r/pull/{number}")))
+        self.settle()
+        self.assertEqual((self.state / "one.pr").read_text(), "https://git.example/o/r/pull/2\n")
+
+    def test_tmux_drops_the_old_name_after_clear(self):
         transcript = self.home / "claude.jsonl"
         transcript.write_text('{"type":"custom-title","customTitle":"45060 Old"}\n')
         payload = dict(session_id="one", transcript_path=str(transcript))
         self.run_hook("agent-tmux-session", "claude",
                       payload=dict(payload, source="clear", session_title="45060 Old"))
-        self.assertEqual(self.name(), "HOME#Old-Part-2")
-        self.tmux("rename-session", "elsewhere")
-        self.run_hook("auto-title", "new", payload=dict(
-            session_id="one", source="clear", session_title="45060 Old"))
+        self.assertEqual(self.name(), "HOME")
+        self.cleared("45060 Old")
         self.run_hook("agent-tmux-session", "claude", payload=payload)
-        self.assertEqual(self.name(), "HOME#Old-Part-2")
+        self.assertEqual(self.name(), "HOME")
         self.run_hook("agent-tmux-session", "sync", "45060 Old", "one")
-        self.assertEqual(self.name(), "HOME#Old-Part-2")
+        self.assertEqual(self.name(), "HOME")
         self.run_hook("agent-tmux-session", "sync", "Renamed", "one")
         self.assertEqual(self.name(), "HOME#Renamed")
+
+    def test_sync_shows_the_newest_automatic_title(self):
+        title = self.titled("add dark mode")
+        with (self.state / "one.autos").open("a") as stream:
+            stream.write("HOME:-fix-login-page\n")
+        for shown in ("HOME: fix login page", title):
+            self.run_hook("agent-tmux-session", "sync", shown, "one")
+            self.assertEqual(self.name(), "HOME#add-dark-mode")
 
     def bash_done(self, stdout, sid="one", transcript="missing.jsonl"):
         self.run_hook("auto-title", "branch", payload=dict(
@@ -538,76 +740,10 @@ class ClaudePortNameTests(TmuxCase):
             tool_input=dict(command="agt worktree create x"),
             tool_response=dict(stdout=stdout, stderr="", interrupted=False)))
 
-    def test_agt_worktree_output_names_session_after_branch(self):
-        _, tree = self.worktree()
-        transcript = self.home / "claude.jsonl"
-        transcript.write_text('{"type":"custom-title","customTitle":"47950 Old"}\n')
-        (self.state / "one.haiku").write_text("Old\n")
-        line = json.dumps(dict(path=str(tree), branch="feat/x-y.1", reused=False, warnings=[]))
-        self.bash_done(f"Preparing\n{line}\ndone\n", transcript="claude.jsonl")
-        self.assertEqual(self.name(), "repo#feat/x-y_1")
-        self.run_hook("agent-tmux-session", "claude",
-                      payload=dict(session_id="one", transcript_path=str(transcript)))
-        self.assertEqual(self.name(), "repo#feat/x-y_1")
-        self.run_hook("agent-tmux-session", "sync", "47950 Old", "one")
-        self.assertEqual(self.name(), "repo#feat/x-y_1")
-        (self.state / "one").touch()
-        self.assertEqual(self.prompt("47950 Old", transcript="claude.jsonl"), "feat/x-y.1")
-        self.assertFalse((self.state / "one.branch").exists())
-        self.assertEqual(self.prompt("47950-feat/x-y.1"), "feat/x-y.1")
-        self.assertIsNone(self.prompt("feat/x-y.1"))
-        self.assertEqual(self.prompt("47950-Renamed-later"), "Renamed-later")
-        self.assertIsNone(self.prompt("Renamed-later"))
-
-    def test_long_branch_is_cut(self):
-        branch = "feat/" + "a" * 70
-        _, tree = self.worktree(branch)
-        self.bash_done(json.dumps(dict(path=str(tree), branch=branch, reused=False)) + "\n")
-        self.assertEqual(self.name(), "repo#feat/" + "a" * 55)
-        (self.state / "one").touch()
-        (self.state / "one.haiku").write_text("Old\n")
-        self.assertEqual(self.prompt("47950 Old"), "feat/" + "a" * 55)
-
-    def test_branch_that_tidies_to_nothing_is_skipped(self):
-        _, tree = self.worktree("!!!")
-        self.run_hook("auto-title", "branch", payload=dict(
-            session_id="one", hook_event_name="CwdChanged", new_cwd=str(tree)))
-        self.assertFalse((self.state / "one.branch").exists())
-        self.assertEqual(self.name(), "original")
-
     def test_cut_never_splits_a_character(self):
-        branch = "feat/" + "a" * 54 + "é" + "bb"
-        _, tree = self.worktree(branch)
-        self.run_hook("auto-title", "branch", payload=dict(
-            session_id="one", hook_event_name="CwdChanged", new_cwd=str(tree)))
-        self.assertEqual(self.name(), "repo#feat/" + "a" * 54)
         for title in ("é" * 40, "€" * 30, "😀" * 20, "a" + "é" * 40):
             out = self.run_hook("agent-tmux-session", "tidy", title, "55").rstrip("\n")
             self.assertTrue(title.startswith(out) and len(out.encode()) <= 55, out)
-
-    def test_rename_after_branch_found_wins(self):
-        _, tree = self.worktree()
-        transcript = self.home / "claude.jsonl"
-        transcript.write_text('{"type":"custom-title","customTitle":"47950 Old"}\n')
-        (self.state / "one.haiku").write_text("Old\n")
-        line = json.dumps(dict(path=str(tree), branch="feat/x-y.1", reused=False))
-        self.run_hook("auto-title", "branch", payload=dict(
-            session_id="one", hook_event_name="PostToolUse", transcript_path=str(transcript),
-            tool_response=dict(stdout=line + "\n")))
-        self.assertEqual(self.name(), "repo#feat/x-y_1")
-        self.run_hook("agent-tmux-session", "sync", "47950 Old", "one")
-        self.assertEqual(self.name(), "repo#feat/x-y_1")
-        with transcript.open("a") as stream:
-            stream.write('{"type":"custom-title","customTitle":"Mine"}\n')
-        self.run_hook("agent-tmux-session", "sync", "Mine", "one")
-        self.assertEqual(self.name(), "HOME#Mine")
-        self.run_hook("agent-tmux-session", "claude",
-                      payload=dict(session_id="one", transcript_path=str(transcript)))
-        self.assertEqual(self.name(), "HOME#Mine")
-        out = self.run_hook("auto-title", payload=dict(
-            session_id="one", session_title="Mine", prompt="hi", transcript_path=str(transcript)))
-        self.assertEqual(out, "")
-        self.assertFalse((self.state / "one.branch").exists())
 
     def test_subagent_worktree_leaves_session_name(self):
         _, tree = self.worktree()
@@ -615,7 +751,7 @@ class ClaudePortNameTests(TmuxCase):
         self.run_hook("auto-title", "branch", payload=dict(
             session_id="one", agent_id="a1", hook_event_name="PostToolUse",
             tool_response=dict(stdout=line + "\n")))
-        self.assertFalse((self.state / "one.branch").exists())
+        self.assertFalse((self.state / "one.named-project").exists())
         self.assertEqual(self.name(), "original")
 
     def test_agt_lookalike_output_is_ignored(self):
@@ -627,19 +763,19 @@ class ClaudePortNameTests(TmuxCase):
                   dict(path=str(tree), branch="feat/x-y.1")]
         for decoy in decoys:
             self.bash_done(json.dumps(decoy) + "\n")
-            self.assertFalse((self.state / "one.branch").exists(), decoy)
+            self.assertFalse((self.state / "one.named-project").exists(), decoy)
         self.bash_done("[1, 2]\n reused \nnot json {\n")
-        self.assertFalse((self.state / "one.branch").exists())
+        self.assertFalse((self.state / "one.named-project").exists())
         self.assertEqual(self.name(), "original")
 
-    def test_cwd_into_linked_worktree_names_session(self):
+    def test_cwd_into_linked_worktree_sets_the_project(self):
         main, tree = self.worktree()
         change = dict(session_id="one", hook_event_name="CwdChanged", old_cwd=str(self.home))
         self.run_hook("auto-title", "branch", payload=dict(change, new_cwd=str(main)))
-        self.assertFalse((self.state / "one.branch").exists())
+        self.assertFalse((self.state / "one.named-project").exists())
         (tree / "sub dir").mkdir()
         self.run_hook("auto-title", "branch", payload=dict(change, new_cwd=str(tree / "sub dir")))
-        self.assertEqual((self.state / "one.branch").read_text(), "feat/x-y.1\n")
+        self.assertEqual((self.state / "one.named-project").read_text(), "repo\n")
 
     def test_user_name_from_start_survives_worktree_moves(self):
         main, tree = self.worktree()
@@ -655,150 +791,40 @@ class ClaudePortNameTests(TmuxCase):
         self.run_hook("auto-title", "branch", payload=dict(cd, new_cwd=str(tree / "src")))
         _, other = self.worktree_in(main, "feat/other")
         self.run_hook("auto-title", "branch", payload=dict(cd, new_cwd=str(other)))
-        self.assertFalse((self.state / "one.branch").exists())
         self.assertEqual(self.name(), "original")
         self.assertIsNone(self.prompt("Auth-spike", transcript="claude.jsonl"))
 
-    def test_clear_keeps_worktree_name_over_part_n(self):
-        main, tree = self.worktree()
-        self.env["CLAUDE_PID"] = "4242"
-        (tree / "src").mkdir()
-        self.run_hook("auto-title", "new", payload=dict(
-            session_id="one", source="startup", cwd=str(tree), session_title=""))
-        self.assertEqual(self.prompt("47950"), "feat/x-y.1")
-        self.run_hook("auto-title", "new", payload=dict(
-            session_id="two", source="clear", session_title="feat/x-y.1"))
-        transcript = self.home / "two.jsonl"
-        transcript.write_text('{"type":"custom-title","customTitle":"feat/x-y.1"}\n')
-        cd = dict(session_id="two", hook_event_name="CwdChanged", old_cwd=str(tree),
-                  transcript_path=str(transcript))
-        self.run_hook("auto-title", "branch", payload=dict(cd, new_cwd=str(tree / "src")))
-        self.assertFalse((self.state / "two.branch").exists())
-        self.assertIsNone(self.prompt("feat/x-y.1", sid="two", transcript="two.jsonl"))
-        _, other = self.worktree_in(main, "feat/other")
-        self.run_hook("auto-title", "branch", payload=dict(cd, new_cwd=str(other)))
-        self.assertEqual(self.prompt("feat/x-y.1", sid="two", transcript="two.jsonl"), "feat/other")
-
-    def test_start_in_linked_worktree_names_session(self):
-        main, tree = self.worktree()
-        start = dict(session_id="one", source="startup", cwd=str(tree))
-        self.run_hook("auto-title", "new", payload=start)
-        self.assertEqual(self.prompt("47950"), "feat/x-y.1")
-        self.run_hook("auto-title", "new", payload=dict(start, session_title="47950 Named with -n"))
-        self.assertFalse((self.state / "one.branch").exists())
-        self.run_hook("auto-title", "new", payload=dict(start, cwd=str(main)))
-        self.assertFalse((self.state / "one.branch").exists())
-
-    def test_clear_carries_pending_branch(self):
-        (self.state / "one.branch").write_text("feat/a\n")
-        self.env["CLAUDE_PID"] = "4242"
-        self.run_hook("auto-title", "end", payload=dict(session_id="one", reason="clear"))
-        self.port("two", "41230")
+    def test_worktree_sets_the_project_not_the_name(self):
+        self.titled()
+        _, tree = self.worktree()
+        line = json.dumps(dict(path=str(tree), branch="feat/x-y.1", reused=False, warnings=[]))
+        self.bash_done(f"Preparing\n{line}\ndone\n")
         transcript = self.home / "claude.jsonl"
-        transcript.write_text('{"type":"custom-title","customTitle":"47950 Old"}\n')
-        self.run_hook("agent-tmux-session", "claude", payload=dict(
-            session_id="two", transcript_path=str(transcript), source="clear", session_title="47950 Old"))
-        self.assertEqual(self.name(), "HOME#feat/a")
-        self.run_hook("auto-title", "new", payload=dict(
-            session_id="two", source="clear", session_title="47950 Old"))
-        self.assertEqual(self.prompt("47950 Old", sid="two"), "feat/a")
-        self.assertFalse((self.state / "pid-4242.branch").exists())
-        self.env["CLAUDE_PID"] = "12a"
-        (self.state / "one.branch").write_text("feat/a\n")
-        self.run_hook("auto-title", "end", payload=dict(session_id="one", reason="clear"))
-        self.assertTrue((self.state / "one.branch").exists())
+        transcript.write_text('{"type":"custom-title","customTitle":"HOME: fix login page"}\n')
+        self.stop(transcript)
+        self.assertEqual(self.name(), "repo#fix-login-page")
+        self.assertEqual(self.prompt("HOME: fix login page", text="ok"), "repo: fix login page")
 
-    def test_late_haiku_leaves_branch_name(self):
-        (self.home / "bin/claude").write_text("#!/bin/sh\nsleep 0.5\necho Haiku title\n")
-        self.prompt("47950", text="please fix the login page bug")
-        (self.state / "one.branch").write_text("feat/a\n")
-        self.run_hook("agent-tmux-session", "set", "feat/a", "one")
-        deadline = time.monotonic() + 4
-        while not (self.state / "one.haiku").read_text() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        time.sleep(0.3)
-        self.assertEqual((self.state / "one.haiku").read_text(), "haiku-title\n")
-        self.assertEqual(self.name(), "HOME#feat/a")
+    def test_start_in_linked_worktree_sets_the_project(self):
+        main, tree = self.worktree()
+        for directory, recorded in ((main, False), (tree, True), (main, False)):
+            self.run_hook("auto-title", "new", payload=dict(
+                session_id="one", source="startup", cwd=str(directory)))
+            self.assertEqual((self.state / "one.named-project").exists(), recorded)
 
     def stop(self, transcript, sid="one", **extra):
         self.run_hook("agent-tmux-session", "claude", payload=dict(
             session_id=sid, transcript_path=str(transcript), **extra))
 
-    def test_stop_keeps_taken_branch_over_claude_title(self):
+    def test_rename_survives_a_worktree(self):
         _, tree = self.worktree()
-        transcript = self.home / "claude.jsonl"
-        transcript.write_text('{"type":"ai-title","aiTitle":"Claude own title"}\n')
-        (self.state / "one.haiku").write_text("Haiku-title\n")
-        self.bash_done(json.dumps(dict(path=str(tree), branch="feat/x-y.1", reused=False)) + "\n",
-                       transcript="claude.jsonl")
-        self.assertEqual(self.prompt("Claude own title", transcript="claude.jsonl"), "feat/x-y.1")
-        self.assertFalse((self.state / "one.branch").exists())
-        self.tmux("rename-session", "elsewhere")
-        self.stop(transcript)
-        self.assertEqual(self.name(), "repo#feat/x-y_1")
-        # Leaving the worktree keeps the name.
-        self.run_hook("auto-title", "branch", payload=dict(
-            session_id="one", hook_event_name="CwdChanged", new_cwd=str(self.home),
-            transcript_path=str(transcript)))
-        self.tmux("rename-session", "elsewhere")
-        self.stop(transcript)
-        self.assertEqual(self.name(), "repo#feat/x-y_1")
-        self.assertEqual(self.prompt("Claude own title", transcript="claude.jsonl"), "feat/x-y.1")
-
-    def test_rename_before_worktree_wins(self):
-        main, tree = self.worktree()
         transcript = self.home / "claude.jsonl"
         transcript.write_text('{"type":"custom-title","customTitle":"Mine"}\n')
-        line = json.dumps(dict(path=str(tree), branch="feat/x-y.1", reused=False))
-        self.bash_done(line + "\n", transcript="claude.jsonl")
-        self.assertFalse((self.state / "one.branch").exists())
-        self.assertEqual(self.name(), "original")
-        self.stop(transcript)
-        self.assertEqual(self.name(), "HOME#Mine")
-        self.assertIsNone(self.prompt("Mine", transcript="claude.jsonl"))
-        _, other = self.worktree_in(main, "feat/other")
-        self.run_hook("auto-title", "branch", payload=dict(
-            session_id="one", hook_event_name="CwdChanged", new_cwd=str(other),
-            transcript_path=str(transcript)))
-        self.assertFalse((self.state / "one.branch").exists())
-        self.assertIsNone(self.prompt("Mine", transcript="claude.jsonl"))
-
-    def test_rename_between_branch_found_and_prompt_wins(self):
-        _, tree = self.worktree()
-        transcript = self.home / "claude.jsonl"
-        transcript.write_text('{"type":"custom-title","customTitle":"Old"}\n')
-        (self.state / "one.haiku").write_text("Old\n")
         self.bash_done(json.dumps(dict(path=str(tree), branch="feat/x-y.1", reused=False)) + "\n",
                        transcript="claude.jsonl")
-        self.assertEqual((self.state / "one.branch").read_text(), "feat/x-y.1\n")
-        with transcript.open("a") as stream:
-            stream.write('{"type":"custom-title","customTitle":"Mine"}\n')
-        self.assertIsNone(self.prompt("Mine", transcript="claude.jsonl"))
-        self.assertFalse((self.state / "one.branch").exists())
-
-    def test_rename_after_branch_taken_wins(self):
-        _, tree = self.worktree()
-        transcript = self.home / "claude.jsonl"
-        self.bash_done(json.dumps(dict(path=str(tree), branch="feat/x-y.1", reused=False)) + "\n")
-        self.assertEqual(self.prompt("47950"), "feat/x-y.1")
-        transcript.write_text('{"type":"custom-title","customTitle":"Mine"}\n')
         self.stop(transcript)
-        self.assertEqual(self.name(), "HOME#Mine")
+        self.assertEqual(self.name(), "repo#Mine")
         self.assertIsNone(self.prompt("Mine", transcript="claude.jsonl"))
-
-    def test_resume_in_linked_worktree_takes_branch(self):
-        _, tree = self.worktree()
-        transcript = self.home / "claude.jsonl"
-        transcript.write_text('{"type":"custom-title","customTitle":"Fix-login"}\n')
-        (self.state / "one").touch()
-        (self.state / "one.haiku").write_text("Fix-login\n")
-        resume = dict(session_id="one", source="resume", cwd=str(tree), session_title="Fix-login",
-                      transcript_path=str(transcript))
-        self.run_hook("auto-title", "new", payload=resume)
-        self.assertEqual((self.state / "one.branch").read_text(), "feat/x-y.1\n")
-        self.stop(transcript, source="resume", session_title="Fix-login")
-        self.assertEqual(self.name(), "repo#feat/x-y_1")
-        self.assertEqual(self.prompt("Fix-login", transcript="claude.jsonl"), "feat/x-y.1")
 
     def test_resume_keeps_user_name_in_linked_worktree(self):
         _, tree = self.worktree()
@@ -807,28 +833,9 @@ class ClaudePortNameTests(TmuxCase):
         self.run_hook("auto-title", "new", payload=dict(
             session_id="one", source="resume", cwd=str(tree), session_title="Mine",
             transcript_path=str(transcript)))
-        self.assertFalse((self.state / "one.branch").exists())
-
-    def test_resume_of_taken_branch_in_new_process_keeps_it(self):
-        _, tree = self.worktree()
-        self.env["CLAUDE_PID"] = "4242"
-        self.bash_done(json.dumps(dict(path=str(tree), branch="feat/x-y.1", reused=False)) + "\n")
-        self.assertEqual(self.prompt("47950"), "feat/x-y.1")
-        self.env["CLAUDE_PID"] = "5151"
-        _, other = self.worktree_in(tree.parents[1], "feat/other")
-        self.run_hook("auto-title", "new", payload=dict(
-            session_id="one", source="resume", cwd=str(other), session_title="feat/x-y.1"))
-        self.assertEqual((self.state / "one.branch").read_text(), "feat/other\n")
-
-    def test_detached_worktree_is_named_by_folder(self):
-        main, _ = self.worktree()
-        tree = main / ".worktrees" / "scratch-tree"
-        subprocess.run(["git", "-C", str(main), "worktree", "add", "-q", "--detach", str(tree)],
-                       env=self.env, check=True, capture_output=True, timeout=10)
-        self.run_hook("auto-title", "branch", payload=dict(
-            session_id="one", hook_event_name="CwdChanged", new_cwd=str(tree)))
-        self.assertEqual((self.state / "one.branch").read_text(), "scratch-tree\n")
-        self.assertEqual(self.name(), "repo#scratch-tree")
+        self.assertIsNone(self.prompt("Mine", transcript="claude.jsonl"))
+        self.stop(transcript)
+        self.assertEqual(self.name(), "repo#Mine")
 
     def codex_hook(self, agent, payload):
         self.run_hook("agent-tmux-session", agent, payload=payload)
@@ -879,10 +886,9 @@ class ClaudePortNameTests(TmuxCase):
         self.run_hook("auto-title", "branch", payload=dict(
             session_id="one", hook_event_name="CwdChanged", new_cwd=str(tree),
             transcript_path=str(transcript)))
-        self.assertEqual(self.name(), "repo#feat/x-y_1")
         self.run_hook("agent-tmux-session", "claude", payload=dict(
             session_id="one", transcript_path=str(transcript), cwd=str(self.home)))
-        self.assertEqual(self.name(), "repo#feat/x-y_1")
+        self.assertEqual(self.name(), "repo")
 
     def test_name_typed_with_the_project_is_not_prefixed_twice(self):
         transcript = self.home / "claude.jsonl"
