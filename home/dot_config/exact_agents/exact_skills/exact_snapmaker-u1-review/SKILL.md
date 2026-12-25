@@ -1,6 +1,6 @@
 ---
 name: snapmaker-u1-review
-description: Check Snapmaker U1 jobs before printing or restarting, including TakeHelm and Snapmaker Orca slices. Verify spool colors, tool assignments, supports, prime tower waste, bed heat, leveling and dynamic flow calibration. Read only.
+description: Check Snapmaker U1 jobs before printing or restarting, including TakeHelm and Snapmaker Orca slices. Verify spool colors and which spools to load, tool assignments, supports and their removal, walls printed over air, prime tower waste, bed heat, leveling and dynamic flow calibration. Also for parts that failed or came loose. Never controls the printer.
 ---
 
 # Check a Snapmaker U1 print
@@ -36,6 +36,29 @@ A slicer estimate alone cannot establish that a change is safe to print.
   Use the supplied printer copy or its recorded digest.
   Check `printer_model`, nozzle size and plate type against the intended setup.
   Recheck after any reslice, file replacement, spool change or cancellation.
+
+## Run the slice checker
+
+Run it on every new or changed export, with its project file when there is one:
+
+```sh
+python3 -I ~/.config/agents/skills/snapmaker-u1-review/scripts/slice_check.py <export.gcode> [<project.3mf>]
+```
+
+It only reads the two files. A 110 MB export takes under 30 seconds. It prints
+the file hash, plate settings, object overrides, bed heat, filament and tool
+changes, support contact and color, first-layer contact and paths over air.
+
+- Trace every row it lists for walls in midair and loose overhangs, starting
+  with objects marked `[no support]`. Before passing, recommend support or a
+  fix for each one, or explain why it will print. Then check the longest
+  bridges and the most path over air.
+- Do this even for parts with supports turned off. Padmé's sleeve arch on
+  Plate 9 passed review that way, printed over open air and failed.
+- It reports facts, not a verdict. It does not check support gaps, clearances,
+  travel paths, infill, loose slivers, dropped details or midair runs under 1.5 mm.
+- If its tool changes or grams differ from the slicer's totals, or it cannot
+  run, trace the paths another way and say so in the report.
 
 ## Trace the colors
 
@@ -136,7 +159,9 @@ the user approves the plate.
   next to the cut. Start with the body and finish with hands, ankles and
   antennas. For PLA, warm water up to 50 °C can help. Hotter water can bend it.
 - After printing, ask how removal went and record the result by model, size
-  and settings in [past-plates.md](references/past-plates.md).
+  and settings in [past-plates.md](references/past-plates.md). Edit the file
+  that `chezmoi source-path` prints for it, then apply that one file. The next
+  apply erases edits made only to the installed copy.
 
 ## Group parts by color and height
 
@@ -224,6 +249,9 @@ previous slice if the trial offers no measured benefit.
   or support interface across the intended contact gap. For a bridge, check
   both anchors and whether the span is feasible for this material and setup.
   Support at the corners alone can leave whole sides printing in midair.
+- Look for slivers that print beside a part and never join it. Compare small
+  painted details in the model with the paths at the same height, because the
+  slicer can drop details about one line wide. Past plates had both faults.
 - If build-plate-only support cannot reach an edge, recommend allowing support
   to start on the part for that object. Check that it can be removed without
   damaging the mating surfaces. Compare the revised paths with the original.
@@ -276,6 +304,10 @@ previous slice if the trial offers no measured benefit.
   one object. Recommend enabling it when available. Verify separate object
   labels and boundaries in the export before relying on selective cancellation.
 
+- The settings block in the G-code lists plate-wide values only. Objects can
+  override them, so read `Metadata/model_settings.config` in the project 3MF
+  and check the paths. The droid plate listed support filament 1, but its
+  objects used 2 and 4.
 - Match `enable_support` and actual support paths to the approved choice.
   A selected support style can remain in the file with supports disabled.
 - Check first-layer and later bed targets against the material and plate profile.
@@ -294,6 +326,7 @@ previous slice if the trial offers no measured benefit.
 - Report enabled, running and completed separately. Use fresh printer messages
   in the supplied log for actual execution.
   Stored values and calibration commands alone cannot confirm a new calibration.
+  The startup sequence calls flow calibration for all four tools, even unused ones.
 
 ## Check first-layer speed
 
@@ -353,6 +386,7 @@ Check each filament’s `filament_minimal_purge_on_wipe_tower` before drawing co
 Snapmaker’s U1 Multi-Color Printing Guide reports 5 mm³ for multi-tool ramming
 with Snapmaker PLA. That test concerns `filament_multitool_ramming_volume`.
 Other filaments may need more. Keep ramming and minimum purge settings fixed.
+The Generic PLA profile used for past plates exports 0.5 mm³.
 
 Keep the last reliable prime volume when a reduction would add risk or lacks physical evidence.
 For the Star Wars figures, use 25 mm³ as the baseline when evaluating filament savings.
@@ -367,7 +401,9 @@ Otherwise recommend the last clean setting. Preserve the original profile.
 Keep network addresses, hostnames, device identifiers and local paths private.
 Use the printer model and job basename in reports. Redact identifying details from evidence.
 
+Start with one verdict: ready, ready once the listed items are confirmed, or not ready.
 Give the filename, printer state, slot comparison and settings with any mismatches first.
+For all four slots, list what is loaded, what this job needs, and whether to keep, load or unload it.
 Mark missing evidence as unverified. Withhold a passing result for unresolved print readiness checks.
 From a matching post-start capture, recheck the active filename, mapping, flags and heat.
 Never start, pause, resume, cancel, upload or change settings from this skill.
