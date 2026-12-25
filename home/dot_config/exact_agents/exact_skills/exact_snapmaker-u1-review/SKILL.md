@@ -19,13 +19,14 @@ review would repeat the same answers.
 
 The SHA-256 of the file to print must match the file that passed. A pass is a
 full review's verdict of ready, or ready once listed items are confirmed, for
-that hash. Look in this conversation and any supplied notes. Then search past
-replies for the first 8 characters of the hash:
+that hash. The latest verdict wins. Look in this conversation and any supplied
+notes. Then search past replies for the first 8 characters of the hash:
 
 ```sh
 rg --no-filename -g '*.jsonl' '<hash8>' ~/.claude*/projects ~/.codex/sessions |
-  jq -r 'select(.type == "assistant" or .payload.role? == "assistant")
-    | (.message.content? // .payload.content? // [])[]? | .text? // empty' | tail -c 5000
+  jq -r 'select(.type == "assistant" or .payload.role? == "assistant") | .timestamp as $time
+    | (.message.content? // .payload.content? // [])[]? | select(.text?)
+    | "\($time) \(.text[:500])" | gsub("\n"; " ")' | sort | tail -n 8
 ```
 
 Do the full review when the file is new or resliced, when no earlier pass is
