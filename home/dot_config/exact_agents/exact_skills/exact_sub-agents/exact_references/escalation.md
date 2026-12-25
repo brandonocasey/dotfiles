@@ -22,11 +22,11 @@ Request a fresh independent assessment only when a failed attempt leaves a concr
 
 ## Settle open questions
 
-Before asking the user an open question, the main session asks `consult` to pick. This covers every open question: ambiguity, design choices with no safe default, and choices where a wrong pick wastes substantial work. Reversible defaults the main session takes without asking need no pick.
+Ask the user directly about preference or intent, such as taste, priorities, or what they meant. Before asking the user a technical open question that evidence (code, docs, measurements) can settle, the main session asks `consult` to pick. This includes design choices with no safe default and choices where a wrong pick wastes substantial work. Reversible defaults the main session takes without asking need no pick.
 
-- Batch every open question of the turn into one `consult` call.
+- Batch every technical open question of the turn into one `consult` call.
 - Keep the prompt short. Start it with `Pick:`, then per question: the question, the user's request wording when it bears on it, numbered options one line each, the constraints, and evidence as `path:line`, not pasted content.
 - Re-validate each pick against the evidence before acting. Act only within the approved scope. Report each choice and present any proposed scope change as an option. Ask the user only the undecided ones, with the consultant's reason.
 - A pick never grants consent. Any action the global rules or a skill gate on consent (such as outward, destructive, credentials, device, spend, new dependencies, out-of-scope work, weakened tests, Git) still needs the user's approval. In answer-only turns ("just explain", design questions), a pick is a recommendation; change nothing.
-- Never send these to `consult`; ask the user: a wrong premise in the user's request (global rules), and questions a skill holds for the user, such as review behavior-change `question` items (`review` fix.md and loop.md), and any other ask a rule or skill step mandates.
+- Never send these to `consult`; ask the user: preference or intent, a wrong premise in the user's request (global rules), and questions a skill holds for the user, such as review behavior-change `question` items (`review` fix.md and loop.md), and any other ask a rule or skill step mandates.
 - When `consult` is unavailable, fails, or replies without one `Pick` or `Undecided` line per question, ask the user those questions.
