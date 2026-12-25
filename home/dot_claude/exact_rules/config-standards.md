@@ -14,6 +14,8 @@ The short form of `~/.claude/rules/code-standards.md` for plain config files. Re
 - Check each key and value against the tool's docs, schema, or source for the installed version. Many tools ignore unknown keys silently.
 - After the edit, parse the file, then run the tool that reads it and confirm the setting took effect. Run the checks the repository requires.
 - For a config bug, show the failure before the fix and its absence after.
+- Never simplify away a security measure, such as a permission, guard, or approval rule.
+- Add a dependency only when it saves significant time or prevents technical debt. Prefer small, well-maintained packages with few transitive dependencies.
 - Never put secrets in config. Quote values the format could misread, such as `no`, `1.10`, or a leading zero.
 - Update docs, help text, and tests that name a changed key or default.
 - Comment only a reason, constraint, or workaround the config cannot show, in 1–2 plain sentences. Add none where the format forbids comments.

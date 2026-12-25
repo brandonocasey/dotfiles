@@ -1,8 +1,9 @@
 ---
 paths:
   - "**/*.{rs,ts,tsx,mts,cts,js,jsx,mjs,cjs,swift,m,mm,c,cc,cpp,h,hpp,go,py,rb,java,kt,kts,dart,gs,lua,sh,bash,zsh,fish,ps1,html,css,scss,vue,svelte,sql,feature,gradle}"
-  - "**/.github/{workflows,actions}/**"
-  - "**/*.gitlab-ci.yml"
+  - "**/{.github,.forgejo,.gitea}/{workflows,actions}/**"
+  - "**/{*.gitlab-ci,action}.{yml,yaml}"
+  - "**/.gitlab/**/*.{yml,yaml}"
   - "**/*.{sh,bash,zsh,fish,js,cjs,mjs,ts,py,lua}.tmpl"
   - "**/{Makefile,Dockerfile,Justfile,Brewfile,*.Brewfile}"
   - "**/bin/*"
