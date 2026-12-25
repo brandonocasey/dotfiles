@@ -80,20 +80,21 @@ Run it on every new or changed export, with its project file when there is one:
 python3 -I ~/.config/agents/skills/snapmaker-u1-review/scripts/slice_check.py <export.gcode> [<project.3mf>]
 ```
 
-It only reads the two files. A 110 MB export takes under 30 seconds. It prints
+It only reads the two files. A 110 MB export can take a minute. It prints
 the file hash, plate settings, object overrides, bed heat, filament and tool
 changes, support contact and color, first-layer contact and paths over air.
 
-- Trace every row it lists for walls in midair and loose overhangs, starting
-  with objects marked `[no support]`. Before passing, recommend support or a
-  fix for each one, or explain why it will print. Then check the longest
-  bridges and the most path over air.
+- Trace every row in its two loose end lists, starting with objects marked
+  `[no support]`. A loose end starts or stops in midair. Before passing,
+  recommend support or a fix for each one, or explain why it will print. Then
+  check the longest bridges and the most path over air.
 - Do this even for parts with supports turned off. Padmé's sleeve arch on
   Plate 9 passed review that way, printed over open air and failed.
 - It reports facts, not a verdict. It does not check support gaps, clearances,
   travel paths, infill, loose slivers, dropped details or midair runs under 1.5 mm.
-- If its tool changes or grams differ from the slicer's totals, or it cannot
-  run, trace the paths another way and say so in the report.
+- If its tool changes differ from the slicer's, a tool's grams differ by more
+  than 0.1 g, or it cannot run, trace the paths another way and say so in the
+  report. Startup priming explains a smaller difference.
 
 ## Trace the colors
 

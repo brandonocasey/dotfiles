@@ -5,22 +5,31 @@ Usage: python3 -I slice_check.py EXPORT.gcode [PROJECT.3mf]
 
 Reads files only. Prints facts, not a verdict. Standard library only.
 """
+from collections import Counter, defaultdict
 import hashlib
 import math
 import re
 import sys
-import zipfile
+from typing import NamedTuple, Optional
 import xml.etree.ElementTree as ET
-from collections import Counter, defaultdict
+import zipfile
 
-GRID = 5            # cells per mm
+STEP = 0.2          # mm between sampled points, and the size of a grid cell
 SIZE = 1400         # cells per side: 280 mm
-OFFSET = 25         # cells of margin below zero
-REACH = 2           # a line counts as resting on anything within 0.4 mm
-SUPPORT_LAYERS = 3  # support can sit this many layers down, across the top gap
+MARGIN = 25         # cells kept free below zero
+REACH = 2           # cells: a line rests on anything within 0.4 mm
+SUPPORT_GAP = 0.4   # mm of air allowed between support and the line it holds
 MIN_RUN = 1.5       # mm of path over air worth listing
+PART = -1
+
+PLAIN_WALLS = {"Outer wall", "Inner wall"}
 # Paths inside a part normally cross open infill, so they are not checked for air.
 INSIDE = {"Sparse infill", "Internal solid infill", "Internal Bridge", "Gap infill"}
+KINDS = {"Support": "support", "Support interface": "interface", "Support transition": "support",
+         "Brim": "brim", "Skirt": "brim", "Prime tower": "tower", "Wipe tower": "tower", "Custom": "other"}
+KIND_ORDER = ("model", "support", "interface", "brim", "tower", "other")
+STRAIGHT = (b"0 ", b"1 ")
+ARCS = (b"2 ", b"3 ")
 
 SETTINGS = """printer_model nozzle_diameter curr_bed_type layer_height initial_layer_print_height
 initial_layer_speed initial_layer_infill_speed enable_support support_type support_style
@@ -32,21 +41,327 @@ wipe_tower_no_sparse_layers purge_in_prime_tower flush_into_support flush_into_i
 filament_minimal_purge_on_wipe_tower filament_multitool_ramming_volume first_layer_print_sequence
 ironing_type exclude_object textured_plate_temp textured_plate_temp_initial_layer""".split()
 
-NEAR = sorted(((dy * SIZE + dx) for dy in range(-REACH, REACH + 1) for dx in range(-REACH, REACH + 1)
-               if 0 < dx * dx + dy * dy <= REACH * REACH + 0.5),
-              key=lambda o: abs(o))
+NEAR = sorted((dy * SIZE + dx for dy in range(-REACH, REACH + 1) for dx in range(-REACH, REACH + 1)
+               if 0 < dx * dx + dy * dy <= REACH * REACH + 0.5), key=abs)
 
 
-def kind_of(feature):
-    if feature.startswith("Support"):
-        return "interface" if "interface" in feature else "support"
-    if feature in ("Brim", "Skirt"):
-        return "brim"
-    if feature in ("Prime tower", "Wipe tower"):
-        return "tower"
-    if feature == "Custom":
-        return "startup"
-    return "model"
+class Stroke(NamedTuple):
+    """Extrusion with one object, tool and feature. Segments are (x0, y0, x1, y1)."""
+    obj: Optional[str]
+    tool: int
+    feature: str
+    width: float
+    segments: list
+
+    @property
+    def kind(self):
+        return KINDS.get(self.feature, "model")
+
+    def joins(self, other):
+        """Whether `other` can continue this line as one strand."""
+        same = (self.obj, self.tool, self.kind) == (other.obj, other.tool, other.kind)
+        return same and (self.feature in INSIDE) == (other.feature in INSIDE)
+
+
+class Strand(NamedTuple):
+    """Sampled points of a line printed without a break, with the stroke each came from."""
+    cells: list
+    strokes: list
+    here: bytearray
+
+
+class Loose(NamedTuple):
+    """A run over air with at least one end attached to nothing."""
+    obj: Optional[str]
+    plain: bool
+    length: float
+    z: float
+    start: tuple
+    end: tuple
+
+
+def near(grid, cell):
+    if grid[cell]:
+        return grid[cell]
+    for step in NEAR:
+        if grid[cell + step]:
+            return grid[cell + step]
+    return 0
+
+
+def position(cell):
+    return round((cell % SIZE - MARGIN) * STEP, 1), round((cell // SIZE - MARGIN) * STEP, 1)
+
+
+def arc_segments(start, end, centre, counterclockwise):
+    radius = math.dist(start, centre)
+    begin = math.atan2(start[1] - centre[1], start[0] - centre[0])
+    turn = math.atan2(end[1] - centre[1], end[0] - centre[0]) - begin
+    turn = turn % (2 * math.pi) or 2 * math.pi
+    if not counterclockwise:
+        turn = turn - 2 * math.pi or -2 * math.pi
+    count = max(2, int(abs(turn) * radius / 0.5))
+    points = [(centre[0] + radius * math.cos(begin + turn * i / count),
+               centre[1] + radius * math.sin(begin + turn * i / count)) for i in range(count)]
+    points[0] = start
+    return [(*a, *b) for a, b in zip(points, points[1:] + [end])]
+
+
+class Slice:
+    """Facts gathered in one pass over an export."""
+
+    def __init__(self, path):
+        self.path = path
+        self.sha256 = self.slicer = "?"
+        self.settings = {}
+        self.heat = []                           # (line, layer, command)
+        self.layers = self.changes = self.outside = 0
+        self.grams = defaultdict(float)          # (tool, kind) -> mm of filament
+        self.first_area = defaultdict(float)     # (object, kind) -> mm2 on the bed
+        self.first_tools = defaultdict(set)      # (object, kind) -> tools
+        self.contact = defaultdict(float)        # (object, part tool, support tool) -> mm of path
+        self.supported = set()                   # objects with support
+        self.loose = []
+        self.open = defaultdict(float)           # (object, z) -> mm of path over air
+        self.bridges = {}                        # object -> (length, z, middle) of the longest
+
+        self.line = self.tool = 0
+        self.x = self.y = self.z = self.last_e = 0.0
+        self.height = self.width = 0.0
+        self.feature, self.obj = "Custom", None
+        self.relative, self.excludes = True, False
+        self.strands, self.stroke = [], None
+        self.broken = True
+        self.printed_z = None
+        self.below, self.held = bytearray(SIZE * SIZE), []
+
+    def read(self):
+        handlers = {b"G": self.move, b";": self.comment, b"T": self.select_tool,
+                    b"E": self.mark_object, b"M": self.machine}
+        digest = hashlib.sha256()
+        with open(self.path, "rb") as file:
+            for self.line, raw in enumerate(file, 1):
+                digest.update(raw)
+                handler = handlers.get(raw[:1])
+                if handler:
+                    handler(raw)
+        self.end_layer()
+        self.sha256 = digest.hexdigest()
+
+    def machine(self, raw):
+        code = raw[:4]
+        if code in (b"M140", b"M190"):
+            self.heat.append((self.line, self.layers, raw.split(b";")[0].decode("utf8", "replace").strip()))
+        elif code[:3] in (b"M82", b"M83"):
+            self.relative = code[:3] == b"M83"
+
+    def select_tool(self, raw):
+        match = re.match(rb"T(\d+)", raw)
+        if not match or int(match[1]) == self.tool:
+            return
+        self.tool = int(match[1])
+        self.changes += self.layers > 0
+        self.stroke = None
+
+    def mark_object(self, raw):
+        if raw.startswith(b"EXCLUDE_OBJECT_START"):
+            self.excludes = True
+            self.obj = raw.split(b"NAME=", 1)[-1].split()[0].decode("utf8", "replace")
+        elif raw.startswith(b"EXCLUDE_OBJECT_END"):
+            self.obj = None
+        self.stroke = None
+
+    def comment(self, raw):
+        if raw.startswith(b";TYPE:"):
+            self.feature, self.stroke = raw[6:].strip().decode("utf8", "replace"), None
+        elif raw.startswith(b";WIDTH:"):
+            self.width, self.stroke = float(raw[7:]), None
+        elif raw.startswith(b";LAYER_CHANGE"):
+            self.end_layer()
+            self.layers += 1
+        elif raw.startswith(b";Z:"):
+            self.z = float(raw[3:])
+        elif raw.startswith(b";HEIGHT:"):
+            self.height = float(raw[8:])
+        elif raw.startswith(b"; ") and len(raw) < 4000:
+            self.note(raw[2:].decode("utf8", "replace").strip())
+
+    def note(self, text):
+        if text.startswith("generated by "):
+            self.slicer = text[13:]
+        elif text.startswith(("printing object ", "stop printing object")):
+            # Exports without EXCLUDE_OBJECT lines mark objects only this way.
+            if not self.excludes:
+                self.obj = None if text.startswith("stop") else text[16:].split(" id:")[0]
+                self.stroke = None
+        else:
+            match = re.match(r"([A-Za-z][^=:]*?)\s*[=:]\s*(.*)$", text)
+            if match:
+                self.settings.setdefault(match[1], match[2])
+
+    def move(self, raw):
+        code = raw[1:3]
+        if code not in STRAIGHT and code not in ARCS:
+            if raw.startswith(b"G92") and b"E" in raw:
+                self.last_e = float(raw.split(b"E", 1)[1].split()[0])
+            return
+        words = {word[:1]: word[1:] for word in raw.split(b";", 1)[0].split()[1:]}
+        end = float(words.get(b"X", self.x)), float(words.get(b"Y", self.y))
+        filament = self.filament(words)
+        if end == (self.x, self.y) and code in STRAIGHT:
+            return
+        if filament > 0 and self.layers:
+            self.extrude(words, end, code)
+            self.grams[self.tool, self.stroke.kind] += filament
+        else:
+            self.broken, self.stroke = True, None
+        self.x, self.y = end
+
+    def filament(self, words):
+        if b"E" not in words:
+            return 0.0
+        amount = float(words[b"E"])
+        if self.relative:
+            return amount
+        amount, self.last_e = amount - self.last_e, amount
+        return amount
+
+    def extrude(self, words, end, code):
+        if self.stroke is None:
+            self.stroke = Stroke(self.obj, self.tool, self.feature, self.width, [])
+            if self.broken or not self.strands[-1][-1].joins(self.stroke):
+                self.strands.append([])
+            self.strands[-1].append(self.stroke)
+            self.broken = False
+        start = self.x, self.y
+        if code in ARCS:
+            centre = self.x + float(words.get(b"I", 0)), self.y + float(words.get(b"J", 0))
+            self.stroke.segments.extend(arc_segments(start, end, centre, code == b"3 "))
+        else:
+            self.stroke.segments.append((*start, *end))
+
+    def end_layer(self):
+        """Check the finished layer against what lies below it, then make it the layer below."""
+        strands, self.strands, self.stroke, self.broken = self.strands, [], None, True
+        if not strands:
+            return
+        # Printing by object starts again at the bed, where nothing below counts.
+        first = self.printed_z is None or self.z < self.printed_z
+        self.printed_z = self.z
+        if first:
+            self.held = []
+        self.held = [(z, grid) for z, grid in self.held if z >= self.z - self.height - SUPPORT_GAP - 0.001]
+        here, held = bytearray(SIZE * SIZE), bytearray(SIZE * SIZE)
+        for strokes in strands:
+            if first:
+                self.add_first_layer(strokes)
+            self.place(strokes, first, here, held)
+        self.held.append((self.z, held))
+        # A layer with only support or tower leaves the part below it in place.
+        if first or any(strokes[0].kind == "model" for strokes in strands):
+            self.below = here
+
+    def add_first_layer(self, strokes):
+        for stroke in strokes:
+            length = sum(math.dist(s[:2], s[2:]) for s in stroke.segments)
+            self.first_area[stroke.obj, stroke.kind] += stroke.width * length
+            self.first_tools[stroke.obj, stroke.kind].add(stroke.tool)
+
+    def place(self, strokes, first, here, held):
+        kind = strokes[0].kind
+        if kind not in ("model", "support", "interface"):
+            return
+        strand = self.sample(strokes, here)
+        grid = here if kind == "model" else held
+        if kind != "model":
+            self.supported.add(strokes[0].obj)
+        elif not first:
+            self.trace(strand)
+        for cell in strand.cells:
+            grid[cell] = strokes[0].tool + 1
+
+    def sample(self, strokes, here):
+        strand, at = Strand([], [], here), 0.0
+        for stroke in strokes:
+            for segment in stroke.segments:
+                at = self.walk(segment, at, strand.cells)
+            strand.strokes.extend([stroke] * (len(strand.cells) - len(strand.strokes)))
+        return strand
+
+    def walk(self, segment, at, cells):
+        """Add a point every STEP mm and return how far into the next segment to start."""
+        x0, y0, x1, y1 = segment
+        length = math.hypot(x1 - x0, y1 - y0)
+        while at < length:
+            part = at / length
+            column = int((x0 + (x1 - x0) * part) / STEP) + MARGIN
+            row = int((y0 + (y1 - y0) * part) / STEP) + MARGIN
+            if REACH <= column < SIZE - REACH and REACH <= row < SIZE - REACH:
+                cells.append(row * SIZE + column)
+            else:
+                self.outside += 1
+            at += STEP
+        return at - length
+
+    def holder(self, cell):
+        """PART, a support tool number plus one, or 0 when nothing holds the point."""
+        if near(self.below, cell):
+            return PART
+        for _, grid in self.held:
+            tool = near(grid, cell)
+            if tool:
+                return tool
+        return 0
+
+    def trace(self, strand):
+        start = None
+        for index, (cell, stroke) in enumerate(zip(strand.cells, strand.strokes)):
+            holder = self.holder(cell)
+            if holder > 0:
+                self.contact[stroke.obj, stroke.tool, holder - 1] += STEP
+            if not holder and stroke.feature not in INSIDE:
+                start = index if start is None else start
+            elif start is not None:
+                self.end_run(strand, start, index)
+                start = None
+        if start is not None:
+            self.end_run(strand, start, len(strand.cells))
+
+    def end_run(self, strand, start, end):
+        cells, obj = strand.cells[start:end], strand.strokes[start].obj
+        beside = sum(1 for cell in cells if near(strand.here, cell))
+        self.open[obj, self.z] += (len(cells) - beside) * STEP
+        length = len(cells) * STEP
+        if length < MIN_RUN:
+            return
+        if start > 0 and end < len(strand.cells):
+            if length > self.bridges.get(obj, (0,))[0]:
+                self.bridges[obj] = length, self.z, position(cells[len(cells) // 2])
+        elif beside * 2 < len(cells):
+            features = Counter(stroke.feature for stroke in strand.strokes[start:end])
+            plain = features.most_common(1)[0][0] in PLAIN_WALLS
+            self.loose.append(Loose(obj, plain, length, self.z, position(cells[0]), position(cells[-1])))
+
+
+def object_settings(path):
+    """Settings each object or part changes, as (name, {key: value})."""
+    with zipfile.ZipFile(path) as project:
+        if "Metadata/model_settings.config" not in project.namelist():
+            return None
+        root = ET.fromstring(project.read("Metadata/model_settings.config"))
+    rows = []
+    for item in root.iter("object"):
+        whole = read_metadata(item)
+        rows.append((whole.get("name", "?"), whole))
+        for part in item.findall("part"):
+            data = read_metadata(part)
+            own = {key: value for key, value in data.items() if whole.get(key) != value}
+            rows.append((data.get("name", "?"), own))
+    return rows
+
+
+def read_metadata(node):
+    return {item.get("key"): item.get("value") for item in node.findall("metadata") if item.get("key")}
 
 
 def fold(name):
@@ -61,382 +376,172 @@ def short(name):
     return name if len(name) <= 44 else name[:20] + "..." + name[-21:]
 
 
-class Slice:
-    def __init__(self, path):
-        self.path = path
-        self.settings, self.header = {}, {}
-        self.grams = defaultdict(float)       # (tool, kind) -> mm of filament
-        self.net = defaultdict(float)         # tool -> net mm of filament
-        self.first = defaultdict(float)       # (object, kind) -> mm2 on the bed
-        self.contact = defaultdict(float)     # (object, model tool, support tool) -> mm of path
-        self.first_tools = defaultdict(set)   # (object, kind) -> tools on layer one
-        self.support_tools = defaultdict(set)
-        self.model_tools = defaultdict(set)
-        self.air = []
-        self.bridges = Counter()
-        self.longest = {}
-        self.open = defaultdict(float)       # (object, z) -> mm of path over air
-        self.heat = []
-        self.changes = self.layers = 0
-        self.outside = 0
+class Report:
+    """Print one section per method from the gathered facts."""
 
-    def read(self):
-        digest = hashlib.sha256()
-        x = y = 0.0
-        width, feature, kind = 0.42, "", "startup"
-        obj, tool, z, relative = None, 0, 0.0, True
-        last_e = 0.0
-        paths, current, key = [], None, None
-        self.below = bytearray(SIZE * SIZE)
-        self.supports = []
-        started = named = False
-        with open(self.path, "rb") as fh:
-            for number, raw in enumerate(fh, 1):
-                digest.update(raw)
-                c = raw[:1]
-                if c == b"G":
-                    code = raw[1:3]
-                    if code in (b"1 ", b"0 ", b"2 ", b"3 "):
-                        nx, ny, e, i, j = x, y, None, 0.0, 0.0
-                        for word in raw.split(b";", 1)[0].split()[1:]:
-                            letter = word[:1]
-                            if letter == b"X":
-                                nx = float(word[1:])
-                            elif letter == b"Y":
-                                ny = float(word[1:])
-                            elif letter == b"E":
-                                e = float(word[1:])
-                            elif letter == b"I":
-                                i = float(word[1:])
-                            elif letter == b"J":
-                                j = float(word[1:])
-                        if e is None:
-                            e = 0.0
-                        elif not relative:
-                            e, last_e = e - last_e, e
-                        if e:
-                            self.net[tool] += e
-                        if nx == x and ny == y and code in (b"1 ", b"0 "):
-                            continue
-                        if e > 0 and started:
-                            self.grams[tool, kind] += e
-                            if kind != "startup":
-                                now = (kind, obj, tool, feature)
-                                if current is None or key != now:
-                                    current, key = [], now
-                                    paths.append((now, width, current))
-                                if code in (b"2 ", b"3 "):
-                                    self.arc(current, x, y, nx, ny, i, j, code == b"3 ")
-                                else:
-                                    current.append((x, y, nx, ny))
-                        else:
-                            current = None
-                        x, y = nx, ny
-                    elif raw.startswith(b"G92") and b"E" in raw:
-                        last_e = float(raw.split(b"E", 1)[1].split()[0])
-                elif c == b";":
-                    if raw.startswith(b";TYPE:"):
-                        feature = raw[6:].strip().decode("utf8", "replace")
-                        kind = kind_of(feature)
-                    elif raw.startswith(b";WIDTH:"):
-                        width = float(raw[7:])
-                    elif raw.startswith(b";LAYER_CHANGE"):
-                        if started:
-                            self.finish(z, paths)
-                        started, paths, current = True, [], None
-                        self.layers += 1
-                    elif raw.startswith(b";Z:"):
-                        z = float(raw[3:])
-                    elif raw.startswith(b"; printing object ") and not named:
-                        obj, current = raw[18:].decode("utf8", "replace").split(" id:")[0].strip(), None
-                    elif raw.startswith(b"; stop printing object") and not named:
-                        obj, current = None, None
-                    elif raw.startswith(b"; ") and (b"=" in raw or b":" in raw) and len(raw) < 4000:
-                        text = raw[2:].decode("utf8", "replace").strip()
-                        m = re.match(r"([A-Za-z][^=:]*?)\s*[=:]\s*(.*)$", text)
-                        if m:
-                            self.settings.setdefault(m[1], m[2])
-                    elif raw.startswith(b"; generated by"):
-                        self.header["slicer"] = raw[15:].decode("utf8", "replace").strip()
-                elif c == b"T" and raw[1:2].isdigit():
-                    new = int(re.match(rb"T(\d+)", raw)[1])
-                    if started and new != tool:
-                        self.changes += 1
-                    if new != tool:
-                        current = None
-                    tool = new
-                elif c == b"E" and raw.startswith(b"EXCLUDE_OBJECT_START"):
-                    named = True
-                    obj, current = raw.split(b"NAME=", 1)[1].split()[0].decode("utf8", "replace"), None
-                elif c == b"E" and raw.startswith(b"EXCLUDE_OBJECT_END"):
-                    obj, current = None, None
-                elif c == b"M":
-                    if raw.startswith((b"M140", b"M190")):
-                        self.heat.append((number, self.layers, raw.split(b";")[0].decode().strip()))
-                    elif raw.startswith(b"M83"):
-                        relative = True
-                    elif raw.startswith(b"M82"):
-                        relative = False
-        if started:
-            self.finish(z, paths)
-        self.header["sha256"] = digest.hexdigest()
+    def __init__(self, facts):
+        self.facts = facts
+        self.copies = defaultdict(set)
+        for obj, _ in facts.first_area:
+            self.copies[fold(obj)].add(obj)
+        self.supported = {fold(obj) for obj in facts.supported}
+
+    def label(self, obj):
+        count = len(self.copies[fold(obj)])
+        return short(obj) + (f" x{count}" if count > 1 else "")
+
+    def flagged(self, obj):
+        return self.label(obj) + ("" if fold(obj) in self.supported else " [no support]")
 
     @staticmethod
-    def arc(out, x, y, nx, ny, i, j, ccw):
-        cx, cy = x + i, y + j
-        r = math.hypot(i, j)
-        a, b = math.atan2(y - cy, x - cx), math.atan2(ny - cy, nx - cx)
-        sweep = (b - a) % (2 * math.pi) if ccw else -((a - b) % (2 * math.pi))
-        if not sweep:
-            sweep = 2 * math.pi if ccw else -2 * math.pi
-        n = max(2, int(abs(sweep) * r / 0.5))
-        px, py = x, y
-        for k in range(1, n + 1):
-            qx, qy = cx + r * math.cos(a + sweep * k / n), cy + r * math.sin(a + sweep * k / n)
-            out.append((px, py, qx, qy))
-            px, py = qx, qy
+    def rows(lines, limit=None):
+        lines = list(lines)
+        for line in lines[:limit]:
+            print(f"  {line}")
+        if not lines:
+            print("  none found")
+        elif limit and len(lines) > limit:
+            print(f"  and {len(lines) - limit} more")
 
-    def finish(self, z, paths):
-        below, supports = self.below, self.supports
-        here = bytearray(SIZE * SIZE)
-        held = bytearray(SIZE * SIZE)
-        first = self.layers == 1
-        limit = SIZE * SIZE - REACH * SIZE - REACH
-        low = REACH * SIZE + REACH
-        for (kind, obj, tool, feature), width, segments in paths:
-            if kind == "model":
-                self.model_tools[obj].add(tool)
-            elif kind in ("support", "interface"):
-                self.support_tools[obj, kind].add(tool)
-            if first:
-                self.first[obj, kind] += width * sum(math.hypot(c - a, d - b) for a, b, c, d in segments)
-                self.first_tools[obj, kind].add(tool)
-            if kind in ("tower", "brim"):
-                continue
-            samples = []
-            carry = 0.0
-            for a, b, c, d in segments:
-                length = math.hypot(c - a, d - b)
-                if not length:
-                    continue
-                at = carry
-                while at < length:
-                    f = at / length
-                    cell = (int((b + (d - b) * f) * GRID) + OFFSET) * SIZE + int((a + (c - a) * f) * GRID) + OFFSET
-                    if low <= cell < limit:
-                        samples.append(cell)
-                    else:
-                        self.outside += 1
-                    at += 0.2
-                carry = at - length
-            if kind == "model" and not first:
-                self.check(z, obj, tool, feature, samples, below, supports, here)
-            target = here if kind == "model" else held
-            for cell in samples:
-                target[cell] = tool + 1
-        self.below = here
-        self.supports = [held] + supports[:SUPPORT_LAYERS - 1]
+    def listed(self, key):
+        """One value per tool from a settings line."""
+        return [part.strip() for part in re.split("[,;]", self.facts.settings.get(key, ""))]
 
-    def check(self, z, obj, tool, feature, samples, below, supports, here):
-        run, side = [], 0
-        count = len(samples)
-        for index in range(count + 1):
-            free = False
-            if index < count:
-                cell = samples[index]
-                if not below[cell]:
-                    for o in NEAR:
-                        if below[cell + o]:
-                            break
-                    else:
-                        under = 0
-                        for layer in supports:
-                            under = layer[cell]
-                            if not under:
-                                for o in NEAR:
-                                    under = layer[cell + o]
-                                    if under:
-                                        break
-                            if under:
-                                break
-                        if under:
-                            self.contact[obj, tool, under - 1] += 0.2
-                        else:
-                            free = feature not in INSIDE
-            if free:
-                run.append(index)
-                if here[cell] or any(here[cell + o] for o in NEAR):
-                    side += 1
-                else:
-                    self.open[obj, z] += 0.2
-            elif run:
-                length = len(run) * 0.2
-                if length >= MIN_RUN:
-                    anchors = (run[0] > 0) + (run[-1] < count - 1)
-                    if anchors == 2 or side >= 0.5 * len(run):
-                        if anchors == 2 and length > self.longest.get(obj, (0,))[0]:
-                            m = samples[run[len(run) // 2]]
-                            self.longest[obj] = (length, z, *self.where(m))
-                        self.bridges[obj] += 1
-                    else:
-                        self.air.append((obj, z, feature, length, anchors, *self.where(samples[run[0]]),
-                                         *self.where(samples[run[-1]])))
-                run, side = [], 0
+    def header(self):
+        facts = self.facts
+        print(f"SHA-256 {facts.sha256}")
+        print(f"Slicer {facts.slicer}; {facts.layers} layers; "
+              f"{facts.settings.get('estimated printing time (normal mode)', '?')}")
+        print("\nPLATE-WIDE SETTINGS (objects can override these)")
+        self.rows(f"{key} = {facts.settings[key]}" for key in SETTINGS if key in facts.settings)
+        missing = [key for key in SETTINGS if key not in facts.settings]
+        if missing:
+            print("  not in file: " + ", ".join(missing))
 
-    @staticmethod
-    def where(cell):
-        return round((cell % SIZE - OFFSET) / GRID, 1), round((cell // SIZE - OFFSET) / GRID, 1)
+    def overrides(self, objects):
+        print("\nOBJECT OVERRIDES")
+        if objects is None:
+            print("  unverified: no project 3MF given, or it has no object settings")
+            return
+        plate, changed = self.facts.settings, defaultdict(lambda: defaultdict(list))
+        for name, data in objects:
+            for key in data.keys() & plate.keys():
+                if data[key] != plate[key]:
+                    changed[key][data[key]].append(short(name))
+        self.rows(f"{key}: plate-wide {plate[key]}; " + "; ".join(
+            f"{value} on " + (", ".join(names) if len(names) < 4 else f"{len(names)} objects or parts")
+            for value, names in values.items()) for key, values in sorted(changed.items()))
 
+    def heat(self):
+        print("\nBED HEAT COMMANDS (line, layer, command)")
+        self.rows(("%d, %d, %s" % row for row in self.facts.heat), 12)
 
-def overrides(path):
-    rows = []
-    with zipfile.ZipFile(path) as z:
-        if "Metadata/model_settings.config" not in z.namelist():
-            return None
-        root = ET.fromstring(z.read("Metadata/model_settings.config"))
-    skip = {"name", "matrix", "source_file", "source_object_id", "source_volume_id", "source_offset_x",
-            "source_offset_y", "source_offset_z", "source_in_inches", "source_in_meters", "module"}
-    for item in root.iter("object"):
-        whole = {}
-        for node in [item, *item.findall("part")]:
-            data = {m.get("key"): m.get("value") for m in node.findall("metadata") if m.get("key")}
-            kept = {k: v for k, v in data.items() if k not in skip and whole.get(k) != v}
-            if node is item:
-                whole = kept
-            if kept:
-                rows.append((("  part " if node is not item else "") + data.get("name", "?"), kept))
-    return rows
+    def filament(self):
+        print("\nFILAMENT BY TOOL (grams on printed paths)")
+        facts, totals = self.facts, self.listed("filament used [g]")
+        colours, types = self.listed("filament_colour"), self.listed("filament_type")
+        densities = self.listed("filament_density")
+        lines = []
+        for tool in sorted({tool for tool, _ in facts.grams}):
+            def value(values, default="?"):
+                return values[tool] if tool < len(values) and values[tool] else default
+            each = math.pi * 0.875 ** 2 / 1000 * float(value(densities, 1.24))
+            grams = {kind: facts.grams[tool, kind] * each for kind in KIND_ORDER if (tool, kind) in facts.grams}
+            lines.append(f"T{tool} {value(colours)} {value(types)}: "
+                         + ", ".join(f"{kind} {amount:.2f}" for kind, amount in grams.items())
+                         + f"; paths {sum(grams.values()):.2f}, slicer {value(totals)}")
+        self.rows(lines)
+        print(f"  tool changes {facts.changes}; slicer says {facts.settings.get('total filament change', '?')}")
+
+    def contact(self):
+        print("\nSUPPORT CONTACT (mm of model path resting on support, copies added together)")
+        touch, pairs = Counter(), Counter()
+        for (obj, part, support), length in self.facts.contact.items():
+            touch[fold(obj)] += length
+            if part != support:
+                pairs[fold(obj), part, support] += length
+        self.rows((f"{self.label(obj)}: {length:.0f}" for obj, length in touch.most_common()), 12)
+        print("SUPPORT COLOR DIFFERS FROM THE PART IT TOUCHES (mm)")
+        self.rows((f"{self.label(obj)}: T{part} part on T{support} support, {length:.0f}"
+                   for (obj, part, support), length in pairs.most_common() if length >= 1), 12)
+
+    def first_layer(self):
+        print("\nFIRST LAYER (mm2 on the bed, smallest model contact first)")
+        area = self.facts.first_area
+
+        def size(obj):
+            return area.get((obj, "model"), 0)
+
+        smallest = sorted((min(group, key=size) for obj, group in self.copies.items() if obj), key=size)
+        if None in self.copies:
+            print(f"  outside objects: {self.first_parts(None)}")
+        self.rows((f"{self.label(obj)}: {self.first_parts(obj)}" for obj in smallest), 10)
+        print("PART BRIMS")
+        self.rows((self.label(obj) for obj in smallest if (obj, "brim") in area), 12)
+
+    def first_parts(self, obj):
+        area, tools = self.facts.first_area, self.facts.first_tools
+        return ", ".join(f"{kind} {area[obj, kind]:.0f} ({'/'.join(f'T{t}' for t in sorted(tools[obj, kind]))})"
+                         for kind in KIND_ORDER if (obj, kind) in area)
+
+    def loose_ends(self, title, plain):
+        print(f"\n{title}")
+        groups = defaultdict(list)
+        for run in self.facts.loose:
+            if run.plain == plain:
+                groups[fold(run.obj)].append(run)
+        lines = []
+        for obj, runs in sorted(groups.items(), key=lambda item: -len(item[1])):
+            low, high = min(run.z for run in runs), max(run.z for run in runs)
+            worst = sorted(runs, key=lambda run: -run.length)[:3]
+            lines.append(f"{self.flagged(obj)}: {len(runs)} at z {low:g}{f'-{high:g}' if high > low else ''}; longest "
+                         + "; ".join(f"{run.length:.1f} mm at z {run.z:g} {run.start} to {run.end}" for run in worst))
+        self.rows(lines)
+
+    def over_air(self):
+        self.loose_ends(f"WALLS OVER AIR WITH A LOOSE END ({MIN_RUN} mm or longer, not marked as overhang)", True)
+        self.loose_ends(f"OVERHANGS AND UNDERSIDES WITH A LOOSE END ({MIN_RUN} mm or longer)", False)
+        print("\nMOST PATH OVER AIR IN ONE LAYER (walls, bridges and undersides)")
+        worst = {}
+        for (obj, z), length in self.facts.open.items():
+            worst[fold(obj)] = max(worst.get(fold(obj), (0, 0, obj)), (length, z, obj))
+        lines = []
+        for length, z, obj in sorted(worst.values(), key=lambda row: -row[0]):
+            span, height, middle = self.facts.bridges.get(obj, (0, 0, None))
+            lines.append(f"{self.flagged(obj)}: {length:.0f} mm at z {z:g}"
+                         + (f"; longest bridge {span:.1f} mm at z {height:g} {middle}" if middle else ""))
+        self.rows(lines, 15)
+        if self.facts.outside:
+            print(f"  unverified: {self.facts.outside} path points fell outside the checked area")
 
 
-def main(argv):
-    if len(argv) not in (2, 3) or argv[1] in ("-h", "--help"):
+def main(arguments):
+    if len(arguments) not in (1, 2) or arguments[0] in ("-h", "--help"):
         print(__doc__.strip())
-        return 0 if argv[1:2] in (["-h"], ["--help"]) else 2
-    s = Slice(argv[1])
+        return 0 if arguments[:1] in (["-h"], ["--help"]) else 2
+    facts = Slice(arguments[0])
     try:
-        s.read()
-        rows = overrides(argv[2]) if len(argv) == 3 else None
+        facts.read()
+        objects = object_settings(arguments[1]) if len(arguments) == 2 else None
     except (OSError, zipfile.BadZipFile, ET.ParseError) as error:
         print(f"Cannot read the input: {error}")
         return 2
-    if not s.layers:
+    except (ValueError, IndexError) as error:
+        print(f"Cannot read the export, damaged at line {facts.line}: {error}")
+        return 2
+    if not facts.layers:
         print("No ;LAYER_CHANGE markers: not an Orca export. Nothing was checked.")
         return 2
-    get = s.settings.get
-    density = [float(v) for v in (get("filament_density") or "1.24").split(",")]
-    colours = (get("filament_colour") or "").split(";")
-    types = (get("filament_type") or "").split(";")
-    said = [float(v) for v in (get("filament used [g]") or "").split(",") if v.strip()]
-
-    def pick(values, n, default):
-        return values[n] if n < len(values) else default
-
-    def grams(mm, tool):
-        return mm * math.pi * 0.875 ** 2 * pick(density, tool, 1.24) / 1000
-
-    print(f"SHA-256 {s.header['sha256']}")
-    print(f"Slicer {s.header.get('slicer', '?')}; {s.layers} layers; {get('estimated printing time (normal mode)', '?')}")
-    print("\nPLATE-WIDE SETTINGS (objects can override these)")
-    print("  " + "\n  ".join(f"{k} = {s.settings[k]}" for k in SETTINGS if k in s.settings))
-    missing = [k for k in SETTINGS if k not in s.settings]
-    if missing:
-        print("  not in file: " + ", ".join(missing))
-
-    print("\nOBJECT OVERRIDES")
-    if rows is None:
-        print("  unverified: no project 3MF given, or it has no object settings")
-    changed = defaultdict(lambda: defaultdict(list))
-    for name, data in rows or []:
-        for key, value in data.items():
-            if key in s.settings and value != s.settings[key]:
-                changed[key][value].append(name)
-    for key, values in sorted(changed.items()):
-        print(f"  {key}: plate-wide {s.settings[key]}; " + "; ".join(
-            f"{value} on " + (", ".join(map(short, names)) if len(names) < 4 else f"{len(names)} objects or parts")
-            for value, names in sorted(values.items(), key=lambda i: -len(i[1]))))
-    if rows and not changed:
-        print("  none differ from the plate")
-
-    print("\nBED HEAT COMMANDS (line, layer, command)")
-    for row in s.heat[:12]:
-        print("  %d, %d, %s" % row)
-
-    print("\nFILAMENT BY TOOL (grams on printed paths)")
-    tools = sorted({t for t, _ in s.grams} | {n for n, v in enumerate(said) if v})
-    for t in tools:
-        parts = ", ".join(f"{k} {grams(s.grams[t, k], t):.2f}" for k in ("model", "support", "interface", "brim", "tower")
-                          if s.grams.get((t, k)))
-        print(f"  T{t} {pick(colours, t, '?')} {pick(types, t, '?')}: {parts}; slicer total {pick(said, t, '?')}")
-    print(f"  tool changes {s.changes}; slicer says {get('total filament change', '?')}")
-
-    print("\nSUPPORT CONTACT (mm of model path resting on support, copies added together)")
-    copies = defaultdict(set)
-    for obj, _ in s.first:
-        copies[fold(obj)].add(obj)
-    times = lambda o: f" x{len(copies[o])}" if len(copies[o]) > 1 else ""
-    touch, pairs = Counter(), Counter()
-    for (obj, model, support), mm in s.contact.items():
-        touch[fold(obj)] += mm
-        pairs[fold(obj), model, support] += mm
-    wrong = [(mm, *key) for key, mm in pairs.items() if key[1] != key[2] and mm >= 1]
-    print("  " + ("; ".join(f"{short(o)}{times(o)} {mm:.0f}" for o, mm in touch.most_common(12)) or "none"))
-    if len(touch) > 12:
-        print(f"  and {len(touch) - 12} more objects")
-    print("  support color differs from the part it touches: " + ("" if wrong else "none"))
-    for mm, obj, model, support in sorted(wrong, key=lambda i: -i[0])[:12]:
-        print(f"    {short(obj)}: T{model} part on T{support} support, {mm:.0f}")
-    if len(wrong) > 12:
-        print(f"    and {len(wrong) - 12} more")
-
-    print("\nFIRST LAYER (mm2 on the bed, smallest model contact first)")
-    used = lambda o: ", ".join(f"{k} {s.first[o, k]:.0f} ({'/'.join(f'T{t}' for t in sorted(s.first_tools[o, k]))})"
-                               for k in ("model", "support", "interface", "brim", "tower") if (o, k) in s.first)
-    contact = lambda o: s.first.get((o, "model"), 0)
-    names = sorted((min(group, key=contact) for o, group in copies.items() if o), key=contact)
-    for obj in [None] * any(o is None for o, _ in s.first) + names[:10]:
-        print(f"  {short(obj)}{times(fold(obj))}: {used(obj)}")
-    if len(names) > 10:
-        print(f"  and {len(names) - 10} more objects")
-    brims = [short(o) for o in names if (o, "brim") in s.first]
-    print(f"  part brims: {', '.join(brims[:12]) or 'none marked inside an object'}" +
-          (f" and {len(brims) - 12} more" if len(brims) > 12 else ""))
-
-    propped = {fold(o) for o, _ in s.support_tools}
-    label = lambda o: short(o) + times(o) + ("" if o in propped else " [no support]")
-    groups = defaultdict(list)
-    for row in s.air:
-        groups[fold(row[0]), "wall" if row[2] in ("Outer wall", "Inner wall") else "overhang"].append(row)
-
-    def loose(title, name, limit):
-        found = sorted(((o, r) for (o, k), r in groups.items() if k == name),
-                       key=lambda i: (-len(i[1]), -max(r[3] for r in i[1])))
-        print(f"\n{title}")
-        if not found:
-            print("  none found")
-        for obj, rows in found[:limit]:
-            _, z, _, length, _, x0, y0, x1, y1 = max(rows, key=lambda r: r[3])
-            low, high = min(r[1] for r in rows), max(r[1] for r in rows)
-            print(f"  {label(obj)}: {len(rows)} at z {low:g}{f'-{high:g}' if high > low else ''}; longest {length:.1f} mm at z {z:g}, "
-                  f"({x0}, {y0}) to ({x1}, {y1})")
-        if len(found) > limit:
-            print(f"  and {len(found) - limit} more objects")
-
-    loose(f"WALLS STARTING OR ENDING IN MIDAIR ({MIN_RUN} mm or longer, no line beside them)", "wall", 12)
-    loose("OVERHANGS AND UNDERSIDES WITH A LOOSE END", "overhang", 8)
-
-    print("\nMOST PATH OVER AIR IN ONE LAYER (walls, bridges and undersides)")
-    worst = {}
-    for (obj, z), mm in s.open.items():
-        if mm > worst.get(fold(obj), (0,))[0]:
-            worst[fold(obj)] = (mm, z, obj)
-    for obj, (mm, z, one) in sorted(worst.items(), key=lambda i: -i[1][0])[:15]:
-        span = s.longest.get(one)
-        print(f"  {label(obj)}: {mm:.0f} mm at z {z:g}" + (
-            f"; longest bridge {span[0]:.1f} mm at z {span[1]:g} ({span[2]}, {span[3]})" if span else ""))
-    if s.outside:
-        print(f"  unverified: {s.outside} path points fell outside the checked area")
+    report = Report(facts)
+    report.header()
+    report.overrides(objects)
+    report.heat()
+    report.filament()
+    report.contact()
+    report.first_layer()
+    report.over_air()
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main(sys.argv[1:]))
