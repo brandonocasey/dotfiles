@@ -17,6 +17,7 @@ Fix bugs and remove ineffective text. Preserve every rule that changes behavior.
   Both render into the Gemini, opencode, and pi rules files; the main rules also render into `~/.claude/output-styles/main.md` and Codex `developer_instructions`.
   The Writing section comes from `.chezmoitemplates/writing-rules.md`, which also renders `shared/writing.md`; edit that template.
   `~/.claude/rules/code-standards.md` renders from the code-standards references code-quality.md, tests-and-lint.md, and comments.md, plus the `paths:` list in chezmoi's `dot_claude/exact_rules/code-standards.md.tmpl`; edit those sources, not the rule.
+  `~/.claude/rules/config-standards.md` is the Claude Code-only short form for plain config files; when you change a rule it shortens, update it too. Other harnesses read the full references.
 - **Harness config:** audit `~/.claude*/settings.json` hooks and `statusLine`, `~/.claude*/hooks/`,
   `~/.codex/config.toml`, `~/.codex/hooks.json`, and the repository's `.claude/skills/` and `.agents/skills/`.
   MCP servers: `mcpServers` and `disabledMcpServers` (top level and per project) in `~/.claude.json` and `~/.claude*/.claude.json`; project and plugin `.mcp.json`; and Codex `[mcp_servers.*]`.
