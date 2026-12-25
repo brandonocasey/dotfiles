@@ -19,8 +19,10 @@ review would repeat the same answers.
 
 The SHA-256 of the file to print must match the file that passed. A pass is a
 full review's verdict of ready, or ready once listed items are confirmed, for
-that hash. The latest verdict wins. Look in this conversation and any supplied
-notes. Then search past replies for the first 8 characters of the hash:
+that hash. The latest verdict wins. A print of the file that failed, or had a
+part fail or come loose, cancels every earlier pass, because the review missed
+something. Look in this conversation and any supplied notes. Then search past
+replies for the first 8 characters of the hash:
 
 ```sh
 rg --no-filename -g '*.jsonl' '<hash8>' ~/.claude*/projects ~/.codex/sessions |
@@ -37,7 +39,8 @@ print it, run the search again with this as its last line:
 ```
 
 Do the full review when the file is new or resliced, when no earlier pass is
-found, or when the user asks for a review instead of a start.
+found, when a print failed since the last pass, or when the user asks for a
+review instead of a start.
 
 Check these, using the sections named:
 
@@ -49,9 +52,8 @@ Check these, using the sections named:
 5. Anything the earlier report left to confirm.
 
 Skip the other sections for this start, even where they say every plate or
-every figure. **Check loose parts and replacements** still applies when a part
-failed or came loose. Use **Report**, call it a quick start check and say when
-the file passed.
+every figure. Use **Report**, call it a quick start check and say when the file
+passed.
 
 ## Put print reliability first
 
