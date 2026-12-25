@@ -53,7 +53,8 @@ Check these, using the sections named:
 
 Skip the other sections for this start, even where they say every plate or
 every figure. Use **Report**, call it a quick start check and say when the file
-passed.
+passed. Also say that you found no failed print of it since, so the user can
+correct that.
 
 ## Put print reliability first
 
@@ -326,6 +327,9 @@ previous slice if the trial offers no measured benefit.
 
 ## Check loose parts and replacements
 
+- When a print failed, or a part failed or came loose, start the reply with
+  `Print failed:`, the filename and the first 8 characters of its SHA-256. The
+  quick start check searches for that hash, and otherwise finds only the pass.
 - For a part that came off the bed, compare its photo with the sliced outline,
   ball diameter, stem length and socket shape. Distinguish lookalikes by size.
   Record a photo match as tentative until measured or fitted.
