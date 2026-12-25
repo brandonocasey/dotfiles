@@ -95,6 +95,49 @@ A slicer estimate alone cannot establish that a change is safe to print.
   Withhold a pass if coverage or a removal path remains unresolved. Report
   physical release and fit as unverified until tested.
 
+## Rate support removal on display figures
+
+One-piece figures have no fit surfaces, so removal matters as much as sag.
+Rate every figure before printing and give the rating in the report before
+the user approves the plate.
+
+- Rate removal easy, slow or likely to break parts. Measure from the exported
+  paths how much of the figure the supports touch or surround, and the
+  thickness of each limb, hand, ankle, antenna and weapon they touch. Supports
+  that wrap limbs on several sides, or touch parts under about 2 mm thick,
+  rate as likely to break parts.
+- Name the figures and spots that will be hardest. Do not call removal easy
+  because the trunks are thick. The contact points decide it.
+- For a slow or likely to break rating, compare in this order: another pose or
+  model with limbs close to the body, a different orientation, a larger or
+  smaller scale, then support settings. For several copies, recommend printing
+  one first and removing its supports before the full plate.
+- Flag any figure with support branches on most sides, even when each branch
+  is needed. Name the figure and compare another support type.
+- Compare support types before the other support settings. For small figures
+  start with slim tree (`support_style = tree_slim`), then hybrid tree
+  (`tree_hybrid`). In the U1 profile `default` with `tree(auto)` slices the
+  same as `organic`. Check that arms, weapons and helmets keep their support,
+  and look for branches standing on the figure's own base. A shorter interface
+  length alone does not prove less contact, because the branch tips can touch
+  the figure directly. Print one figure first when the type is new.
+- Compare support settings one change at a time: threshold angle, side
+  distance (`support_object_xy_distance`), interface spacing, interface layers,
+  then top gap (`support_top_z_distance`). Check the actual gap in the exported
+  layers, because it can round to whole layers.
+- Reslice and compare support length, interface length, print time and any
+  unsupported areas with the original. Looser settings can add support.
+  Recommend a change only when contact drops and no area loses needed support.
+  Call removal improved only after a printed test.
+- Supports in the figure's own color hide leftover marks. Flag supports in
+  another color that touch dark or painted areas.
+- Include removal steps in the report: let the print cool, cut the trunks low
+  and again halfway up, then twist off small pieces while holding the figure
+  next to the cut. Start with the body and finish with hands, ankles and
+  antennas. For PLA, warm water up to 50 °C can help. Hotter water can bend it.
+- After printing, ask how removal went and record the result by model, size
+  and settings in [past-plates.md](references/past-plates.md).
+
 ## Group parts by color and height
 
 When planning or revising a plate, group parts by color and similar height.
@@ -218,7 +261,7 @@ previous slice if the trial offers no measured benefit.
 - Preserve the original project. For a replacement, verify its color, position,
   clearance, first and last extruding layers and the original parts list.
   Check the new export and its digest before starting it.
-- For the Star Wars figures (Plates 2 and 3) or the Minecraft skeleton, read
+- For Star Wars figures, including one-piece ones, or the Minecraft skeleton, read
   [past-plates.md](references/past-plates.md).
 - Check the executed file before describing any temperature or speed as proven.
 
@@ -252,6 +295,14 @@ previous slice if the trial offers no measured benefit.
   in the supplied log for actual execution.
   Stored values and calibration commands alone cannot confirm a new calibration.
 
+## Check first-layer speed
+
+Keep the profile's first-layer speed unless a faster slice saves meaningful
+time over the whole print. Compare the total times, not the first layer alone.
+On the five-clone plate, going from 12.5 to 25 mm/s saved 10 minutes of
+7 h 53 m, so the slow layer stayed. Look at support feet, the prime tower and
+tool changes first.
+
 ## Check ironing
 
 Recommend leaving ironing off by default. Consider it only for large, visible,
@@ -283,11 +334,12 @@ gives a typical prime tower purge volume of 40–60 mm³ in section 3.1.
 Section 2.3 gives 15 mm³ as the default filament minimum for the first
 tool change of each layer. This is separate from process `prime_volume`.
 
-For the four-color Star Wars PLA figures, use 40 mm³ as the starting point
-for the remaining plates. Keep the tower enabled, purge in prime tower off
+For the four-color Star Wars PLA figures, use 25 mm³ (`prime_volume = 25`),
+the operator's choice. Do not flag it for being below the guide's range. Keep the tower enabled, purge in prime tower off
 and flushing into supports off. Verify the exported settings on each plate.
 The operator reported possible under-extrusion on Plate 2 at 15 mm³.
-Check the first lines after tool changes before calling 40 mm³ successful.
+Check the first lines after tool changes before calling 25 mm³ successful.
+If new colors start with gaps or smears, recommend 40 mm³ for the next plate.
 If gaps persist throughout one color, check filament feed and nozzle flow
 before recommending more priming.
 
@@ -303,7 +355,7 @@ with Snapmaker PLA. That test concerns `filament_multitool_ramming_volume`.
 Other filaments may need more. Keep ramming and minimum purge settings fixed.
 
 Keep the last reliable prime volume when a reduction would add risk or lacks physical evidence.
-For the Star Wars figures, retain 40 mm³ when evaluating filament savings.
+For the Star Wars figures, use 25 mm³ as the baseline when evaluating filament savings.
 Treat unprinted settings as experimental. After each tool change, inspect the first model lines.
 Compare them with the baseline for gaps, blobs and stray colors.
 Check tower stability separately.
