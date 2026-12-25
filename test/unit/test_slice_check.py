@@ -1,4 +1,4 @@
-"""Check the Snapmaker slice checker finds midair walls and support colors in a small made-up export."""
+"""Check the Snapmaker slice checker finds midair walls and support colors in small exports."""
 from pathlib import Path
 import subprocess
 import sys

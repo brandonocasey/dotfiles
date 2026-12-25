@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print the facts a Snapmaker U1 preprint review needs from one Orca export.
+"""Print the facts a Snapmaker U1 preprint review needs from one Snapmaker Orca export.
 
 Usage: python3 -I slice_check.py EXPORT.gcode [PROJECT.3mf]
 
@@ -21,8 +21,8 @@ REACH = 2           # cells: a line rests on anything within 0.4 mm
 SUPPORT_GAP = 0.4   # mm of air allowed between support and the line it holds
 MIN_RUN = 1.5       # mm of path over air worth listing
 PART = -1
-FILAMENT_RADIUS = 0.875      # mm
-PLA_DENSITY = 1.24           # g/cm3, used when the export names none
+FILAMENT_RADIUS = 0.875      # mm, for 1.75 mm filament
+PLA_DENSITY = 1.24           # g/cm3, typical for PLA, used when the export names none
 
 PLAIN_WALLS = {"Outer wall", "Inner wall"}
 # Paths inside a part normally cross open infill, so they are not checked for air.
@@ -291,7 +291,7 @@ class Slice:
         return strand
 
     def walk(self, segment, at, cells):
-        """Add a point every STEP mm and return how far into the next segment to start."""
+        """Add a point every STEP mm. Return how far into the next segment to start."""
         x0, y0, x1, y1 = segment
         length = math.hypot(x1 - x0, y1 - y0)
         while at < length:
@@ -379,7 +379,7 @@ def short(name):
 
 
 class Report:
-    """Print one section per method from the gathered facts."""
+    """Print the report sections from the gathered facts."""
 
     def __init__(self, facts):
         self.facts = facts
