@@ -594,10 +594,10 @@ class ClaudePortNameTests(TmuxCase):
         self.assertIn("<prompts>\nmake saves editable\n/goal support exports\nand now the last one\n</prompts>",
                       self.asked()[0])
 
-    def pr_opened(self, command, stdout, **extra):
+    def pr_opened(self, command, stdout, transcript="missing.jsonl", **extra):
         self.run_hook("auto-title", "branch", payload=dict(
             session_id="one", hook_event_name="PostToolUse", tool_name="Bash", cwd=str(self.home),
-            transcript_path=str(self.home / "missing.jsonl"), tool_input=dict(command=command),
+            transcript_path=str(self.home / transcript), tool_input=dict(command=command),
             tool_response=dict(stdout=stdout), **extra))
         self.settle()
 
@@ -611,6 +611,7 @@ class ClaudePortNameTests(TmuxCase):
         self.pr_opened("gh pr view 7", url)
         self.pr_opened("echo 'pr create'", url)
         self.pr_opened("gh pr create --fill", "failed")
+        self.pr_opened("rg 'gh pr create ' test", f'one.py: url = "{url}"\n+  "url": "{url}",\n {url}\n{url} is open\n')
         self.assertEqual(self.asked(), [])
         self.pr_opened("git push && agt -C /x pr create --title x", json.dumps(dict(number=7, url=url)))
         self.assertIn("<opened_pull_request>PR 7: feat: dark mode</opened_pull_request>", self.asked()[0])
@@ -622,14 +623,23 @@ class ClaudePortNameTests(TmuxCase):
         title = self.titled()
         url = "https://git.example/o/r/pulls/7"
         self.pr_opened("tea pulls create --title x", url)
-        self.assertFalse((self.state / "one.prs").exists())
+        self.assertEqual((self.state / "one.prs").read_text(), url + "\n")
+        self.assertTrue((self.state / "one.pr").exists())
         self.haiku("KEEP")
         self.prompt(title, text="ok")
         self.settle()
-        self.assertEqual((self.state / "one.prs").read_text(), url + "\n")
+        self.assertFalse((self.state / "one.pr").exists())
         self.prompt(title, text="ok")
         self.settle()
         self.assertEqual(len(self.asked()), 1)
+
+    def test_pull_request_of_a_user_named_session_is_recorded(self):
+        (self.home / "claude.jsonl").write_text('{"type":"custom-title","customTitle":"Mine"}\n')
+        self.haiku("a haiku title")
+        url = "https://git.example/o/r/pull/7"
+        self.pr_opened("gh pr create --fill", url, transcript="claude.jsonl")
+        self.assertEqual(self.asked(), [])
+        self.assertEqual((self.state / "one.prs").read_text(), url + "\n")
 
     def test_names_from_the_old_hook_are_replaced(self):
         (self.state / "one.haiku").write_text("Fix-login\n")

@@ -549,7 +549,7 @@ managed=$(
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I ~/.claude/hooks/pr-link.py",
+            "command": "sh ~/.claude/hooks/pr-link.sh",
             "timeout": 5
           }
         ]

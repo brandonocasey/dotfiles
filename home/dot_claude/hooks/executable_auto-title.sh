@@ -22,7 +22,7 @@
 #   .cleared        the name carried over by /clear
 #   .named-project  project of the last linked worktree
 #   .pr             an opened PR/MR that no refresh has used yet
-#   .prs            the PRs/MRs that refreshes have used
+#   .prs            every PR/MR the session opened, oldest first; pr-link.sh reads it
 #   .busy           a Haiku call is running
 [ "${CLAUDE_CODE_SESSION_ATTENDED:-1}" = 0 ] && exit 0
 case ${1:-} in '' | branch | new) ;; *) exit 0 ;; esac
@@ -181,7 +181,6 @@ the stop hook keeps blocking me over and over -> fix repeated stop-hook blocks
     topic=$(printf '%s\n' "$topic" | head -n 1)
     case $topic in '' | "You've hit "* | 'Claude '*'limit reached'* | *'limit reached'*reset*) exit 0 ;; esac
     if [ "${3:-}" = opened ]; then
-      printf '%s\n' "$2" >>"$s.prs"
       # Another PR/MR may have opened meanwhile.
       [ "$(cat "$s.pr" 2>/dev/null)" != "$2" ] || rm -f "$s.pr"
     fi
@@ -225,10 +224,14 @@ if [ "${1:-}" = branch ]; then
   # A PR/MR the session or its sub-agent opened: the command and its URL.
   field .tool_input.command |
     grep -Eq '(^|[^[:alnum:]_./-])(agt|gh|glab|tea)( [^;&|]*)? (pr|mr|pulls) create( |$)' || exit 0
+  # The tools print only the URL on a line, or agt prints a line of JSON. Other
+  # output of the same call, such as a diff, can hold the URL of any PR/MR.
   url=$(field '.tool_response.stdout | strings' |
-    grep -Eo 'https?://[^][:space:]"<>()]+/(pull|pulls|merge_requests)/[0-9]+' | tail -n 1)
+    grep -Eo '^(\{.*"url": ?")?https?://[^[:space:]"]+/(pull|pulls|merge_requests)/[0-9]+("|$)' |
+    grep -Eo 'https?://[^[:space:]"]+' | tail -n 1)
   [ -n "$url" ] || exit 0
   grep -Fqx -e "$url" "$s.prs" 2>/dev/null && exit 0
+  printf '%s\n' "$url" >>"$s.prs"
   [ -z "$(hook own "$sid" "$(hook custom "$transcript")" "$transcript")" ] || exit 0
   # Kept until a refresh uses it, so a busy or failed refresh is retried.
   printf '%s\n' "$url" >"$s.pr"
