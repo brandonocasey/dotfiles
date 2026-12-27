@@ -11,13 +11,13 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "home/private_dot_local/bin/executable_agent-test-results"
 STEPS = REPO / "home/dot_config/exact_agents/exact_skills/exact_review/exact_references/tester-steps.md"
 AGENT = ["--round", "2", "--model", "m-1", "--effort", "high", "--harness", "h"]
-# It logs its arguments and stdin, and refuses the check that REFUSED names.
+# It logs its arguments and stdin, and refuses a call with an argument that REFUSED names.
 FAKE_AGT = """#!/usr/bin/env python3
 import json, os, sys
 arguments = sys.argv[1:]
 with open(os.environ["AGT_LOG"], "a", encoding="utf-8") as log:
     log.write(json.dumps([arguments, sys.stdin.read()]) + "\\n")
-if "--name=" + os.environ["REFUSED"] in arguments:
+if set(os.environ["REFUSED"].split()) & set(arguments):
     sys.exit("disk full")
 print("qa-ab12" if "start" in arguments else "qa-ab12.k1")
 """
@@ -93,6 +93,7 @@ class TestResultsTests(unittest.TestCase):
                                "--evidence=https://x/1", "--env=theme=dark"):
                     self.assertIn(option, arguments)
         self.assertEqual(end[:2], ["run", "end"])
+        self.assertIn("--usage=-", end)
         self.assertEqual(json.loads(usage), [{"role": "tester", "tokens": 5, "duration_ms": 6, "tool_uses": 7}])
 
     def test_refuses_a_wrong_file_before_it_records(self):
@@ -141,13 +142,22 @@ class TestResultsTests(unittest.TestCase):
 
     def test_a_run_that_stops_halfway_ends(self):
         results = {"checks": [passed("a"), passed("b"), passed("c")]}
-        self.env["REFUSED"] = "b"
+        self.env["REFUSED"] = "--name=b"
         run = self.run_script("record", results, *AGENT)
         self.assertEqual((run.returncode, run.stdout), (1, ""))
         self.assertIn("qa-ab12 lacks checks", run.stderr)
         self.assertIn("disk full", run.stderr)
         self.assertEqual([arguments[:2] for arguments, _ in self.calls()],
                          [["run", "start"], ["check", "--pick=id"], ["check", "--pick=id"], ["run", "end"]])
+
+    def test_names_a_run_that_stays_open(self):
+        for refused, state in (("end", "qa-ab12 has every check, but it is still open"),
+                               ("--name=a end", "qa-ab12 is still open")):
+            with self.subTest(refused):
+                self.env["REFUSED"] = refused
+                run = self.run_script("record", {"checks": [passed()]}, *AGENT)
+                self.assertEqual((run.returncode, run.stdout), (1, ""))
+                self.assertIn(state, run.stderr)
 
     def test_a_range_names_the_tested_commit(self):
         def git(*arguments):
@@ -163,6 +173,7 @@ class TestResultsTests(unittest.TestCase):
         self.run_script("record", {"checks": [passed()]}, "--range", "a..b", *options)
         (self.root / "repo/fix").touch()
         self.run_script("record", {"checks": [passed()]}, "--range", "a..b", *options)
+        self.assertNotIn("--usage=-", [option for arguments, _ in self.calls() for option in arguments])
         starts = [arguments for arguments, _ in self.calls() if arguments[:2] == ["run", "start"]]
         heads = [[option for option in arguments if option.startswith("--env")] for arguments in starts]
         self.assertEqual(heads, [[], [f"--env=head={head}"], [f"--env=head={head}+uncommitted"]])

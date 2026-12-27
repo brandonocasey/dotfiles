@@ -201,10 +201,11 @@ def record(results: Results, options: argparse.Namespace) -> str:
             print(f"agent-test-results: {run} is still open: {second}", file=sys.stderr)
         raise Stop(f"{run} lacks checks. Fix the cause, then run the same command again. {reason}") from reason
     spent = {name: getattr(options, name) for name in USAGE_OPTIONS if getattr(options, name) is not None}
-    if spent:
-        qa("run", "end", f"--run={run}", "--usage=-", text=json.dumps([{"role": "tester", **spent}]))
-    else:
-        qa("run", "end", f"--run={run}")
+    usage = ["--usage=-"] if spent else []
+    try:
+        qa("run", "end", f"--run={run}", *usage, text=json.dumps([{"role": "tester", **spent}]))
+    except Stop as reason:
+        raise Stop(f"{run} has every check, but it is still open. {reason}") from reason
     lines = [f"{run} recorded {results.summary()}"]
     lines += [f"- {check_id} {check.outcome}: {check.name}" for check_id, check in zip(ids, results.checks)
               if check.outcome != "pass"]
