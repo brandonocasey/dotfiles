@@ -90,21 +90,21 @@ def is_evidence(item: object) -> bool:
 def check_problems(check: object) -> list[str]:
     if not isinstance(check, dict):
         return ["is not an object"]
-    wrong = [f"has an unknown field `{name}`" for name in check if name not in CHECK_FIELDS]
-    wrong += [f"needs {TYPE_NAMES[kind]} as `{name}`" for name, kind in CHECK_FIELDS.items()
-              if not isinstance(check.get(name, kind()), kind)]
-    if wrong:
-        return wrong
-    name, outcome = check.get("name", "").strip(), check.get("outcome")
+    unknown = [f"has an unknown field `{name}`" for name in check if name not in CHECK_FIELDS]
+    wrong_types = [f"needs {TYPE_NAMES[kind]} as `{name}`" for name, kind in CHECK_FIELDS.items()
+                   if not isinstance(check.get(name, kind()), kind)]
+    if wrong_types:
+        return unknown + wrong_types
+    name, outcome = check.get("name", ""), check.get("outcome")
     rules = [
         (len(name.splitlines()) != 1, "needs a `name` of one line"),
         (str(Path.home()) in name, "has a `name` with your home path, but the name is posted"),
         (outcome not in OUTCOMES, f"needs an `outcome` from: {', '.join(OUTCOMES)}"),
         (check.get("kind") not in KINDS, f"needs a `kind` from: {', '.join(KINDS)}"),
         (not (check.get("command") or check.get("steps")), "needs a `command` or `steps`"),
-        (outcome != "pass" and not check.get("note"), "did not pass, so it needs a `note`"),
+        (outcome != "pass" and not check.get("note"), "needs a `note`, unless it passed"),
     ]
-    problems = [message for broken, message in rules if broken]
+    problems = unknown + [message for broken, message in rules if broken]
     problems += [f"has evidence that is no URL and no absolute path of a file: {item}"
                  for item in check.get("evidence", []) if not is_evidence(item)]
     return problems + env_problems(check.get("env", {}))
@@ -116,10 +116,23 @@ def has_checks(data: object) -> bool:
     return isinstance(data.get("checks"), list) and bool(data["checks"])
 
 
+def repeated_names(checks: list) -> list[str]:
+    names = Counter(check.get("name") for check in checks
+                    if isinstance(check, dict) and isinstance(check.get("name"), str))
+    return [f"the name `{name}` is used {count} times, and agt keeps only the last"
+            for name, count in names.items() if count > 1]
+
+
+def trimmed(fields: dict) -> dict:
+    """For agt, `save` and `save ` are one name, and a blank note is no note."""
+    return {key: value.strip() if isinstance(value, str) else value for key, value in fields.items()}
+
+
 def load_results(path: str) -> Results:
-    """Read the file. Every problem in it is named at once."""
+    """Read the file, or stop and name its problems."""
     try:
-        data = json.loads(sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8"))
+        text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+        data = json.loads(text, object_hook=trimmed)
     except (OSError, ValueError) as error:
         raise Stop(f"{path} is not readable JSON: {error}") from error
     if not has_checks(data):
@@ -128,13 +141,10 @@ def load_results(path: str) -> Results:
     problems += env_problems(data.get("env", {}))
     for number, check in enumerate(data["checks"], 1):
         problems += [f"check {number} {problem}" for problem in check_problems(check)]
+    problems += repeated_names(data["checks"])
     if problems:
         raise Stop(f"{path} needs these fixes:\n" + "\n".join(f"- {problem}" for problem in problems))
-    checks = [Check(**check) for check in data["checks"]]
-    repeated = [name for name, count in Counter(check.name for check in checks).items() if count > 1]
-    if repeated:
-        raise Stop(f"{path} uses a name more than once, and agt keeps only the last: {', '.join(repeated)}")
-    return Results(path, data.get("env", {}), checks)
+    return Results(path, data.get("env", {}), [Check(**check) for check in data["checks"]])
 
 
 def output_of(command: list[str], text: str = "") -> str:

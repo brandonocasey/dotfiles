@@ -114,10 +114,12 @@ class TestResultsTests(unittest.TestCase):
             ({"checks": [passed(outcome="ok")]}, "check 1 needs an `outcome` from: fail,"),
             ({"checks": [passed(kind="unit")]}, "check 1 needs a `kind` from: automated,"),
             ({"checks": [passed(command="")]}, "check 1 needs a `command` or `steps`"),
-            ({"checks": [passed(), passed("b", outcome="skipped")]}, "check 2 did not pass, so it needs a `note`"),
+            ({"checks": [passed(), passed("b", outcome="skipped")]}, "check 2 needs a `note`, unless it passed"),
             ({"checks": [passed(evidence=[f"{home}/none.log"])]}, "no absolute path of a file"),
             ({"checks": [passed(evidence=["README.md"])]}, "no absolute path of a file"),
-            ({"checks": [passed(), passed()]}, "uses a name more than once"),
+            ({"checks": [passed(command=" ")]}, "check 1 needs a `command` or `steps`"),
+            ({"checks": [passed(outcome="fail", note="\n")]}, "check 1 needs a `note`, unless it passed"),
+            ({"checks": [passed(), passed("a ")]}, "the name `a` is used 2 times"),
         ]
         for results, problem in cases:
             with self.subTest(problem=problem, results=results):
@@ -126,6 +128,16 @@ class TestResultsTests(unittest.TestCase):
                 self.assertIn(problem, run.stderr)
         self.assertEqual(self.run_script("check", results).stderr, run.stderr)
         self.assertEqual(self.calls(), [])
+
+    def test_names_every_problem_at_once(self):
+        checks = [passed(result="fail", outcome="bad"), passed(), "b", {"name": ["a"], "kind": 5}, {"name": 5, "result": "fail"}]
+        run = self.run_script("check", {"checks": checks, "env": {"width": 5}})
+        for problem in ("`env` value of `width`", "check 1 has an unknown field `result`", "check 1 needs an `outcome`",
+                        "check 3 is not an object", "check 4 needs text as `name`", "check 4 needs text as `kind`",
+                        "check 5 has an unknown field `result`", "check 5 needs text as `name`",
+                        "the name `a` is used 2 times"):
+            with self.subTest(problem):
+                self.assertIn(problem, run.stderr)
 
     def test_a_run_that_stops_halfway_ends(self):
         results = {"checks": [passed("a"), passed("b"), passed("c")]}
