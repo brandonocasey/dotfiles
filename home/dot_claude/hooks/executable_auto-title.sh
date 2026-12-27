@@ -23,8 +23,8 @@
 #   .cleared        the name carried over by /clear
 #   .named-project  project of the last linked worktree
 #   .pr             an opened PR/MR that no refresh has used yet
-#   .prs            every PR/MR the session opened, or found open when it tried to,
-#                   oldest first; pr-link.sh reads it
+#   .prs            every PR/MR the session opened, or found open when it tried
+#                   to. Oldest first. pr-link.sh reads it.
 #   .busy           a Haiku call is running
 [ "${CLAUDE_CODE_SESSION_ATTENDED:-1}" = 0 ] && exit 0
 case ${1:-} in '' | branch | new) ;; *) exit 0 ;; esac
@@ -226,8 +226,8 @@ if [ "${1:-}" = branch ]; then
   # The PRs/MRs the session or its sub-agent opened: the command and its URLs.
   field .tool_input.command | sed 's/ create --help//g' |
     grep -Eq '(^|[^[:alnum:]_./-])(agt|gh|glab|tea)( [^;&|]*)? (pr|mr|pulls) create( |$)' || exit 0
-  # The tools print only the URL on a line, or agt prints a line of JSON. Other
-  # output of the call, such as a diff or a list, can hold the URL of any PR/MR.
+  # The tools print the URL alone on a line. agt prints a line of JSON. Other
+  # output, such as a diff or a list, can hold any PR/MR URL.
   url=
   for opened in $(field '.tool_response.stdout // .error | strings' |
     grep -Eo '^(\{[^[{]*"url": ?")?https?://[^[:space:]"]+/(pull|pulls|merge_requests)/[0-9]+("|$)' |

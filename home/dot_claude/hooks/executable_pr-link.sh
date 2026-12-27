@@ -1,9 +1,9 @@
 #!/bin/sh
-# Stop hook: shows the link of the session's newest PR/MR under a reply that
-# links none of its PRs/MRs. auto-title.sh records them. Only the user sees the
-# line, so it costs no model turn.
+# Stop hook: adds the link of the session's newest PR/MR to a reply without one.
+# Only the user sees the line, so it costs no model turn.
 input=$(cat)
 field() { printf '%s' "$input" | jq -r "$1 // empty" 2>/dev/null; }
+# auto-title.sh writes this list.
 opened=${XDG_STATE_HOME:-$HOME/.local/state}/agents/auto-title/$(field .session_id).prs
 [ -s "$opened" ] || exit 0
 reply=$(field .last_assistant_message)
@@ -13,7 +13,7 @@ while IFS= read -r url; do
   newest=$url
   case $reply in *"$url" | *"$url"[!0-9]*) exit 0 ;; esac
 done <"$opened"
-# GitLab has `/-/` between the project and the number's path.
+# GitLab puts `/-/` after the project.
 project=${newest%/*/*}
 project=${project%/-}
 kind=PR

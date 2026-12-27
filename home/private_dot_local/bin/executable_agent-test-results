@@ -20,7 +20,7 @@ from pathlib import Path
 
 # In the order of the report.
 OUTCOMES = ("fail", "pre-existing", "flaky", "question", "blocked", "skipped", "pass")
-# agt has no such outcome. It gets the nearest one, and the note starts with the word.
+# agt lacks these outcomes. It gets the nearest one, and the note starts with the original.
 NEAREST_OUTCOME = {"pre-existing": "fail", "flaky": "fail", "question": "skipped"}
 KINDS = ("automated", "manual", "exploratory")
 CHECK_FIELDS = {
@@ -181,7 +181,7 @@ def check_flags(check: Check) -> list[str]:
 
 
 def record(results: Results, options: argparse.Namespace) -> str:
-    """Record one QA run. If agt refuses a check, the run ends early. A second try starts a new run."""
+    """Record one QA run. A refused check ends the run early, and a second try starts a new run."""
     target = flags(options, TARGET_OPTIONS)
 
     def qa(*arguments: str, text: str = "") -> str:
@@ -189,7 +189,7 @@ def record(results: Results, options: argparse.Namespace) -> str:
 
     env = dict(results.env)
     if options.range:
-        # agt stamps the end of the range on each check, also when the tests ran on fixes on top of it.
+        # agt stamps the end of the range on each check. The tests can run on later fixes.
         env["head"] = tested_head(options.directory)
     run = qa("run", "start", "--pick=run", *flags(options, RUN_OPTIONS), *(f"--env={fact}" for fact in as_facts(env)))
     try:

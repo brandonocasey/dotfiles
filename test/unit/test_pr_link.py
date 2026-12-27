@@ -1,4 +1,4 @@
-"""Check which replies get the link of the session's pull request, and which link it is."""
+"""Check which replies get the session's pull request link, and which link it is."""
 import json
 import os
 from pathlib import Path

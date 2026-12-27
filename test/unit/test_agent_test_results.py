@@ -11,7 +11,7 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "home/private_dot_local/bin/executable_agent-test-results"
 STEPS = REPO / "home/dot_config/exact_agents/exact_skills/exact_review/exact_references/tester-steps.md"
 AGENT = ["--round", "2", "--model", "m-1", "--effort", "high", "--harness", "h"]
-# It logs its arguments and stdin, and refuses a call with an argument that REFUSED names.
+# It logs its arguments and stdin. A call with an argument that REFUSED names fails.
 FAKE_AGT = """#!/usr/bin/env python3
 import json, os, sys
 arguments = sys.argv[1:]
