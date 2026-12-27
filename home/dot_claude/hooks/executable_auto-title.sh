@@ -23,7 +23,8 @@
 #   .cleared        the name carried over by /clear
 #   .named-project  project of the last linked worktree
 #   .pr             an opened PR/MR that no refresh has used yet
-#   .prs            every PR/MR the session opened, oldest first; pr-link.sh reads it
+#   .prs            every PR/MR the session opened, or found open when it tried to,
+#                   oldest first; pr-link.sh reads it
 #   .busy           a Haiku call is running
 [ "${CLAUDE_CODE_SESSION_ATTENDED:-1}" = 0 ] && exit 0
 case ${1:-} in '' | branch | new) ;; *) exit 0 ;; esac
