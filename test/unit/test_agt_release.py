@@ -59,7 +59,9 @@ elif line.startswith("pr view"):
 elif line.startswith("run list"):
     name = value("--workflow") + " " + value("--event")
     outcomes, run = state["runs"][name], state["seen"].setdefault(name, {"attempt": 1, "looks": 0})
-    if value("--workflow") == "release.yml" and not git("tag", "--list", "v*", "--points-at", value("--commit")):
+    commit = value("--commit")
+    tagged = value("--workflow") != "release.yml" or git("tag", "--list", "v*", "--points-at", commit)
+    if not tagged or git("rev-parse", commit + "^{commit}") != commit:
         answer = []
     else:
         run["looks"] += 1
@@ -177,7 +179,7 @@ class AgtReleaseTests(unittest.TestCase):
     def assert_released(self, run):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(self.tags(), ["v0.1.10", "v0.1.9", "v0.2.0"])
-        self.assertEqual(git(self.origin, "rev-parse", "v0.2.0"), self.github["release_commit"])
+        self.assertEqual(git(self.origin, "rev-parse", "v0.2.0^{commit}"), self.github["release_commit"])
         self.assertIn("'github:brandonocasey/agt' = { version = '0.2.0', os = ['macos'] }", self.pin.read_text())
         self.assertEqual(len(git(self.checkout, "worktree", "list").splitlines()), 1)
 
@@ -276,6 +278,14 @@ class AgtReleaseTests(unittest.TestCase):
         self.github["release_commit"] = git(self.checkout, "rev-parse", "main")
         self.assert_released(self.release())
         self.assertFalse([call for call in self.github["calls"] if call.startswith("pr")])
+
+    def test_continues_after_an_annotated_tag_made_by_hand(self):
+        write_versions(self.checkout, "0.2.0")
+        commit(self.checkout, "build: release 0.2.0")
+        git(self.checkout, "tag", "-a", "v0.2.0", "-m", "by hand")
+        git(self.checkout, "push", "-q", "origin", "main", "v0.2.0")
+        self.github["release_commit"] = git(self.checkout, "rev-parse", "main")
+        self.assert_released(self.release())
 
     def test_changes_only_a_pin_to_an_older_version(self):
         older = self.pin.read_text(encoding="utf-8")

@@ -246,9 +246,10 @@ def release(version: str) -> None:
     if not re.search(rf"[:/]{REPOSITORY}(\.git)?$", origin):
         raise Stop(f"this checkout belongs to {origin}, not to {REPOSITORY}")
     tag = f"refs/tags/v{version}"
-    tagged = git("ls-remote", "origin", tag)
+    # The first line of an annotated tag names the tag itself, and a second one names its commit.
+    tagged = git("ls-remote", "origin", tag, f"{tag}^{{}}").splitlines()
     if tagged:
-        commit = tagged.split()[0]
+        commit = tagged[-1].split()[0]
     else:
         newest = newest_release()
         require_next(version, newest)
