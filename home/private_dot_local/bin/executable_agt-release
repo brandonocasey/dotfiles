@@ -7,9 +7,9 @@
 4. Waits for the build.
 5. Sets the pin in the dotfiles source and leaves it uncommitted.
 
-Every step first looks at what is already done, so a second run continues where the first one stopped. A job that
-GitHub found no machine for is restarted. Any other failure stops the release. When main needs a fix before its checks
-can pass, tag the fixed commit by hand: this script only tags the commit that set the version.
+Each step first checks what is already done. A second run continues where the first one stopped. A job that GitHub
+found no machine for is restarted. Any other failure stops the release. If main needs a fix to pass its checks, tag the
+fixed commit by hand. This script only tags the commit that set the version.
 
 The settings of Claude Code and Codex ask the user before an agent runs this. Run it in the background: it can take
 an hour.
@@ -140,7 +140,7 @@ def push_version_bump(version: str, branch: str) -> None:
 
 
 def version_branch(version: str) -> tuple[str, str]:
-    """The pushed branch of this release and its head. No reviewer reads it, so it may change only the two lines."""
+    """The pushed branch of this release and its head. No reviewer reads it, so it MUST change only the two lines."""
     branch = f"build/release-{version}"
     if not git("ls-remote", "origin", f"refs/heads/{branch}"):
         push_version_bump(version, branch)
@@ -153,7 +153,7 @@ def version_branch(version: str) -> tuple[str, str]:
 
 
 def open_pull_request(version: str, newest: str) -> tuple[str, str]:
-    """The URL and head of the release's pull request, which merges by itself once its checks pass."""
+    """The URL and head of the release's pull request. It merges once its checks pass."""
     branch, head = version_branch(version)
     listing = ["pr", "list", "--head", branch, "--state", "open", "--json", "url,autoMergeRequest"]
     if not github(*listing):
@@ -213,7 +213,7 @@ def wait_for_run(workflow: str, commit: str, event: str) -> None:
 
 
 def land_version(version: str, newest: str) -> str:
-    """The commit on main with this version, after opening and merging its pull request when main lacks it."""
+    """The commit on main with this version. Merges a pull request for it when main lacks it."""
     commit = commit_on_main(version)
     if commit is None:
         url, head = open_pull_request(version, newest)
@@ -246,7 +246,7 @@ def release(version: str) -> None:
     if not re.search(rf"[:/]{REPOSITORY}(\.git)?$", origin):
         raise Stop(f"this checkout belongs to {origin}, not to {REPOSITORY}")
     tag = f"refs/tags/v{version}"
-    # The first line of an annotated tag names the tag itself, and a second one names its commit.
+    # An annotated tag has two lines: the tag itself, then its commit.
     tagged = git("ls-remote", "origin", tag, f"{tag}^{{}}").splitlines()
     if tagged:
         commit = tagged[-1].split()[0]

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """PreToolUse guard for Agent: review agents start only with a prompt that `agent-review-prompt` wrote.
 
-Prompts written by hand added hints or left out lines, so two reviews of one change differed. The start line names a
-file whose name holds the role and the hash of the text. An edited file, or the file of another role, is refused.
+A hand-written prompt can add hints or leave out lines. Reviews of one change then differ. The start line names a
+prompt file. Its name holds the role and the hash of the text. An edited file, or the file of another role, is refused.
 A tester also works outside reviews. Such a prompt starts with `Not a review:`.
 
-Exit 2 cancels the call and shows the message to the model. A start this hook cannot read goes through.
+Exit 2 cancels the call and shows the message to the model. When the hook cannot read its input, the start goes through.
 """
 
 # Hooks run on the python3 on PATH, which can be Apple's Python 3.9.
@@ -23,7 +23,7 @@ OUTSIDE_A_REVIEW = "Not a review:"
 
 
 def refusal(role: str, prompt: str) -> str | None:
-    """Why this prompt may not start the role, or None."""
+    """Why the hook refuses this prompt for the role, or None."""
     start = START_LINE.fullmatch(prompt.strip())
     if start is None:
         return "its prompt is not the line that agent-review-prompt prints"

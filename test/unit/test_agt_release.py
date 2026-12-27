@@ -1,4 +1,4 @@
-"""Release a small repository against a fake GitHub, and stop the release at each step to see that a rerun continues."""
+"""Release a small repository against a fake GitHub. Stop it at each step, then check that a rerun continues."""
 import json
 import os
 from pathlib import Path
@@ -20,10 +20,7 @@ module.POLL_SECONDS = 0
 module.RUN_MINUTES = module.MERGE_MINUTES = 2
 sys.exit(module.main(sys.argv[2:]))
 """
-# Runs end as listed in state["runs"], by workflow and event, one entry per attempt. The first look at an attempt shows
-# it unfinished, and the first look after a restart still shows the old one. With "restarted_elsewhere", something else
-# restarts the first failed run right after the look that shows its failure. A pull request merges when its checks passed
-# and its auto-merge is on.
+# state["runs"] lists how each run ends, by workflow and event, one entry per attempt.
 FAKE_GH = f'#!{sys.executable} -SE\n' + '''
 import json, os, subprocess, sys
 path, words = os.environ["FAKE_GITHUB"], sys.argv[1:]
@@ -65,12 +62,14 @@ elif line.startswith("run list"):
         answer = []
     else:
         run["looks"] += 1
+        # After a restart, the first look still shows the old attempt. The next one finds the new attempt unfinished.
         old = run["looks"] == 0
         done, attempt = old or run["looks"] > 1, run["attempt"] - old
         result = outcomes[attempt - 1] if done else ""
         answer = [{"databaseId": name, "attempt": attempt, "status": "completed" if done else "queued",
                    "conclusion": "success" if result == "success" else "failure" if done else "", "url": "https://runs/" + name}]
         state["passed"] = state["passed"] or (name == "ci.yml pull_request" and result == "success")
+        # Another workflow restarts the run right after this look shows its failure.
         if state["restarted_elsewhere"] and done and not old and result != "success":
             state["restarted_elsewhere"], run["attempt"], run["looks"] = False, attempt + 1, -1
 elif line.startswith("api repos/"):

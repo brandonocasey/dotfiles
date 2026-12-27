@@ -183,7 +183,7 @@ def reasons(path: str, old: str, new: str) -> list[str]:
 
 
 def verdict(subagent: bool) -> tuple[str, str]:
-    """The permission decision on an edit that weakens a check, and the advice that ends its reason."""
+    """The permission decision for an edit that weakens a check, and its closing advice."""
     if subagent:
         return "deny", ("Do it another way. If that is impossible, leave it out and list it in your report, "
                         "so the main session can ask the user.")

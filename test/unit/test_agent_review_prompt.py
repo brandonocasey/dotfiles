@@ -11,7 +11,7 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "home/private_dot_local/bin/executable_agent-review-prompt"
 URL = "https://github.com/acme/app/pull/7"
 FINDING = "- rv-ab12.c1p0.r1.f1 [bug/medium] src/a.py:3: Loses the last row."
-# Like agt, it finds a run by its ID, but only looks in the target that a flag names.
+# Like agt, it finds a run by its ID. It looks only in the target that a flag names.
 FAKE_AGT = """#!/bin/sh
 printf '%s\\n' "$*" >> "$AGT_LOG"
 case "$*" in

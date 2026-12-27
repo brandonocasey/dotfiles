@@ -188,7 +188,7 @@ class ConfigTests(EditGuardTestCase):
 
 class SubagentTests(EditGuardTestCase):
     def test_subagent_edit_is_refused_instead_of_asked(self):
-        # The user may not look at a sub-agent's prompt for hours, and the sub-agent waits for the answer.
+        # The user can miss a sub-agent's prompt for hours, and the sub-agent would wait.
         code = self.file("a.py", "x = f(1)\n")
         config = self.file("ruff.toml", "line-length = 88\n")
         for tool_input, hint in (

@@ -481,7 +481,7 @@ class SubagentTimeoutTests(GuardTestCase):
 
 class SubagentAskTests(GuardTestCase):
     def test_a_subagent_cannot_wait_for_the_user(self):
-        """The hook and the ask rules in the settings must name the same scripts."""
+        """The hook and the ask rules in the settings MUST name the same scripts."""
         rules = managed_settings()["permissions"]["ask"]
         self.assertTrue(rules)
         for rule in rules:
