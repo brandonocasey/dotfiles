@@ -1,7 +1,9 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {},
-  "permissions": [
-    { "action": "shell", "resource": "*agt-release*", "effect": "ask" }
-  ]
+  "permission": {
+    "bash": {
+      "*agt-release*": "ask"
+    }
+  }
 }

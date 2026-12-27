@@ -154,11 +154,12 @@ class AgentConfigurationTests(unittest.TestCase):
                                      "danger-full-access" if linux else sandbox)
 
     def test_opencode_asks_before_the_scripts_that_claude_asks_about(self):
-        permissions = json.loads(OPENCODE_CONFIG.read_text())["permissions"]
+        # Linux installs opencode 1. It does not start when the settings hold the newer `permissions` list.
+        opencode = json.loads(OPENCODE_CONFIG.read_text())["permission"]["bash"]
         for rule in managed_settings()["permissions"]["ask"]:
             command = rule.removeprefix("Bash(").removesuffix(")")
             with self.subTest(command):
-                self.assertIn({"action": "shell", "resource": command, "effect": "ask"}, permissions)
+                self.assertEqual(opencode[command], "ask")
 
 if __name__ == "__main__":
     unittest.main()
