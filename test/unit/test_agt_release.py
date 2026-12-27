@@ -166,9 +166,9 @@ class AgtReleaseTests(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         path.chmod(0o755)
 
-    def release(self, version="0.2.0"):
+    def release(self, version="0.2.0", folder="."):
         self.state.write_text(json.dumps(self.github), encoding="utf-8")
-        run = subprocess.run([sys.executable, "-c", RUN, str(SCRIPT), version], cwd=self.checkout, env=self.env,
+        run = subprocess.run([sys.executable, "-c", RUN, str(SCRIPT), version], cwd=self.checkout / folder, env=self.env,
                              capture_output=True, text=True, check=False)
         self.github = json.loads(self.state.read_text(encoding="utf-8"))
         return run
@@ -276,7 +276,8 @@ class AgtReleaseTests(unittest.TestCase):
         git(self.checkout, "merge", "-q", "--no-ff", "-m", "Merge the release", "bump")
         git(self.checkout, "push", "-q", "origin", "main")
         self.github["release_commit"] = git(self.checkout, "rev-parse", "main")
-        self.assert_released(self.release())
+        (self.checkout / "src").mkdir()
+        self.assert_released(self.release(folder="src"))
         self.assertFalse([call for call in self.github["calls"] if call.startswith("pr")])
 
     def test_continues_after_an_annotated_tag_made_by_hand(self):

@@ -116,7 +116,7 @@ def commit_on_main(version: str) -> str | None:
     if package_version("origin/main") != version:
         return None
     line = f'^version = "{re.escape(version)}"$'
-    return git("log", "-1", "--first-parent", "--format=%H", f"-G{line}", "origin/main", "--", "Cargo.toml")
+    return git("log", "-1", "--first-parent", "--format=%H", f"-G{line}", "origin/main", "--", ":/Cargo.toml")
 
 
 def write_version(tree: Path, version: str) -> None:
