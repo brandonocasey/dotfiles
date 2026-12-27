@@ -68,7 +68,8 @@ Name every saved diff `diff-<short-hash>.diff`, so passes never overwrite each o
 
 - Working diff, commit, range, or other explicit target: the earlier worktree when the
   prompt gives one, else the current checkout. For a commit or range, when that checkout is not at the
-  pinned head, create a detached review worktree there: the agents read the files in it.
+  pinned head, create a detached review worktree there: the agents read the files in it. Where
+  worktrees are banned, save the diff and pass it with `--diff` (section 6).
 - MR/PR or branch: `worktree` in the result names a linked checkout at the head. Prefer it, so the
   local branch keeps the fixes. When it is null, use **Source checkout** in
   [remote-target.md](remote-target.md) for an MR/PR. For a branch that is checked out nowhere, run

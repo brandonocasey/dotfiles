@@ -125,10 +125,10 @@ def require_pinned_head(review: Review) -> None:
     head = git(review.worktree, "rev-parse", "HEAD")
     if head != review.head:
         base = review.setup["range"]["base"]
-        fixed = f"`{base}..HEAD`" if base else "its saved diff, with --diff"
+        with_fixes = f" (a commit or range with fixes on top: `{base}..HEAD`)" if base else ""
         raise Stop(
-            f"setup pinned {review.head}, but {review.worktree} is at {head}; run `agt review setup` again "
-            f"(a commit or range with fixes on top: {fixed}), or name a checkout of the pinned commit with --worktree"
+            f"setup pinned {review.head}, but {review.worktree} is at {head}; run `agt review setup` again{with_fixes}"
+            ", or pass --worktree with a checkout of the pinned commit, or --diff with the saved diff"
         )
 
 
@@ -183,11 +183,14 @@ def full_review(review: Review, _options: argparse.Namespace) -> str:
 
 def fix_check(review: Review, options: argparse.Namespace) -> str:
     require_pinned_head(review)
-    # agt finds the target of a run by itself. A range set up after a fix would name another target, with no findings.
     listing = ["agt", "-C", str(review.worktree), "review", "list", "--format", "text"]
     listing += ["--run", options.run, "--cycle", options.cycle]
-    if "--range" in review.setup["store"]["flags"]:
+    # agt finds the target of a run by itself. This setup can name another one, such as the range with the fixes.
+    flags = review.setup["store"]["flags"]
+    if "--range" in flags:
         listing += ["--head", "HEAD"]
+    if "--default-branch" in flags:
+        listing += ["--default-branch", flags[flags.index("--default-branch") + 1]]
     findings = output_of(listing)
     if options.run not in findings:
         warn(f"{options.run} has no finding in cycle {options.cycle}; that is right only when just a test failed")

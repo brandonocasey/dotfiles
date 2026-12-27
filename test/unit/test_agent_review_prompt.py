@@ -165,8 +165,9 @@ Repository rules: {tree}/AGENTS.md
         self.assertIn("+two", self.git("diff", pin))
 
         self.commit("three")
-        run = self.run_script("review", setup)
-        self.assertIn("with fixes on top: its saved diff, with --diff)", run.stderr, "agt takes no range without a base")
+        refusal = self.run_script("review", setup).stderr
+        self.assertIn("--diff", refusal)
+        self.assertNotIn("..HEAD", refusal, "agt takes no range without a base")
 
     def test_linked_issue(self):
         setup = self.setup_result(issues=[{"key": "APP-1", "title": "Rows vanish", "url": "https://x/APP-1"}])
@@ -193,6 +194,8 @@ Repository rules: {tree}/AGENTS.md
         commit_range = self.setup_result(store={"flags": ["--range", "a..b"]})
         self.assertIn(FINDING, self.prompt("fix-check", commit_range, *arguments))
         self.assertIn(" --head HEAD", self.log.read_text(encoding="utf-8"))
+        self.prompt("fix-check", self.setup_result(store={"flags": ["--default-branch", "feat"]}), *arguments)
+        self.assertIn(" --default-branch feat", self.log.read_text(encoding="utf-8"))
         self.env["FINDINGS"] = "Threads (0):"
         self.prompt("fix-check", commit_range, *arguments)
         self.assertIn("rv-ab12 has no finding in cycle 1", self.warnings)
