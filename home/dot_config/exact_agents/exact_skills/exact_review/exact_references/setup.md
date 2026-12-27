@@ -14,44 +14,59 @@ parallel fetches share `FETCH_HEAD`.
 
 ## 1. Pin the target
 
-- **MR/PR URL**: get metadata per [remote-target.md](remote-target.md). Pin
-  `<merge-base-sha>..<head-sha>` against the MR/PR's own target branch, never an assumed
-  default branch: GitLab `diff_refs.base_sha`; GitHub `git merge-base` of `baseRefOid`
-  and `headRefOid` after fetching both; Forgejo or Gitea `git merge-base` of the base
-  and head commits from `agt pr show <n>` (agt 0.50.1 or newer) after fetching both.
-- **Branch** (also "branch X against Y"): pin `<merge-base-sha>..<branch-sha>`, where the merge base is
-  `git merge-base <newest-default-base> <branch>`; see **Newest default base** in
-  [default-branch.md](../../shared/default-branch.md). A user-given base replaces it.
-  When an open MR/PR by the authenticated user has the branch SHA as its head, pin
-  that MR/PR instead and report it as the target, so fixes push and comments land on
-  it. Its checkout is the branch's existing worktree when it has one, so the local
-  branch keeps the fixes; otherwise **Source checkout**.
-- **Commit or range**: its own SHA or range.
-- **Other explicit target** (a range plus the working tree, a range-diff): pin it as
-  given; save a combined diff to a file in the scratch directory.
-  Name every saved diff `diff-<short-hash>.diff`, so passes never overwrite each other.
-- **No argument**: the working diff (`git diff HEAD` plus untracked files), saved to a
-  file in the scratch directory, when the tree is dirty; otherwise the current branch,
-  pinned as a branch.
+One command pins the target and reads its store target, earlier reviews, CI, and MR/PR facts. It
+posts nothing and leaves branches and files alone. It needs [agt](../../shared/agt.md) 0.52.0 or newer.
+Run it bare, never filtered, in the review worktree of an earlier pass, else in any checkout of the
+target's repository:
 
-For a commit or range target, look for an open MR/PR by the authenticated user whose
-head is the pin's end commit: `agt pr list --mine` (open ones, at most 100; match
-`head_sha`). Report each match's `url` as `writing MR/PR`. On no
-match, another host, or a failed lookup, report none and continue. Only the
-`writing-reviewer` prompt names it, so its title and description get checked; the pin,
-checkout, store target, and code review stay as they are. Later setups of the same run
-keep the first setup's value.
+```sh
+agt review setup <target> --packet-dir <scratch> --skip-reviewed
+```
 
-If the pinned diff is empty, report `empty` and stop.
+- `<target>` is the MR/PR URL, branch, commit, or range. Leave it out when the user named none: it
+  is then the work tree when that is dirty, else the current branch.
+- Drop `--skip-reviewed` when the skip check is off.
+- For a self-hosted GitLab, prefix it with `GITLAB_HOST=<host>`.
+
+Read its JSON result:
+
+- `outcome`: on `empty`, report `empty` and stop. On `skip`, report `skip` with
+  `reviews.reviews_at_head` and `reviews.runs`, and stop. This is the only skip test: never skip
+  from memory of an earlier review.
+- `range` is the pin, `<base>..<head>`. A null `head` is the work tree; also save its diff
+  (`git diff HEAD` plus untracked files) to the scratch directory.
+- `store.flags` go on every later `agt review` and `agt qa` command ([store.md](store.md)). Run those
+  commands in a checkout of the head: elsewhere they use the local branch, which can be old. Without
+  flags, it must be a checkout of the branch itself. Uncommitted work on a detached `HEAD` cannot be
+  recorded; make a branch first.
+- `target.kind` is `pull` when you named a branch whose head is the head of your own open MR/PR.
+  Report that MR/PR as the target, so fixes push and comments land on it.
+- `writing_prs`: report each as `writing MR/PR`. Only the `writing-reviewer` prompt names it, so its
+  title and description get checked. Later setups of the same run keep the first setup's value.
+- `unknown` lists each fact it could not read, with the reason. Read that fact by hand with `git`,
+  `gh`, or `glab`, or report it as unknown. Never take its empty field as "none". Leave `issues` when
+  no tracker was synced.
+
+It does not take these targets. Pin them by hand:
+
+- **Branch X against Y** (a base the user gave): `git merge-base <Y> <X>` to the head of X. Use
+  `--default-branch <Y>` as the store flag, and run `agt review status --default-branch <Y>`. The
+  target then remembers Y, so later passes can run `agt review setup <X>`.
+- **A range plus the working tree, or a range-diff**: pin it as given and save a combined diff.
+- **An MR/PR on another forge**: per [remote-target.md](remote-target.md), with the store flag
+  `--range <pin>`.
+
+Name every saved diff `diff-<short-hash>.diff`, so passes never overwrite each other.
 
 ## 2. Checkout
 
 - Working diff, commit, range, or other explicit target: the earlier worktree when the
   prompt gives one, else the current checkout.
-- MR/PR: **Source checkout** in [remote-target.md](remote-target.md). Branch: prefer
-  a suitable existing checkout (`git worktree list`). If it is unsuitable, create
-  a detached review worktree at the pinned head without disturbing that checkout.
-  If the branch is checked out nowhere, run `agt worktree create <branch> --prepare`.
+- MR/PR or branch: `worktree` in the result names a linked checkout at the head. Prefer it, so the
+  local branch keeps the fixes. When it is null, use **Source checkout** in
+  [remote-target.md](remote-target.md) for an MR/PR. For a branch that is checked out nowhere, run
+  `agt worktree create <branch> --prepare`; otherwise create a detached review worktree at the
+  pinned head without disturbing the branch's checkout.
 - Before creating a review worktree, inspect `git worktree list --porcelain` and
   the intended path. Prefer a compatible existing checkout, including a named review
   worktree from another session; discovery never depends on an earlier-pass path.
@@ -59,20 +74,6 @@ If the pinned diff is empty, report `empty` and stop.
   create another worktree when needed. Avoid extra names when safe reuse is possible.
 - In a worktree you created, with `.gitmodules`, run
   `git -C <worktree> submodule update --init --recursive`.
-- From the review worktree, per [store.md](store.md): for a GitHub, GitLab, Forgejo, or Gitea
-  MR/PR, run `agt review sync --pr <n|url>` (prefixed with `GITLAB_HOST=<host>` for a
-  self-hosted GitLab) and keep the target key it prints. Then run
-  `agt review status --head <head-sha>` with the store target: `--target <key>` for
-  that MR/PR, `--range <pinned range>` for an MR/PR on another forge, a commit or
-  range the user named, or a detached local-branch checkout; otherwise no flag,
-  also for a branch with a given base
-  (`--default-branch <base branch>` when it is not the default branch; store.md
-  **Commands**). Run it bare, never filtered. For an own GitHub,
-  GitLab, Forgejo, or Gitea MR/PR only, when the skip check is on, `reviewed` is true,
-  `unreviewed_commits` is empty, and 0 threads are open, report `skip` with the
-  `reviews_at_head` count, run IDs, and any worktree you created, and stop before checks.
-  The store is the one source for this test: never skip from memory of an earlier
-  review. Never skip another target here.
 
 ## 3. Checks
 
@@ -88,30 +89,20 @@ If the pinned diff is empty, report `empty` and stop.
 
 ## 4. MR/PR facts
 
+From the result, unless a line says otherwise:
+
 - Platform. On a host that is not GitHub, GitLab, Forgejo, or Gitea, report `mutations unsupported`.
   Forgejo and Gitea need a `tea` login for the host (`agt doctor`); report its absence as the blocker.
-- CI per **Inspect the target** and **Compare with the target branch** in
-  [ci-and-conflicts.md](ci-and-conflicts.md), without reading logs or diagnosing: each
-  failed job with its label and both job URLs, the source SHA, pending jobs as pending,
-  and mergeability.
-- Linked issue, for a GitHub, GitLab, Forgejo, or Gitea MR/PR: run `agt --offline issue list --pr <url>`. Use the
-  MR/PR URL, not a bare number: a number matches that PR in every synced tracker.
-  Add `--tracker <owner/repo>` when only a number is known. The command is read-only
-  and uses the local copy, so never run `sync` or any write. It returns no body. Report
-  each hit's key, title, and URL. For context, `agt issue show <key>` may add the
-  first few lines of the body. Report nothing and continue when `agt` or a tracker
-  is missing, or the command fails.
+- `ci.failed` and `ci.pending` list every job, required or not, for `ci.head`. Label each failed job
+  per **Compare with the target branch** in [ci-and-conflicts.md](ci-and-conflicts.md), without
+  reading logs or diagnosing. Report both job URLs, pending jobs as pending, and `pr.mergeable`.
+- `issues`: report each key, title, and URL. For context, `agt issue show <key>` may add the first few
+  lines of the body. Never sync a tracker for this.
 - Companion or linked MRs/PRs named in the request or description, as URLs.
-- Whether the authenticated user authored the MR/PR (`own: yes` or `own: no`).
-- Squash merge, as `squash: yes|no|unknown`. `yes`: `agt pr show <n>` has
-  `auto_merge_method` `squash`; GitLab `glab mr view <iid> -F json`
-  has `squash_on_merge` true; GitHub `gh repo view <owner>/<repo> --json
-  squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed` shows squash as the only
-  allowed method; or the repository rules state that MRs/PRs squash merge. `no`: GitHub
-  `squashMergeAllowed` is false, or the rules state merge commits or rebase merges.
-  `unknown`: anything else, including a local target and a Forgejo target.
-- Prior reviews of the pinned head from the step 2 `status`: `reviews_at_head`, the
-  open threads, and the run IDs. Report `prior reviews: 0` when none.
+- `pr.own`, as `own: yes` or `own: no`.
+- `pr.squash`, as `squash: yes|no|unknown`. On `unknown`, a repository rule that names the merge
+  method decides it.
+- `reviews`: `reviews_at_head`, `open_threads`, and `runs`. Report `prior reviews: 0` when none.
 
 ## 5. Risk tier
 
@@ -127,24 +118,23 @@ is unclear, choose the higher tier.
   globs changed, in under 400 changed lines.
 - `medium`: everything else.
 
-Also report the changed-line count from the pinned diff.
+Also report the changed-line count (`changed.lines`).
 
 A REVIEW.md at the root or in a changed directory may list `High risk:`, `Low risk:`,
 and `Skip:` path globs, and what counts as broken in that code.
 
 ## 6. Reviewer prompts
 
-First save the packet: one file with the pinned diff, the whole changed functions, and
-the rule files. It needs [agt](../../shared/agt.md) 0.51.0 or newer. Run it in the review
-worktree, and never read the file yourself:
+The packet holds the pinned diff, the whole changed functions, and the rule files. Its path is
+`packet.path` in the result; never read the file yourself. For a pin made by hand, and for the delta
+of a fix check, make one in the review worktree:
 
 ```sh
 agt review packet <pinned range> --output <scratch>/packet-<short-hash>.md
 ```
 
-Leave the range out for a working diff. For a single commit, pass `<sha>^..<sha>`. Make a new packet for every pass with a new pin,
-fix checks included. For another explicit target, or when the command fails, drop the
-`Packet` line from the prompts; report a failure in one line.
+For another explicit target, or when the packet is missing, drop the `Packet` line from the prompts;
+report a failure in one line. `rules` in the result fills `Repository rules`, as paths in the worktree.
 
 Fill this template. Fill the fields and add nothing else: no summary of the change,
 focus areas, or earlier findings. `<target>` is the user's target verbatim, followed by

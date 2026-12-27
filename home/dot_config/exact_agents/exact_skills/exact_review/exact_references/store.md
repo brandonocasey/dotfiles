@@ -7,12 +7,13 @@ and output field. This file names what the review skill uses.
 
 ## Availability
 
-These rules need `agt` 0.51.0 or newer. JSON output cuts comment and evidence text; add `--full` when you need it whole. Follow [agt.md](../../shared/agt.md).
+These rules need `agt` 0.52.0 or newer. JSON output cuts comment and evidence text; add `--full` when you need it whole. Follow [agt.md](../../shared/agt.md).
 
 ## Commands
 
-Setup runs `sync` and `status`; later steps run the rest. Reviewers never run
-`agt review`. Run every store command from the review worktree, `sync` included.
+Setup runs `agt review setup` ([setup.md](setup.md)), which also syncs and reads the status; later
+steps run the rest. Reviewers never run `agt review`. Run every later store command from the review
+worktree.
 Run it bare: never pipe its output through `head`, `tail`, `rg`, or `jq`; the output
 is one short JSON line, and a filter hides IDs and errors. Errors start with
 `agt: error:` and name the valid run, pass, or reviewer IDs. Chain store
@@ -20,31 +21,27 @@ commands whose output you do not need with `&&` in one call. Pass IDs are
 `c<cycle>p<n>`: `c1p0` is the first full review, `c1p1` its first fix check, `c2p0`
 the second cycle's full review.
 
-Pick the store target once per review:
+Setup picks the store target once per review and prints it as `store.flags`:
 
-- GitHub, GitLab, Forgejo, or Gitea MR/PR: after checkout, setup runs `agt review sync --pr <n|url>`,
-  which imports the MR/PR's threads and records and prints the target key (`gh-<n>`,
-  `gl-<iid>`, or `fg-<n>`). Setup reports the key. For a self-hosted GitLab, prefix every
+- GitHub, GitLab, Forgejo, or Gitea MR/PR: `--target <key>` (`gh-<n>`, `gl-<iid>`, or `fg-<n>`), plus
+  `--default-branch <base>` for a stacked one. For a self-hosted GitLab, prefix every
   `agt review` command with `GITLAB_HOST=<host>`. Runs that ended before the target
   got its MR/PR do not count for it.
 - MR/PR on any other forge (unknown hosts): `--range <pinned range>`, read-only:
   no `sync`, no `publish`, no skip check.
-- Commit or range the user named, or work on the default branch itself (its fixes go
-  on a fix branch, [fix.md](fix.md)): `--range <from>..<to>` (or `--range <sha>`). It
-  pins those commits: never amend, squash, or rebase them; add fix commits on top.
-- Local branch reviewed from a detached checkout: `--range <pinned range>` throughout
-  the run. Keep this target if repairs later attach the checkout to a fix branch.
-- A branch, also with a user-given base ("branch X against Y"), and anything else,
-  including an end-point review of the session's own work (`<review_from>..HEAD` plus
-  uncommitted work, [when-to-run.md](when-to-run.md)): no target flag, so the branch
-  target records it, uncommitted work included. When the base branch Y is not the
+- Commit, range, or the default branch itself (its fixes go on a fix branch, [fix.md](fix.md)):
+  `--range`. It pins those commits: never amend, squash, or rebase them; add fix commits on top. A
+  local branch reviewed from a detached checkout gets it too. Keep it if repairs later attach the
+  checkout to a fix branch.
+- Any other branch, the work tree, and an end-point review of the session's own work
+  (`<review_from>..HEAD` plus uncommitted work, [when-to-run.md](when-to-run.md)): no flag, so the
+  branch target records it, uncommitted work included. For "branch X against Y", where Y is not the
   default branch, add `--default-branch Y` to every store command of the review.
 
-Pass the target flag (`--target <key>` or `--range <range>`) to `pass start`, `status`,
-`list --open`, `sync`, and `publish`. A command that names a run (`--run`, or a
-finding ID of a local run) finds a range or MR/PR target itself; a branch target is
-always the checked-out branch's. Threads imported from an MR/PR (IDs whose run is not
-in this store) still need `--target <key>`.
+Pass these flags to `pass start`, `status`, `list --open`, `sync`, and `publish`. A command that
+names a run (`--run`, or a finding ID of a local run) finds a range or MR/PR target itself; a branch
+target is always the checked-out branch's. Threads imported from an MR/PR (IDs whose run is not in
+this store) still need `--target <key>`.
 
 | When | Command |
 |---|---|

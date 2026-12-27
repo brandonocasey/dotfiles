@@ -14,6 +14,7 @@ Global flags: `-C <dir>` (like `git -C`), `--offline`, `--pick <path>` (print on
 | Record findings, threads, replies, resolutions | `agt review` (`run start/end`, `pass start/end/abort`, `finding kill`, `comment`, `reply`, `resolve`, `list`, `show`, `status`, `edit`, `delete`, `approve`, `publish`, `sync`) |
 | What is reviewed at this head, after fixes or rebases | `agt review status` |
 | One file with a change's diff, whole changed functions, and rule files | `agt review packet [<range>] --output <file>` (0.51.0 or newer) |
+| Everything a review of a PR/MR, branch, commit, range, or the work tree needs to start | `agt review setup [<target>]` (0.52.0 or newer) |
 | Record what was tested, where, outcome, bugs found | `agt qa` (`run`, `check`, `finding`, `comment`, `reply`, `list`, `show`, `status`, `resolve`, `approve`, `publish`, `sync`) |
 | Review and QA state of a PR/MR, worktree, or every open one | `agt status` (`--all`) |
 | Durable task records | `agt task` (`create`, `list`, `show`, `edit`, `delete`) |
