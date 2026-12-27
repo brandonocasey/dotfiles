@@ -186,6 +186,29 @@ class ConfigTests(EditGuardTestCase):
                                  "new_string": "import pytest  # noqa"}, "# noqa")
 
 
+class SubagentTests(EditGuardTestCase):
+    def test_subagent_edit_is_refused_instead_of_asked(self):
+        # The user may not look at a sub-agent's prompt for hours, and the sub-agent waits for the answer.
+        code = self.file("a.py", "x = f(1)\n")
+        config = self.file("ruff.toml", "line-length = 88\n")
+        for tool_input, hint in (
+            ({"file_path": str(code), "old_string": "x = f(1)", "new_string": "x = f(1)  # noqa"}, "# noqa"),
+            ({"file_path": str(config), "old_string": "88", "new_string": "200"}, "(ruff.toml)"),
+        ):
+            with self.subTest(hint=hint):
+                result = self.run_hook("Edit", tool_input, agent_id="a1b2c3")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                output = json.loads(result.stdout)["hookSpecificOutput"]
+                self.assertEqual(output["permissionDecision"], "deny")
+                self.assertIn(hint, output["permissionDecisionReason"])
+                self.assertIn("so the main session can ask the user", output["permissionDecisionReason"])
+
+    def test_ordinary_subagent_edit_passes(self):
+        path = self.file("a.py", "x = f(1)\n")
+        result = self.run_hook("Edit", {"file_path": str(path), "old_string": "f(1)", "new_string": "f(2)"}, agent_id="a1b2c3")
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+
 class LargeFileTests(EditGuardTestCase):
     def test_one_line_edit_of_a_large_generated_file_is_fast(self):
         # The hook has 5 s before Claude Code stops waiting and lets the edit through.

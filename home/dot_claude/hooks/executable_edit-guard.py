@@ -10,6 +10,9 @@ The user decides (permissionDecision "ask") when an edit
 Every other edit passes with no output. The guard compares the file before and
 after the edit, so a line that keeps its existing suppression does not ask.
 
+A sub-agent's edit is refused ("deny") instead: its prompt can wait unseen for
+hours. The main session asks the user after the sub-agent reports.
+
 Exit 0 always; the decision is the JSON on stdout.
 """
 
@@ -179,6 +182,14 @@ def reasons(path: str, old: str, new: str) -> list[str]:
     return found
 
 
+def verdict(subagent: bool) -> tuple[str, str]:
+    """The permission decision on an edit that weakens a check, and the advice that ends its reason."""
+    if subagent:
+        return "deny", ("Do it another way. If that is impossible, leave it out and list it in your report, "
+                        "so the main session can ask the user.")
+    return "ask", "Allow it only if you asked for this change."
+
+
 def main() -> int:
     try:
         data = json.load(sys.stdin)
@@ -205,11 +216,11 @@ def main() -> int:
     found = reasons(path, old, new)
     if not found:
         return 0
+    decision, advice = verdict(subagent=bool(data.get("agent_id")))
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
-        "permissionDecision": "ask",
-        "permissionDecisionReason": f"edit-guard: this {tool} " + " and ".join(found)
-        + ". Allow it only if you asked for this change.",
+        "permissionDecision": decision,
+        "permissionDecisionReason": f"edit-guard: this {tool} " + " and ".join(found) + f". {advice}",
     }}))
     return 0
 
