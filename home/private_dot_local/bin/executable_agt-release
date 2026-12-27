@@ -11,8 +11,7 @@ Each step first checks what is already done. A second run continues where the fi
 found no machine for is restarted. Any other failure stops the release. If main needs a fix to pass its checks, tag the
 fixed commit by hand. This script only tags the commit that set the version.
 
-Claude Code, Codex, and opencode ask the user before an agent runs this. Run it in the background: it can take an
-hour.
+An agent MUST NOT run this without the user's approval. Run it in the background: it can take an hour.
 """
 
 from __future__ import annotations
