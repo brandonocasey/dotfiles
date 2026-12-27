@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import subprocess
 import sys
@@ -136,6 +137,12 @@ def short_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:HASH_LENGTH]
 
 
+def unused_results_file(folder: Path, prompt: str) -> Path:
+    """Two retests can have the same prompt, so the second one gets another number."""
+    files = (folder / f"results-{short_hash(prompt)}-{number}.json" for number in itertools.count(1))
+    return next(file for file in files if not file.exists())
+
+
 def fill(opening: str, fields: Sequence[Field]) -> str:
     """The opening line, then one line per field that has a value."""
     return "\n".join([opening, *(f"{label}: {value}" for label, value in fields if value)]) + "\n"
@@ -242,7 +249,7 @@ def tester_prompt(review: Review, options: argparse.Namespace, pin: str, scope: 
             ("Repository rules", review.rules(TESTER_RULES)),
         ],
     )
-    return f"{prompt}Results: {review.folder / f'results-{short_hash(prompt)}.json'}\n"
+    return f"{prompt}Results: {unused_results_file(review.folder, prompt)}\n"
 
 
 def first_test(review: Review, options: argparse.Namespace) -> str:

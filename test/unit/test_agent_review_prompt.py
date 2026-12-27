@@ -138,11 +138,16 @@ Repository rules: {tree}/AGENTS.md
                 self.assertEqual(got.split("Results: ")[0], expected)
 
     def test_each_tester_prompt_names_its_own_results_file(self):
-        setup, tests = self.setup_result(), ["--risk", "low", "--expected"]
-        names = [self.prompt("test", setup, *tests, expected).split("\nResults: ")[1] for expected in ("x", "x", "y")]
-        self.assertRegex(names[0], rf"^{self.scratch}/results-[0-9a-f]{{12}}\.json\n$")
-        self.assertEqual(names[0], names[1])
-        self.assertNotEqual(names[0], names[2])
+        setup = self.setup_result()
+
+        def results_file(expected):
+            return self.prompt("test", setup, "--risk", "low", "--expected", expected).split("\nResults: ")[1]
+
+        first = results_file("x")
+        self.assertRegex(first, rf"^{self.scratch}/results-[0-9a-f]{{12}}-1\.json\n$")
+        self.assertNotEqual(results_file("y"), first)
+        Path(first.strip()).touch()
+        self.assertEqual(results_file("x"), first.replace("-1.json", "-2.json"))
 
     def test_names_other_targets(self):
         cases = [
