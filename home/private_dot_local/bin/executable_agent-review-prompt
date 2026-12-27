@@ -30,6 +30,8 @@ START_LINE = "Follow the prompt in {}"
 TESTER_RULES = {"AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md"}
 REVIEWER_RULES = TESTER_RULES | {"REVIEW.md"}
 ISSUE_BODY_LINES = 5
+# Git's tree without files, which stands in for the missing parent of a repository's first commit.
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 FIX_CHECK = """
 This is a fix check of {since}..{head}. The findings of this cycle follow, each with its applied fix, or with the \
 reason it was killed.
@@ -61,7 +63,7 @@ class Review:
 
     @property
     def base(self) -> str:
-        return self.setup["range"]["base"]
+        return self.setup["range"]["base"] or EMPTY_TREE
 
     @property
     def head(self) -> str:
@@ -122,7 +124,12 @@ def require_pinned_head(review: Review) -> None:
         return
     head = git(review.worktree, "rev-parse", "HEAD")
     if head != review.head:
-        raise Stop(f"setup pinned {review.head}, but {review.worktree} is at {head}; run `agt review setup` again")
+        base = review.setup["range"]["base"]
+        fixed = f"`{base}..HEAD`" if base else "its saved diff, with --diff"
+        raise Stop(
+            f"setup pinned {review.head}, but {review.worktree} is at {head}; run `agt review setup` again "
+            f"(a commit or range with fixes on top: {fixed}), or name a checkout of the pinned commit with --worktree"
+        )
 
 
 def fill(opening: str, fields: Sequence[Field]) -> str:
@@ -163,8 +170,10 @@ def whole_pin(review: Review) -> str:
 
 
 def whole_packet(review: Review) -> str | None:
+    """The packet of setup, unless a saved diff adds to the range that the packet holds."""
     packet = review.setup["packet"]
-    return packet["path"] if packet and not review.diff else None
+    lacks_changes = review.diff and review.head
+    return packet["path"] if packet and not lacks_changes else None
 
 
 def full_review(review: Review, _options: argparse.Namespace) -> str:
@@ -174,10 +183,10 @@ def full_review(review: Review, _options: argparse.Namespace) -> str:
 
 def fix_check(review: Review, options: argparse.Namespace) -> str:
     require_pinned_head(review)
-    flags = review.setup["store"]["flags"]
-    listing = ["agt", "-C", str(review.worktree), "review", "list", *flags, "--format", "text"]
+    # agt finds the target of a run by itself. A range set up after a fix would name another target, with no findings.
+    listing = ["agt", "-C", str(review.worktree), "review", "list", "--format", "text"]
     listing += ["--run", options.run, "--cycle", options.cycle]
-    if "--range" in flags:
+    if "--range" in review.setup["store"]["flags"]:
         listing += ["--head", "HEAD"]
     findings = output_of(listing)
     if options.run not in findings:

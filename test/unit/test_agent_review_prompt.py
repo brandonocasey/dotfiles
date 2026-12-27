@@ -11,10 +11,12 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "home/private_dot_local/bin/executable_agent-review-prompt"
 URL = "https://github.com/acme/app/pull/7"
 FINDING = "- rv-ab12.c1p0.r1.f1 [bug/medium] src/a.py:3: Loses the last row."
+# Like agt, it finds a run by its ID, but only looks in the target that a flag names.
 FAKE_AGT = """#!/bin/sh
 printf '%s\\n' "$*" >> "$AGT_LOG"
 case "$*" in
   *"issue show"*) [ -z "$ISSUE_BODY" ] && { echo 'no such issue' >&2; exit 6; }; printf '%b' "$ISSUE_BODY" ;;
+  *"review list"*--target* | *"review list"*--range*) echo 'Threads (0):' ;;
   *"review list"*) printf '%s\\n' "$FINDINGS" ;;
 esac
 """
@@ -155,6 +157,17 @@ Repository rules: {tree}/AGENTS.md
         test = self.prompt("test", setup, "--risk", "low", "--expected", "x", "--skip-cases", "text only")
         self.assertIn("\nChecks: none documented; choose relevant ones\nCases: skipped: text only\n", test)
 
+    def test_first_commit_of_a_repository(self):
+        setup = self.setup_result(range={"base": None, "head": self.head})
+        got = self.prompt("review", setup)
+        pin = got.split("(pinned ")[1].split(")")[0]
+        self.assertTrue(pin.endswith(f"..{self.head}"), pin)
+        self.assertIn("+two", self.git("diff", pin))
+
+        self.commit("three")
+        run = self.run_script("review", setup)
+        self.assertIn("with fixes on top: its saved diff, with --diff)", run.stderr, "agt takes no range without a base")
+
     def test_linked_issue(self):
         setup = self.setup_result(issues=[{"key": "APP-1", "title": "Rows vanish", "url": "https://x/APP-1"}])
         self.env["ISSUE_BODY"] = "one\\n\\ntwo\\nthree\\nfour\\nfive\\nsix\\n"
@@ -173,14 +186,16 @@ Repository rules: {tree}/AGENTS.md
         self.assertIn(f"\n\n{FINDING}\n\nMark each surviving finding", got)
         self.assertEqual(self.warnings, "")
         listing, packing = self.log.read_text(encoding="utf-8").splitlines()
-        self.assertIn("review list --target gh-7 --format text --run rv-ab12 --cycle 1", listing)
+        self.assertIn(" --cycle 1", listing)
         self.assertNotIn("--head", listing)
         self.assertTrue(packing.endswith(f"review packet {self.base}..{self.head} --output {packet}"), packing)
 
+        commit_range = self.setup_result(store={"flags": ["--range", "a..b"]})
+        self.assertIn(FINDING, self.prompt("fix-check", commit_range, *arguments))
+        self.assertIn(" --head HEAD", self.log.read_text(encoding="utf-8"))
         self.env["FINDINGS"] = "Threads (0):"
-        self.prompt("fix-check", self.setup_result(store={"flags": ["--range", "a..b"]}), *arguments)
+        self.prompt("fix-check", commit_range, *arguments)
         self.assertIn("rv-ab12 has no finding in cycle 1", self.warnings)
-        self.assertIn("--cycle 1 --head HEAD", self.log.read_text(encoding="utf-8"))
 
     def test_retest_covers_what_changed(self):
         arguments = ["--risk", "low", "--expected", "x", "--since"]
@@ -206,7 +221,9 @@ Repository rules: {tree}/AGENTS.md
         diff.touch()
         got = self.prompt("review", setup, "--diff", str(diff))
         self.assertTrue(got.startswith(f"Review the uncommitted work (pinned {diff}) for"), got)
-        self.assertNotIn("Packet", got)
+        self.assertIn("\nPacket: /scratch/packet.md\n", got)
+        self.assertNotIn("Packet", self.prompt("review", self.setup_result(), "--diff", str(diff)),
+                         "the packet of a range lacks the uncommitted work that the diff adds")
         old = self.scratch / "diff-1.diff"
         got = self.prompt("retest", setup, "--diff", str(diff), "--risk", "low", "--expected", "x", "--since", str(old))
         self.assertIn(f"\nScope: changed code only: {old} to {diff}\n", got)
@@ -224,7 +241,9 @@ Repository rules: {tree}/AGENTS.md
         fix_check = ["--run", "r", "--cycle", "1", "--since", self.base]
         for arguments in (["review"], ["writing", "--scope", "all"], ["test", *tests], ["fix-check", *fix_check]):
             with self.subTest(arguments[0]):
-                self.assertIn("run `agt review setup` again", self.refusal(arguments[0], old, *arguments[1:]))
+                reason = self.refusal(arguments[0], old, *arguments[1:])
+                self.assertIn("run `agt review setup` again", reason)
+                self.assertIn(f"`{self.base}..HEAD`", reason)
 
 
 if __name__ == "__main__":

@@ -24,7 +24,9 @@ agt review setup <target> --packet-dir <scratch> --skip-reviewed | tee <scratch>
 ```
 
 - `<target>` is the MR/PR URL, branch, commit, or range. Leave it out when the user named none: it
-  is then the work tree when that is dirty, else the current branch.
+  is then the work tree when that is dirty, else the current branch. Once a commit or range has fix
+  commits on top, it is `<pinned base>..HEAD`, so the pin and the packet hold the fixes. A repository's
+  first commit has no base: save the whole diff and pass it with `--diff` (section 6).
 - Drop `--skip-reviewed` when the skip check is off.
 - For a self-hosted GitLab, prefix it with `GITLAB_HOST=<host>`.
 
@@ -35,7 +37,8 @@ Read its JSON result:
   from memory of an earlier review.
 - `range` is the pin, `<base>..<head>`. A null `head` is the work tree; also save its diff
   (`git diff HEAD` plus untracked files) to the scratch directory, for `--diff` in section 6.
-- `store.flags` go on every later `agt review` and `agt qa` command ([store.md](store.md)). Run those
+- `store.flags` go on every later `agt review` and `agt qa` command ([store.md](store.md)). Later setups of the same run
+  keep the first setup's flags. Run those
   commands in a checkout of the head: elsewhere they use the local branch, which can be old. Without
   flags, it must be a checkout of the branch itself. Uncommitted work on a detached `HEAD` cannot be
   recorded; make a branch first.
@@ -64,7 +67,8 @@ Name every saved diff `diff-<short-hash>.diff`, so passes never overwrite each o
 ## 2. Checkout
 
 - Working diff, commit, range, or other explicit target: the earlier worktree when the
-  prompt gives one, else the current checkout.
+  prompt gives one, else the current checkout. For a commit or range, when that checkout is not at the
+  pinned head, create a detached review worktree there: the agents read the files in it.
 - MR/PR or branch: `worktree` in the result names a linked checkout at the head. Prefer it, so the
   local branch keeps the fixes. When it is null, use **Source checkout** in
   [remote-target.md](remote-target.md) for an MR/PR. For a branch that is checked out nowhere, run
@@ -139,8 +143,8 @@ agent-review-prompt writing <scratch>/setup.json --scope claims
 - `--worktree <dir>`: the checkout the agents work in, when `worktree` in the result is null or you use another one.
 - `--scope claims` when the review fixes ([loop.md](loop.md)); otherwise `--scope all`.
 - `--squash yes` or `no`: when `pr.squash` is `unknown` and a repository rule decides it.
-- `--target '<the user's words>'`: for a pin made by hand. `--diff <path>`: for a saved diff, which replaces the range
-  and the packet.
+- `--target '<the user's words>'`: for a pin made by hand. `--diff <path>`: for a saved diff, which replaces the range.
+  The prompt then names the packet only for uncommitted work alone; any other packet lacks a part of the diff.
 - The tester's prompt: [testing.md](testing.md) **Tester prompt**. A fix check's: loop.md step 2.
 
 It stops when the worktree is not at the pinned head: run setup again. The packet it names holds the pinned diff, the
