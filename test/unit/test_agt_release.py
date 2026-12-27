@@ -20,9 +20,10 @@ module.POLL_SECONDS = 0
 module.RUN_MINUTES = module.MERGE_MINUTES = 2
 sys.exit(module.main(sys.argv[2:]))
 """
-# Runs of a workflow end as listed in state["runs"][workflow], one entry per attempt. The first look at an attempt
-# shows it unfinished, and the first look after a restart still shows the old one. A pull request merges when its checks
-# passed and its auto-merge is on.
+# Runs end as listed in state["runs"], by workflow and event, one entry per attempt. The first look at an attempt shows
+# it unfinished, and the first look after a restart still shows the old one. With "restarted_elsewhere", something else
+# restarts the first failed run right after the look that shows its failure. A pull request merges when its checks passed
+# and its auto-merge is on.
 FAKE_GH = f'#!{sys.executable} -SE\n' + '''
 import json, os, subprocess, sys
 path, words = os.environ["FAKE_GITHUB"], sys.argv[1:]
@@ -68,18 +69,20 @@ elif line.startswith("run list"):
         answer = [{"databaseId": name, "attempt": attempt, "status": "completed" if done else "queued",
                    "conclusion": "success" if result == "success" else "failure" if done else "", "url": "https://runs/" + name}]
         state["passed"] = state["passed"] or (name == "ci.yml pull_request" and result == "success")
+        if state["restarted_elsewhere"] and done and not old and result != "success":
+            state["restarted_elsewhere"], run["attempt"], run["looks"] = False, attempt + 1, -1
 elif line.startswith("api repos/"):
-    name = words[1].split("/runs/")[1].split("/jobs")[0]
-    kind = state["runs"][name][state["seen"][name]["attempt"] - 1]
+    name, _, attempt = words[1].split("/runs/")[1].split("/jobs")[0].partition("/attempts/")
+    kind = state["runs"][name][int(attempt or state["seen"][name]["attempt"]) - 1]
     lost = {"name": "mac", "conclusion": "cancelled", "runner_id": 0, "steps": []}
     broken = {"name": "test", "conclusion": "failure", "runner_id": 7, "steps": [{}]}
     skipped = {"name": "release", "conclusion": "skipped", "runner_id": None, "steps": []}
     answer = {"jobs": [skipped] + {"lost": [lost], "broken": [broken], "both": [lost, broken]}[kind]}
 elif line.startswith("run rerun"):
     run = state["seen"][words[2]]
+    if run["looks"] < 0:
+        save(); sys.exit("This workflow is already running")
     run["attempt"], run["looks"] = run["attempt"] + 1, -1
-    if state["restarted_elsewhere"]:
-        state["restarted_elsewhere"] = False; save(); sys.exit("This workflow is already running")
 elif line.startswith("run view"):
     answer = {"status": "queued"}
 elif line.startswith("release view"):

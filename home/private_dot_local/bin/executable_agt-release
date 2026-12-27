@@ -8,7 +8,8 @@
 5. Sets the pin in the dotfiles source and leaves it uncommitted.
 
 Every step first looks at what is already done, so a second run continues where the first one stopped. A job that
-GitHub found no machine for is restarted. Any other failure stops the release.
+GitHub found no machine for is restarted. Any other failure stops the release. When main needs a fix before its checks
+can pass, tag the fixed commit by hand: this script only tags the commit that set the version.
 
 The settings of Claude Code and Codex ask the user before an agent runs this. Run it in the background: it can take
 an hour.
@@ -201,7 +202,7 @@ def wait_for_run(workflow: str, commit: str, event: str) -> None:
         run = poll(f"{workflow} on {commit[:7]}", RUN_MINUTES, finished)
         if run["conclusion"] == "success":
             return
-        path = f"repos/{REPOSITORY}/actions/runs/{run['databaseId']}/jobs?per_page=100"
+        path = f"repos/{REPOSITORY}/actions/runs/{run['databaseId']}/attempts/{run['attempt']}/jobs?per_page=100"
         jobs = json.loads(output_of("gh", "api", path))["jobs"]
         failed = [job for job in jobs if job["conclusion"] not in ("success", "skipped")]
         if not restarts_left or not failed or not all(never_started(job) for job in failed):
