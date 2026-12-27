@@ -135,7 +135,14 @@ Repository rules: {tree}/AGENTS.md
             with self.subTest(arguments=arguments):
                 setup = self.setup_result()
                 got = self.prompt(arguments[0], setup, *arguments[1:], text="1. Keeps rows.\n2. Says so.\n")
-                self.assertEqual(got, expected)
+                self.assertEqual(got.split("Results: ")[0], expected)
+
+    def test_each_tester_prompt_names_its_own_results_file(self):
+        setup, tests = self.setup_result(), ["--risk", "low", "--expected"]
+        names = [self.prompt("test", setup, *tests, expected).split("\nResults: ")[1] for expected in ("x", "x", "y")]
+        self.assertRegex(names[0], rf"^{self.scratch}/results-[0-9a-f]{{12}}\.json\n$")
+        self.assertEqual(names[0], names[1])
+        self.assertNotEqual(names[0], names[2])
 
     def test_names_other_targets(self):
         cases = [

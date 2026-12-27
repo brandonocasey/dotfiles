@@ -47,11 +47,12 @@ When resuming from a `session-resume` record, apply `session-resume`'s reuse rul
    in that turn too, unless [loop.md](loop.md)'s **Writing skip test** holds. When no tester runs, start the reviewers first and run the
    inline checks while they work. Never pass test results to reviewers.
 2. **Verify.** Re-verify each failure as [delegation.md](delegation.md) re-verifies
-   findings: read the cited log lines or evidence and the code they point to. Mark
-   a failure the change did not cause as `pre-existing`. Re-verify a review finding
+   findings: read the cited log lines or evidence and the code they point to. Correct the
+   tester's results file where a result is wrong. A failure the change did not cause gets
+   the outcome `pre-existing`. Re-verify a review finding
    that hinges on a test only after the tester's results are recorded;
    [delegation.md](delegation.md) then says when a fresh tester runs that check.
-3. **Record.** Record the results (**Record**), with `pre-existing` in the check note.
+3. **Record.** Record the results (**Record**).
 4. **Fix.** Make no fix until the tester, the code reviewers, and the
    `writing-reviewer` of the pass have returned and the pass's findings are recorded
    (`pass end`, [store.md](store.md)): they read the same worktree, and findings
@@ -69,7 +70,8 @@ When resuming from a `session-resume` record, apply `session-resume`'s reuse rul
 
 If a tester stalls or returns nothing, start one fresh tester. If that fails too,
 or no sub-agent is available, run [tester-steps.md](tester-steps.md) inline and report the tests as
-not independent.
+not independent. If a tester's report comes without a valid results file, write the file from
+the report.
 
 After review fixes, retest before each fix check; the second cycle's retest starts
 with its full review ([loop.md](loop.md)). Feed test failures into the same verification
@@ -94,25 +96,38 @@ EOF
 - `--skip-cases '<reason>'`: the tester runs no manual and UX cases.
 - For a working-diff target, `--diff <new diff>`, and for its retest `--since <old diff>`.
 
-The `tester` role and tester-steps.md own the read-only limits, server and browser cleanup, the `agt qa`/`agt review`
-ban, and the return format, so never restate them in `--expected`.
+The prompt names the file for the results. The `tester` role and tester-steps.md own the read-only limits, server and
+browser cleanup, the `agt qa`/`agt review` ban, and the return format, so never restate them in `--expected`.
 
 ## Record
 
-Record each tester pass in the QA store, with the same store target flag as the
-review (`--target <key>` or `--range <range>`; [store.md](store.md)):
+A tester returns the path of its results file and a report of it. [tester-steps.md](tester-steps.md)
+**Return format** owns the format. Write results of your own in that format too. On an own MR/PR,
+the names and the environment of the checks get posted: read them first.
 
-1. `agt qa run start --model <model> --effort <effort> --harness <harness> [--implementer <model>] --round <n>`
-   (with the tester's `--model`, `--effort`, and `--harness` — always pass `--model`
-   or agt errors — and `--round` 1 for the first test, plus one per retest). The
-   implementer is the review's `--implementer` value in every round, omitted when
-   the review omits it ([store.md](store.md)). Keep the `run` field of the printed JSON.
-2. One `agt qa check --run <run> --name <name> --outcome <outcome> --kind <kind>`
-   per returned check or case, with `--command` or `--steps -`, `--evidence` per
-   path, `--env key=value` per fact, and `--note` for blocked or skipped reasons.
-   Record a `question` case as `skipped` and a `flaky` case as `fail`, with the word in `--note`.
-   A retest reuses the earlier name, so its result replaces the old one.
-3. One `agt qa comment --check <check-id> --type bug --severity <high|medium|low>
+1. Record the file as one QA run, with the review's store flag (`--target <key>`,
+   `--range <range>`, or `--default-branch <ref>`; [store.md](store.md)). Without a review,
+   leave the flag out: the target is then the current branch.
+
+   ```sh
+   agent-test-results record <results.json> --target <key> --round <n> \
+     --model <model> --effort <effort> --harness <harness> --implementer <model> \
+     --tokens <n> --duration-ms <n> --tool-uses <n>
+   ```
+
+   - `--round`: 1 for the first test, plus one per retest.
+   - `--model`, `--effort`, `--harness`: of the agent that ran the tests.
+   - `--implementer`: the review's value in every round, omitted when the review omits it
+     ([store.md](store.md)).
+   - `--tokens`, `--duration-ms`, `--tool-uses`: what the harness reports for the tester,
+     omitted when it reports none.
+   - `-C <dir>`: the checkout, when you are not in it. `-` in place of the file reads stdin.
+
+   It records a `question` as `skipped`, and a `flaky` or `pre-existing` check as `fail`, with
+   the word in the note. It prints the ID of each check that did not pass, and ends the run.
+   A check replaces an earlier one with the same name. When it stops halfway, fix the cause
+   and run it again.
+2. One `agt qa comment --check <check-id> --type bug --severity <high|medium|low>
    --body <text>` per verified failure the change caused, posted as a review comment: add
    `--path <file> --line <n>` (and `--commit <tested-sha>`) when the failure points to
    a line, and put the possible fix in the body, as a suggestion block when it is a
@@ -126,19 +141,17 @@ review (`--target <key>` or `--range <range>`; [store.md](store.md)):
    File a `pre-existing` failure as `--type comment` with a body that starts
    `Pre-existing bug (<severity>):`, so it never blocks approval. The tester's
    identity comes from the check's run.
-4. A retest that still fails, or a tester note on an open QA thread (another possible
+3. A retest that still fails, or a tester note on an open QA thread (another possible
    fix, a narrower cause), goes on that thread: `agt qa reply <thread-id> --body <text>`
    with the tester's `--model`, `--effort`, and `--harness`. Without them the reply
    posts as the user.
-5. `agt qa run end --run <run>`, with `--usage -` when the harness reports usage.
-   An ended run accepts no more checks, so record everything first.
-6. After stage 5 commits the fixes, resolve each QA thread whose check passed a
+4. After stage 5 commits the fixes, resolve each QA thread whose check passed a
    retest: `agt review resolve <thread-id> --fixed <fix-sha>` with the main
    session's `--model`, `--effort`, and `--harness`. A failed retest of a committed
    fix: `agt review resolve <thread-id> --not-fixed "<reason>"` with the tester's
    flags. A working-diff target has no fix commit: leave its threads open and report
    them as fixed in the working tree.
-7. **Approve.** After the last retest of the run's final head, run `agt qa status`;
+5. **Approve.** After the last retest of the run's final head, run `agt qa status`;
    when `approvable` is true, run `agt qa approve` with the same target flag. It
    records the approval for the summary headline (`🧪 QA approved`) and sends no host
    approval. It refuses a dirty tree, a failing, blocked, or stale check, and an open
@@ -148,10 +161,9 @@ review (`--target <key>` or `--range <range>`; [store.md](store.md)):
 On an own MR/PR, the review's `agt review publish` ([loop.md](loop.md)) posts the QA
 comments, replies, and resolves with the review's, signed `🧪 agt QA · <check> · <model>`.
 
-`agt qa check` has no `--head`: on a `--range <from>..<to>` or `--range <sha>` target
-it stamps every check at `<to>` or `<sha>`, even after fix commits. Keep the same
-target, and add `--env head=<tested-sha>` to each retest check, or
-`--env head=<last-tested-sha>+uncommitted` for a retest of uncommitted fixes.
+On a `--range` target, agt stamps every check at the end of the range, even after fix
+commits. Keep the same target: the script adds the tested commit to each check as the
+environment fact `head`, with `+uncommitted` for uncommitted fixes.
 
 Report the outcomes from `agt qa list`, not from memory.
 

@@ -132,6 +132,10 @@ def require_pinned_head(review: Review) -> None:
         )
 
 
+def short_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:HASH_LENGTH]
+
+
 def fill(opening: str, fields: Sequence[Field]) -> str:
     """The opening line, then one line per field that has a value."""
     return "\n".join([opening, *(f"{label}: {value}" for label, value in fields if value)]) + "\n"
@@ -225,7 +229,7 @@ def tester_prompt(review: Review, options: argparse.Namespace, pin: str, scope: 
     expected = sys.stdin.read() if options.expected == "-" else options.expected
     if not expected.strip():
         raise Stop("--expected is empty; take the expected results from the request or the plan, never from the diff")
-    return fill(
+    prompt = fill(
         f"Test {review.target} (pinned {pin}).",
         [
             ("Worktree", review.worktree),
@@ -238,6 +242,7 @@ def tester_prompt(review: Review, options: argparse.Namespace, pin: str, scope: 
             ("Repository rules", review.rules(TESTER_RULES)),
         ],
     )
+    return f"{prompt}Results: {review.folder / f'results-{short_hash(prompt)}.json'}\n"
 
 
 def first_test(review: Review, options: argparse.Namespace) -> str:
@@ -309,13 +314,12 @@ def main(arguments: list[str] | None = None) -> int:
     options = parse(arguments)
     try:
         review = load_review(options)
-        prompt = options.write(review, options).encode("utf-8")
+        prompt = options.write(review, options)
     except Stop as reason:
         warn(str(reason))
         return 1
-    digest = hashlib.sha256(prompt).hexdigest()[:HASH_LENGTH]
-    path = review.folder / f"prompt-{options.role}-{digest}.md"
-    path.write_bytes(prompt)
+    path = review.folder / f"prompt-{options.role}-{short_hash(prompt)}.md"
+    path.write_bytes(prompt.encode("utf-8"))
     print(START_LINE.format(path))
     return 0
 

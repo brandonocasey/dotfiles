@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Check the file with a tester's results, or record it as one QA run.
+
+  agent-test-results check  <results.json>
+  agent-test-results record <results.json> --target gh-7 --round 1 --model <id> --effort high --harness claude-code
+
+The review skill's tester-steps.md shows the format, under "Return format". `-` reads the file from stdin. `check`
+prints the report that a tester returns. `record` runs `agt qa` and prints the ID of each check that did not pass.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# In the order of the report.
+OUTCOMES = ("fail", "pre-existing", "flaky", "question", "blocked", "skipped", "pass")
+# agt has no such outcome. It gets the nearest one, and the note starts with the word.
+NEAREST_OUTCOME = {"pre-existing": "fail", "flaky": "fail", "question": "skipped"}
+KINDS = ("automated", "manual", "exploratory")
+CHECK_FIELDS = {
+    "name": str, "outcome": str, "kind": str, "command": str, "steps": str, "note": str, "evidence": list, "env": dict,
+}
+TYPE_NAMES = {str: "text", list: "a list", dict: "an object"}
+TARGET_OPTIONS = ("target", "range", "default_branch")
+RUN_OPTIONS = ("round", "model", "effort", "harness", "implementer")
+USAGE_OPTIONS = ("tokens", "duration_ms", "tool_uses")
+
+
+class Stop(Exception):
+    """A reason why the results are not recorded, or not all of them."""
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    outcome: str
+    kind: str
+    command: str = ""
+    steps: str = ""
+    note: str = ""
+    evidence: list[str] = field(default_factory=list)
+    env: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Results:
+    file: str
+    env: dict[str, str]
+    checks: list[Check]
+
+    def summary(self) -> str:
+        counts = Counter(check.outcome for check in self.checks)
+        return f"{len(self.checks)} checks: " + ", ".join(f"{counts[name]} {name}" for name in OUTCOMES if counts[name])
+
+    def report(self) -> str:
+        """The counts, what gets posted as the environment, and one entry per check, failures first."""
+        lines = [f"{self.file}: {self.summary()}"]
+        if self.env:
+            lines.append("Environment: " + ", ".join(as_facts(self.env)))
+        for check in sorted(self.checks, key=lambda check: OUTCOMES.index(check.outcome)):
+            lines.append(f"- {check.outcome}: {check.name}")
+            if check.outcome != "pass":
+                lines += [f"  {line}" for line in [*check.note.splitlines(), *check.evidence]]
+        return "\n".join(lines)
+
+
+def as_facts(env: dict[str, str]) -> list[str]:
+    return [f"{key}={value}" for key, value in env.items()]
+
+
+def env_problems(env: dict) -> list[str]:
+    problems = [f"`env` value of `{key}` is not text" for key, value in env.items() if not isinstance(value, str)]
+    return problems + [f"`env` value of `{key}` is posted, so it must not hold your home path"
+                       for key, value in env.items() if str(Path.home()) in str(value)]
+
+
+def is_evidence(item: object) -> bool:
+    """A URL, or the absolute path of a file that exists."""
+    if not isinstance(item, str):
+        return False
+    return item.startswith(("https://", "http://")) or (Path(item).is_absolute() and Path(item).exists())
+
+
+def check_problems(check: object) -> list[str]:
+    if not isinstance(check, dict):
+        return ["is not an object"]
+    wrong = [f"has an unknown field `{name}`" for name in check if name not in CHECK_FIELDS]
+    wrong += [f"needs {TYPE_NAMES[kind]} as `{name}`" for name, kind in CHECK_FIELDS.items()
+              if not isinstance(check.get(name, kind()), kind)]
+    if wrong:
+        return wrong
+    name, outcome = check.get("name", "").strip(), check.get("outcome")
+    rules = [
+        (len(name.splitlines()) != 1, "needs a `name` of one line"),
+        (str(Path.home()) in name, "has a `name` with your home path, but the name is posted"),
+        (outcome not in OUTCOMES, f"needs an `outcome` from: {', '.join(OUTCOMES)}"),
+        (check.get("kind") not in KINDS, f"needs a `kind` from: {', '.join(KINDS)}"),
+        (not (check.get("command") or check.get("steps")), "needs a `command` or `steps`"),
+        (outcome != "pass" and not check.get("note"), "did not pass, so it needs a `note`"),
+    ]
+    problems = [message for broken, message in rules if broken]
+    problems += [f"has evidence that is no URL and no absolute path of a file: {item}"
+                 for item in check.get("evidence", []) if not is_evidence(item)]
+    return problems + env_problems(check.get("env", {}))
+
+
+def has_checks(data: object) -> bool:
+    if not isinstance(data, dict) or not isinstance(data.get("env", {}), dict):
+        return False
+    return isinstance(data.get("checks"), list) and bool(data["checks"])
+
+
+def load_results(path: str) -> Results:
+    """Read the file. Every problem in it is named at once."""
+    try:
+        data = json.loads(sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise Stop(f"{path} is not readable JSON: {error}") from error
+    if not has_checks(data):
+        raise Stop(f'{path} must hold {{"env": {{...}}, "checks": [...]}} with at least one check')
+    problems = [f"unknown field `{name}` beside `checks`" for name in data if name not in ("env", "checks")]
+    problems += env_problems(data.get("env", {}))
+    for number, check in enumerate(data["checks"], 1):
+        problems += [f"check {number} {problem}" for problem in check_problems(check)]
+    if problems:
+        raise Stop(f"{path} needs these fixes:\n" + "\n".join(f"- {problem}" for problem in problems))
+    checks = [Check(**check) for check in data["checks"]]
+    repeated = [name for name, count in Counter(check.name for check in checks).items() if count > 1]
+    if repeated:
+        raise Stop(f"{path} uses a name more than once, and agt keeps only the last: {', '.join(repeated)}")
+    return Results(path, data.get("env", {}), checks)
+
+
+def output_of(command: list[str], text: str = "") -> str:
+    try:
+        run = subprocess.run(command, input=text, capture_output=True, text=True, encoding="utf-8", check=False)
+    except (OSError, ValueError) as error:
+        raise Stop(f"{command[0]} did not start: {error}") from error
+    if run.returncode:
+        raise Stop(f"{command[0]} failed: {(run.stderr or run.stdout).strip()}")
+    return run.stdout.strip()
+
+
+def flags(options: argparse.Namespace, names: tuple[str, ...]) -> list[str]:
+    values = {name.replace("_", "-"): getattr(options, name) for name in names}
+    return [f"--{name}={value}" for name, value in values.items() if value is not None]
+
+
+def tested_head(checkout: str) -> str:
+    head = output_of(["git", "-C", checkout, "rev-parse", "HEAD"])
+    return f"{head}+uncommitted" if output_of(["git", "-C", checkout, "status", "--porcelain"]) else head
+
+
+def check_flags(check: Check) -> list[str]:
+    outcome = NEAREST_OUTCOME.get(check.outcome, check.outcome)
+    note = check.note if outcome == check.outcome else f"{check.outcome}: {check.note}"
+    texts = {"name": check.name, "outcome": outcome, "kind": check.kind, "command": check.command,
+             "steps": check.steps, "note": note}
+    # `=` keeps a text that starts with a dash from being read as an option.
+    return [
+        *(f"--{option}={text}" for option, text in texts.items() if text),
+        *(f"--evidence={item}" for item in check.evidence),
+        *(f"--env={fact}" for fact in as_facts(check.env)),
+    ]
+
+
+def record(results: Results, options: argparse.Namespace) -> str:
+    """Record one QA run. If agt refuses a check, the run ends early. A second try starts a new run."""
+    target = flags(options, TARGET_OPTIONS)
+
+    def qa(*arguments: str, text: str = "") -> str:
+        return output_of(["agt", "-C", options.directory, "qa", *arguments, *target], text)
+
+    env = dict(results.env)
+    if options.range:
+        # agt stamps the end of the range on each check, also when the tests ran on fixes on top of it.
+        env["head"] = tested_head(options.directory)
+    run = qa("run", "start", "--pick=run", *flags(options, RUN_OPTIONS), *(f"--env={fact}" for fact in as_facts(env)))
+    try:
+        ids = [qa("check", "--pick=id", f"--run={run}", *check_flags(check)) for check in results.checks]
+    except Stop as reason:
+        try:
+            qa("run", "end", f"--run={run}")
+        except Stop as second:
+            print(f"agent-test-results: {run} is still open: {second}", file=sys.stderr)
+        raise Stop(f"{run} lacks checks. Fix the cause, then run the same command again. {reason}") from reason
+    spent = {name: getattr(options, name) for name in USAGE_OPTIONS if getattr(options, name) is not None}
+    if spent:
+        qa("run", "end", f"--run={run}", "--usage=-", text=json.dumps([{"role": "tester", **spent}]))
+    else:
+        qa("run", "end", f"--run={run}")
+    lines = [f"{run} recorded {results.summary()}"]
+    lines += [f"- {check_id} {check.outcome}: {check.name}" for check_id, check in zip(ids, results.checks)
+              if check.outcome != "pass"]
+    return "\n".join(lines)
+
+
+def parse(arguments: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    jobs = parser.add_subparsers(dest="job", required=True)
+    check = jobs.add_parser("check", help="for a tester: check the file and print the report")
+    save = jobs.add_parser("record", help="for the main session: record the file as one QA run")
+    for job in (check, save):
+        job.add_argument("results", help="the results file; - reads it from stdin")
+    save.add_argument("-C", "--directory", default=".", help="the checkout that was tested")
+    for option in ("--target", "--range", "--default-branch"):
+        save.add_argument(option, help="the review's store flag; without one, agt takes the current branch")
+    save.add_argument("--round", type=int, required=True, help="1 for the first test, then one more per retest")
+    for option in ("--model", "--effort", "--harness"):
+        save.add_argument(option, required=True, help="of the agent that ran the tests")
+    save.add_argument("--implementer", help="the model that wrote the change, as in the review")
+    for option in ("--tokens", "--duration-ms", "--tool-uses"):
+        save.add_argument(option, type=int, help="what the harness reports for the tester")
+    return parser.parse_args(arguments)
+
+
+def main(arguments: list[str] | None = None) -> int:
+    options = parse(arguments)
+    try:
+        results = load_results(options.results)
+        print(results.report() if options.job == "check" else record(results, options))
+    except Stop as reason:
+        print(f"agent-test-results: {reason}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

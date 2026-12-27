@@ -44,7 +44,7 @@ Apply the role's boundary, pairwise, and exploratory case rules across:
 
 Record exploratory defects as `exploratory`. Do not repeat by hand what an automated
 test already proves for the same input. Read code only to choose and run cases, never
-to review the diff itself. Record the checkout and revision used.
+to review the diff itself.
 
 ## Exercise the actual behavior
 
@@ -83,8 +83,45 @@ Follow repository rules for server binding, artifact storage, and cleanup.
 
 ## Return format
 
-Return per check and case, failures first: name, kind (`automated`, `manual`, or
-`exploratory`), command or steps, inputs, expected and observed result, outcome
-(`pass`, `fail`, `blocked`, or `skipped`), evidence paths, and environment (engine,
-viewport, theme, OS). For each failure, also give the file and line that cause it
-when known, and a possible fix.
+Write the results as one JSON file to the path on the prompt's `Results` line:
+
+```json
+{
+  "env": {"os": "macOS 27", "browser": "Chrome 150"},
+  "checks": [
+    {
+      "name": "unit tests",
+      "outcome": "pass",
+      "kind": "automated",
+      "command": "npm test",
+      "evidence": ["/scratch/unit-tests.log"]
+    },
+    {
+      "name": "saving an empty title keeps the old one",
+      "outcome": "fail",
+      "kind": "manual",
+      "steps": "1. Open a note. 2. Clear the title. 3. Press Save.",
+      "note": "Expected the old title. Got an empty one. Cause: src/note.ts:42. Possible fix: return before the write.",
+      "evidence": ["/scratch/empty-title.png"],
+      "env": {"theme": "dark"}
+    }
+  ]
+}
+```
+
+- `outcome`: `pass`, `fail`, `flaky`, `pre-existing`, `question`, `blocked`, or `skipped`.
+- `kind`: `automated`, `manual`, or `exploratory`.
+- `command` or `steps`: what you ran, with its inputs. Each check needs one of them.
+- `note`: the expected and the observed result, or why you could not test it. Only a passed
+  check can go without one. For a failure, add the file and line that cause it when known,
+  and a possible fix.
+- `evidence`: absolute paths of logs and screenshots, or URLs.
+- `env`: the engine, viewport, theme, and OS. Facts of every check go at the top, and facts
+  of one check go into that check.
+
+`name` and `env` get posted on the MR/PR. Say in plain words what was checked, without a
+local path or a private name. Inputs that test the same behavior make one check. Use each
+name once. In a retest, keep the names on the `Rerun` line.
+
+Then run `agent-test-results check <path>` and fix what it names. Return its output as it is,
+in place of the five lines that your role allows. Never run its `record` command.
