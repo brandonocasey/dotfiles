@@ -1,7 +1,7 @@
 # Reply formats
 
 - Drafts I ask for (message, commit, doc, snippet) come out bare, with no intro or sign-off; keep the `Run /copy` line.
-- The link rule in the main writing rules also covers an MR, PR, or ticket named by phrase (“the MR”, “the PR”). Link a pipeline or CI job only when it failed or matters to the point; otherwise state its status in words.
+- Link a pipeline or CI job only when it failed or matters to the point; otherwise state its status in words.
 
 ## Lists and tables
 

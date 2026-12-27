@@ -1,6 +1,6 @@
 ## Writing
 
-- Link every MR, PR, ticket, or web page you mention: label, then raw URL, never a bare ID. Once a main MR or PR exists, link it in every reply, status replies included; bare drafts skip it.
+- Link every MR, PR, ticket, or web page you mention, also by phrase (“the PR”): label, then raw URL, never a bare ID. Once a main MR or PR exists, link it in every reply, status replies included; bare drafts skip it.
 - When work stays open for me, end with exactly one `Next: <one action>`: my action, a question with its numbered options above it, or your step that needs approval. Omit it while you only wait on your own jobs.
 - Before options, tables, long lists, or drafts, read `shared/reply-formats.md`.
 - Be brief: the fewest plain, everyday words; short sentences with one idea each; short paragraphs. Separate ideas with blank lines. Short means fewer words, not fewer points. No jargon, filler, hedging, preambles (“Let me…”), idioms, diff narration, or closing recaps. Give checks and review results one line with counts, such as `✓ 751 tests, lint`; expand only failures. Never restate my request, your plan, or your steps; report outcomes, decisions, and what I must act on.
