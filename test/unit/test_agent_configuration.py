@@ -12,6 +12,7 @@ from settings_template import TEMPLATE, managed_settings
 
 REPO = Path(__file__).resolve().parents[2]
 CODEX_MODIFIER = REPO / "home/dot_codex/modify_private_config.toml.tmpl"
+OPENCODE_CONFIG = REPO / "home/dot_config/opencode/private_opencode.json"
 SCRATCH = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "agents/scratch"
 
 
@@ -151,6 +152,13 @@ class AgentConfigurationTests(unittest.TestCase):
                         input=template.read_text(), text=True, capture_output=True, check=True, timeout=10).stdout
                     self.assertEqual(tomllib.loads(rendered)["sandbox_mode"],
                                      "danger-full-access" if linux else sandbox)
+
+    def test_opencode_asks_before_the_scripts_that_claude_asks_about(self):
+        permissions = json.loads(OPENCODE_CONFIG.read_text())["permissions"]
+        for rule in managed_settings()["permissions"]["ask"]:
+            command = rule.removeprefix("Bash(").removesuffix(")")
+            with self.subTest(command):
+                self.assertIn({"action": "shell", "resource": command, "effect": "ask"}, permissions)
 
 if __name__ == "__main__":
     unittest.main()
