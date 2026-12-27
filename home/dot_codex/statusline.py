@@ -170,6 +170,7 @@ MAX_SERVER_PORTS = 8
 SESSION_REFRESH_SECONDS = 1.0
 WORKSPACE_REFRESH_SECONDS = 1.0
 SERVERS_REFRESH_SECONDS = 5.0
+UPDATE_INTERVAL_SECONDS = 15.0
 EMPTY_SESSION = {"count": 0, "speed": None, "end": None}
 IGNORED_SERVER_COMMANDS = frozenset({"codex", "eslint_d", "prettierd", "biome"})
 ROLLOUT_EVENT_TAGS = (
@@ -766,6 +767,7 @@ def render(state):
 
 
 last_busy = OrderedDict()
+_cached_footer = {"updated": None, "text": None}
 
 
 def respond(method, params):
@@ -797,13 +799,20 @@ def respond(method, params):
     if method == "resources/read":
         if params.get("uri") != URI:
             raise ValueError("Unknown resource URI")
-        state = _mapping(params.get("_meta")).get("com.openai/codex-statusline-state", {})
+        now = time.monotonic()
+        updated = _cached_footer["updated"]
+        if updated is None or now - updated >= UPDATE_INTERVAL_SECONDS:
+            state = _mapping(params.get("_meta")).get(
+                "com.openai/codex-statusline-state", {}
+            )
+            _cached_footer["text"] = json.dumps(render(state), ensure_ascii=False)
+            _cached_footer["updated"] = now
         return {
             "contents": [
                 {
                     "uri": URI,
                     "mimeType": "application/json",
-                    "text": json.dumps(render(state), ensure_ascii=False),
+                    "text": _cached_footer["text"],
                 }
             ]
         }

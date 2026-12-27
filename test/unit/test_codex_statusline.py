@@ -198,65 +198,58 @@ for line in sys.stdin:
         state = make_state("thread-1", repo_dir)
         module = load_module()
         module.HOME = self.home
-        expected_ip = module.lan_ip()
-        expected_tokens = ("tester", expected_ip, "ϟ100", "⟳1", "demo-repo#main")
-        requests = [
-            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
-            {
-                "jsonrpc": "2.0",
-                "id": 2,
-                "method": "resources/read",
-                "params": {
-                    "uri": "ui://claude-footer/footer",
-                    "_meta": {"com.openai/codex-statusline-state": state},
-                },
-            },
-        ]
-        proc = subprocess.Popen(
-            [sys.executable, "-u", str(SCRIPT)],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            env=self.env,
-        )
+        module.CODEX = self.codex
+        old_env = os.environ.copy()
+        os.environ.clear()
+        os.environ.update(self.env)
         try:
-            for req in requests:
-                proc.stdin.write(json.dumps(req) + "\n")
-                proc.stdin.flush()
-                proc.stdout.readline()
+            expected_ip = module.lan_ip()
+            expected_tokens = ("tester", expected_ip, "ϟ100", "⟳1", "demo-repo#main")
+            module.render(state)
             deadline = time.monotonic() + 3.0
             rendered = ""
-            req_id = 3
             while time.monotonic() < deadline:
                 time.sleep(0.1)
-                proc.stdin.write(
-                    json.dumps(
-                        {
-                            "jsonrpc": "2.0",
-                            "id": req_id,
-                            "method": "resources/read",
-                            "params": {
-                                "uri": "ui://claude-footer/footer",
-                                "_meta": {"com.openai/codex-statusline-state": state},
-                            },
-                        }
-                    )
-                    + "\n"
-                )
-                proc.stdin.flush()
-                reply = json.loads(proc.stdout.readline())
-                req_id += 1
-                rendered = flatten_text(json.loads(reply["result"]["contents"][0]["text"]))
+                rendered = flatten_text(module.render(state))
                 if all(token in rendered for token in expected_tokens):
                     break
             for token in expected_tokens:
                 self.assertIn(token, rendered)
         finally:
-            proc.stdin.close()
-            proc.wait(timeout=3)
-            proc.stdout.close()
-            proc.stderr.close()
+            os.environ.clear()
+            os.environ.update(old_env)
+
+    def test_resources_read_only_updates_every_15_seconds(self):
+        module = load_module()
+        now = [100.0]
+        orig_monotonic = module.time.monotonic
+        module.time.monotonic = lambda: now[0]
+        self.addCleanup(setattr, module.time, "monotonic", orig_monotonic)
+
+        state1 = make_state("thread-1", self.root)
+        state1["thread"]["model"] = {"display_name": "GPT-5.1", "reasoning_level": "low"}
+        state2 = make_state("thread-1", self.root)
+        state2["thread"]["model"] = {"display_name": "GPT-5.2", "reasoning_level": "high"}
+
+        def read(state):
+            res = module.respond(
+                "resources/read",
+                {
+                    "uri": module.URI,
+                    "_meta": {"com.openai/codex-statusline-state": state},
+                },
+            )
+            return flatten_text(json.loads(res["contents"][0]["text"]))
+
+        first = read(state1)
+        self.assertIn("G5.1l", first)
+
+        now[0] = 114.9
+        self.assertEqual(read(state2), first)
+
+        now[0] = 115.0
+        updated = read(state2)
+        self.assertIn("G5.2h", updated)
 
     def test_background_cache_guards_in_flight_and_eviction(self):
         module = load_module()
