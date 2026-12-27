@@ -9,8 +9,9 @@
 #                  Every 10th real prompt after that lets Haiku replace a name
 #                  that no longer fits. Notices from background tasks and
 #                  other sessions are not prompts.
-#   branch         PostToolUse (Bash) and CwdChanged. Entering a linked worktree
-#                  sets the project. Opening a PR/MR refreshes the topic.
+#   branch         PostToolUse and PostToolUseFailure (Bash), and CwdChanged.
+#                  Entering a linked worktree sets the project. Opening a PR/MR
+#                  refreshes the topic.
 #   new            SessionStart. /clear carries the old name over, so the hook
 #                  records it. The next prompt then names the session, or adds
 #                  "Part N" to the old name when it continues that work.
@@ -221,17 +222,20 @@ if [ "${1:-}" = branch ]; then
       [ "$(hook worktree-branch "$dir")" != "$(printf '%s' "$created" | jq -r .branch)" ] || save_project "$dir"
     fi
   fi
-  # A PR/MR the session or its sub-agent opened: the command and its URL.
-  field .tool_input.command |
+  # The PRs/MRs the session or its sub-agent opened: the command and its URLs.
+  field .tool_input.command | sed 's/ create --help//g' |
     grep -Eq '(^|[^[:alnum:]_./-])(agt|gh|glab|tea)( [^;&|]*)? (pr|mr|pulls) create( |$)' || exit 0
   # The tools print only the URL on a line, or agt prints a line of JSON. Other
-  # output of the same call, such as a diff, can hold the URL of any PR/MR.
-  url=$(field '.tool_response.stdout | strings' |
-    grep -Eo '^(\{.*"url": ?")?https?://[^[:space:]"]+/(pull|pulls|merge_requests)/[0-9]+("|$)' |
-    grep -Eo 'https?://[^[:space:]"]+' | tail -n 1)
+  # output of the call, such as a diff or a list, can hold the URL of any PR/MR.
+  url=
+  for opened in $(field '.tool_response.stdout // .error | strings' |
+    grep -Eo '^(\{[^[{]*"url": ?")?https?://[^[:space:]"]+/(pull|pulls|merge_requests)/[0-9]+("|$)' |
+    grep -Eo 'https?://[^[:space:]"]+'); do
+    grep -Fqx -e "$opened" "$s.prs" 2>/dev/null && continue
+    printf '%s\n' "$opened" >>"$s.prs"
+    url=$opened
+  done
   [ -n "$url" ] || exit 0
-  grep -Fqx -e "$url" "$s.prs" 2>/dev/null && exit 0
-  printf '%s\n' "$url" >>"$s.prs"
   [ -z "$(hook own "$sid" "$(hook custom "$transcript")" "$transcript")" ] || exit 0
   # Kept until a refresh uses it, so a busy or failed refresh is retried.
   printf '%s\n' "$url" >"$s.pr"

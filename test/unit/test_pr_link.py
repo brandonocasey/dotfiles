@@ -55,9 +55,13 @@ class PullRequestLinkTests(unittest.TestCase):
     def test_a_session_without_a_pull_request_gets_no_line(self):
         self.assertIsNone(self.line_under("It is done."))
 
-    def test_runs_when_claude_stops(self):
-        commands = [hook["command"] for group in managed_settings()["hooks"]["Stop"] for hook in group["hooks"]]
-        self.assertIn("sh ~/.claude/hooks/pr-link.sh", commands)
+    def test_claude_runs_the_hooks(self):
+        """One hook records the pull requests of each command, failed ones too. The other shows the line."""
+        record, show = "sh ~/.claude/hooks/auto-title.sh branch", "sh ~/.claude/hooks/pr-link.sh"
+        for event, command in (("PostToolUse", record), ("PostToolUseFailure", record), ("Stop", show)):
+            with self.subTest(event):
+                commands = [hook["command"] for group in managed_settings()["hooks"][event] for hook in group["hooks"]]
+                self.assertIn(command, commands)
 
 
 if __name__ == "__main__":

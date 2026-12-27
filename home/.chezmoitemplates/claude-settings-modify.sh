@@ -395,6 +395,18 @@ managed=$(
         ]
       }
     ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh ~/.claude/hooks/auto-title.sh branch",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "CwdChanged": [
       {
         "hooks": [

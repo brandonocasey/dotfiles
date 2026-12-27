@@ -612,8 +612,13 @@ class ClaudePortNameTests(TmuxCase):
         self.pr_opened("echo 'pr create'", url)
         self.pr_opened("gh pr create --fill", "failed")
         self.pr_opened("rg 'gh pr create ' test", f'one.py: url = "{url}"\n+  "url": "{url}",\n {url}\n{url} is open\n')
+        self.pr_opened("gh pr create --help; gh pr view --json url --jq .url", url)
+        self.pr_opened("agt pr create --title x; agt pr list", json.dumps(dict(items=[dict(number=7, url=url)])))
         self.assertEqual(self.asked(), [])
-        self.pr_opened("git push && agt -C /x pr create --title x", json.dumps(dict(number=7, url=url)))
+        earlier = "https://git.example/o/r/pull/6"
+        self.pr_opened("git push && gh pr create --fill; agt -C /x pr create --title x",
+                       f"{earlier}\n{json.dumps(dict(number=7, url=url))}\n")
+        self.assertEqual((self.state / "one.prs").read_text(), f"{earlier}\n{url}\n")
         self.assertIn("<opened_pull_request>PR 7: feat: dark mode</opened_pull_request>", self.asked()[0])
         self.pr_opened("gh pr create --fill", url)
         self.assertEqual(len(self.asked()), 1)
@@ -639,6 +644,15 @@ class ClaudePortNameTests(TmuxCase):
         url = "https://git.example/o/r/pull/7"
         self.pr_opened("gh pr create --fill", url, transcript="claude.jsonl")
         self.assertEqual(self.asked(), [])
+        self.assertEqual((self.state / "one.prs").read_text(), url + "\n")
+
+    def test_pull_request_of_a_failed_call_is_recorded(self):
+        self.haiku("KEEP")
+        url = "https://git.example/o/r/pull/7"
+        self.run_hook("auto-title", "branch", payload=dict(
+            session_id="one", hook_event_name="PostToolUseFailure", tool_name="Bash", cwd=str(self.home),
+            tool_input=dict(command="gh pr create --fill && gh pr checks"), error=f"Exit code 8\n{url}\nlint pending"))
+        self.settle()
         self.assertEqual((self.state / "one.prs").read_text(), url + "\n")
 
     def test_names_from_the_old_hook_are_replaced(self):
