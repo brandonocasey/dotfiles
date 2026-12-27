@@ -19,18 +19,16 @@ one full review and up to 3 fix checks. A pass is a full review or a fix check. 
    selection per [Delegation](delegation.md). Otherwise start a fresh `reviewer`
    on the delta with surrounding context. Continuing after the cache expires
    rewrites its whole context. After one failed continuation, start a fresh
-   `reviewer` for that cycle's remaining fix checks. Send the reviewer:
-   - the output of `agt review list --run <run> --cycle <n> --format prompt`
-     ([store.md](store.md)): every surviving finding from this cycle, from any reviewer,
-     with its applied fix, and each killed finding with its one-line reason;
-   - the fix delta. The delta is
-     `<last-reviewed-sha>..<new-head-sha>`; for a working-diff target, save the new
-     working diff to a file and send both the old and new diff paths;
-   - for a commit range, a `Packet` line for the delta ([setup.md](setup.md) section 6).
+   `reviewer` for that cycle's remaining fix checks. Its prompt, also as the message to a continued reviewer:
 
-   Ask them to mark each surviving finding `fixed` or `not fixed` with evidence, then
-   review the delta and the code it calls or is called by, returning new findings in the
-   usual format. Re-verify and fix as in step 1.
+   ```sh
+   agent-review-prompt fix-check <scratch>/setup.json --run <run> --cycle <n> --since <last-reviewed-sha>
+   ```
+
+   It holds every surviving finding from this cycle, from any reviewer, with its applied fix, each killed finding with
+   its reason, and a packet of the delta. For a working-diff target, save the new working diff to a file and pass
+   `--diff <new diff> --since <old diff>`. The reviewer marks each surviving finding `fixed` or `not fixed` with
+   evidence, then reviews the delta and the code it calls or is called by. Re-verify and fix as in step 1.
 3. Repeat step 2 until a fix check finds no major finding that is new or `not fixed`
    and survives re-verification, after 3 fix checks, or sooner per
    [escalation.md](../../sub-agents/references/escalation.md). Other findings are fixed or held
@@ -50,10 +48,10 @@ one full review and up to 3 fix checks. A pass is a full review or a fix check. 
 
 **Writing pass.** The fix loop's reviewers skip writing; the first cycle's full review
 runs the `writing-reviewer` on claims only. The writing rules run once, here. When the
-first writing review ran, start one fresh `writing-reviewer` with setup.md's writing
-prompt and `Scope: all` on the whole change, `<pinned base>..<final head>`; for a
-working-diff target, save the final working diff to a file and send its path. Add
-`Commits: skip` to its prompt: fix commits cannot be reworded. Record it as its own pass,
+first writing review ran, start one fresh `writing-reviewer` on the whole change, up to the
+final head: `agent-review-prompt writing <scratch>/setup.json --scope all --skip-commits`.
+`--skip-commits`, because fix commits cannot be reworded. For a working-diff target, save the
+final working diff to a file and add `--diff <path>`. Record it as its own pass,
 named `writing` ([store.md](store.md)): `pass start --review writing` before it starts,
 `pass end --findings -` with its verified and killed findings, and `resolve --fixed` for each fix.
 Fix its findings per [fix.md](fix.md), and start no further pass; list any it leaves

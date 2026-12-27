@@ -83,4 +83,4 @@ jobs:
 
       - name: Hook tests on Python 3.9
         working-directory: test/unit
-        run: python -m unittest -v test_bash_guard test_continue_guard test_edit_guard test_rule_gate
+        run: python -m unittest -v test_bash_guard test_continue_guard test_edit_guard test_review_prompt_guard test_rule_gate

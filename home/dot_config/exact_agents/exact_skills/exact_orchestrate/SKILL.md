@@ -66,7 +66,7 @@ other parts.
    files, the scoped checks pass, and `decisions.md` exists. Commit in the
    part's worktree.
 3. **QA.** A fresh `tester` on the part's worktree, given the part's acceptance
-   criteria as `Expected:`; record cases with `agt qa`.
+   criteria as `--expected` (`review` [testing.md](../review/references/testing.md) **Tester prompt**); record cases with `agt qa`.
 4. **QA fixes.** A `worker` per **Prompt caching** in `sub-agents`, with
    `decisions.md`. Stop after 2 rounds, or sooner per
    [escalation.md](../sub-agents/references/escalation.md), and report the part blocked. Leave a blocked part out of

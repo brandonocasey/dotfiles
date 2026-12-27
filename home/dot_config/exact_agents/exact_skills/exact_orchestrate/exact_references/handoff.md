@@ -20,7 +20,7 @@ stage's `tester` or `review-fix` is that run.
 1. **Implement.** One `worker` on its sonnet pin, given any `design.md` path from
    the request. It writes `decisions.md` per `sub-agents`. Check and commit.
 2. **QA.** A fresh `tester` on the committed work, given the acceptance criteria
-   as `Expected:`; record cases with `agt qa`.
+   as `--expected` (`review` [testing.md](../../review/references/testing.md) **Tester prompt**); record cases with `agt qa`.
 3. **QA fixes.** Per **Prompt caching** in `sub-agents`, with `decisions.md`.
    Stop after 2 rounds, or sooner per `sub-agents`
    [escalation.md](../../sub-agents/references/escalation.md), and report.

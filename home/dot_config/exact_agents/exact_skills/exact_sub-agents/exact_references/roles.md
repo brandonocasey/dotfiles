@@ -64,7 +64,7 @@ Routing:
 - Use `cheap` for first-pass failure triage: it runs the named check and returns failing test names, error messages, and `file:line`. Diagnosis stays with `worker`.
 - Use `explorer` to list usages, trace calls, or map affected files; before editing from its list, confirm with one broader `rg`.
 - Main-session cost is per turn, so delegate when it replaces three or more turns: GitLab, Jira (`jira-api`), Jenkins, or Slack fetches to `cheap`; chained reads to understand code you will not edit, where each read depends on the last, to `explorer`. Claude Code `cheap` has read-only Slack tools; after the user consents to private search, tell it that private search is allowed.
-- Use `tester` for manual or UX checks, doc reader passes, and when choosing checks or interpreting failures needs judgment; `worker` for diagnosis and fixes. Escalate `cheap` or `explorer` work to `worker` when it needs judgement.
+- Use `tester` for manual or UX checks, doc reader passes, and when choosing checks or interpreting failures needs judgment. Outside a review, start its prompt with `Not a review:`; the `review-prompt-guard` hook refuses other hand-written tester prompts, and every hand-written reviewer prompt. Use `worker` for diagnosis and fixes. Escalate `cheap` or `explorer` work to `worker` when it needs judgement.
 - Independent review keeps its reviewer role. Do trivial commands inline when spawning costs more.
 - Verify the key claims of any `haiku` run before acting on them.
 - Without a sub-agent tool, work inline and identify any review that is not independent.

@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""Write the prompt of one review agent from the result of `agt review setup`, and print the line that starts it.
+
+  agent-review-prompt review    <setup.json>
+  agent-review-prompt fix-check <setup.json> --run <run> --cycle <n> --since <last reviewed commit>
+  agent-review-prompt writing   <setup.json> --scope claims
+  agent-review-prompt test      <setup.json> --risk low --check 'npm test' --expected -
+  agent-review-prompt retest    <setup.json> --risk low --check 'npm test' --expected - --since <last tested commit>
+
+`review` and `fix-check` are for a `reviewer`, `writing` is for a `writing-reviewer`, `test` and `retest` are for a
+`tester`. The prompt goes into `prompt-<role>-<hash>.md` beside the setup result. Pass the printed line as the whole
+prompt: the `review-prompt-guard` hook refuses any other.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Sequence, Union
+
+STEPS = Path.home() / ".config/agents/skills/review/references"
+# The guard hook checks this name, the hash length, and the start line.
+HASH_LENGTH = 12
+START_LINE = "Follow the prompt in {}"
+TESTER_RULES = {"AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md"}
+REVIEWER_RULES = TESTER_RULES | {"REVIEW.md"}
+ISSUE_BODY_LINES = 5
+FIX_CHECK = """
+This is a fix check of {since}..{head}. The findings of this cycle follow, each with its applied fix, or with the \
+reason it was killed.
+
+{findings}
+
+Mark each surviving finding `fixed` or `not fixed` with evidence. Then review the delta and the code it calls or is \
+called by, and return new findings in the usual format.
+"""
+
+# A label and its value. Without a value, the prompt has no such line.
+Field = tuple[str, Union[str, Path, None]]
+
+
+class Stop(Exception):
+    """A problem that the caller must solve before a prompt can be written."""
+
+
+@dataclass(frozen=True)
+class Review:
+    """What every prompt from one setup result shares."""
+
+    setup: dict
+    folder: Path
+    worktree: Path
+    target: str
+    # The saved diff of a target that has no commit to pin.
+    diff: str | None
+
+    @property
+    def base(self) -> str:
+        return self.setup["range"]["base"]
+
+    @property
+    def head(self) -> str:
+        return self.setup["range"]["head"]
+
+    def rules(self, names: set[str] | None = None) -> str:
+        """The rule files with these names, or all of them with the MR/PR templates."""
+        paths = [str(self.worktree / path) for path in self.setup["rules"] if names is None or Path(path).name in names]
+        return ", ".join(paths) or "none"
+
+
+def output_of(command: list[str]) -> str:
+    try:
+        run = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", check=False)
+    except OSError as error:
+        raise Stop(f"{command[0]} did not start: {error.strerror}") from error
+    if run.returncode:
+        raise Stop(f"`{' '.join(command)}` failed: {(run.stderr or run.stdout).strip()}")
+    return run.stdout.strip()
+
+
+def warn(message: str) -> None:
+    print(f"agent-review-prompt: {message}", file=sys.stderr)
+
+
+def git(worktree: Path, *arguments: str) -> str:
+    return output_of(["git", "-C", str(worktree), *arguments])
+
+
+def target_name(target: dict) -> str:
+    if target["kind"] == "worktree":
+        return "the uncommitted work"
+    return target["url"] or target["given"] or f"branch {target['branch']}"
+
+
+def load_review(options: argparse.Namespace) -> Review:
+    path = Path(options.setup).resolve()
+    try:
+        setup = json.loads(path.read_text(encoding="utf-8"))
+        head = setup["range"]["head"]
+        worktree = options.worktree or (setup["worktree"] or {}).get("path")
+        target = options.target or target_name(setup["target"])
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise Stop(f"{path} is not a result of `agt review setup` ({error!r})") from error
+    if not worktree:
+        raise Stop("no linked worktree is at the head; name the checkout with --worktree")
+    if options.diff and not Path(options.diff).is_file():
+        raise Stop(f"there is no diff at {options.diff}")
+    if not head and not options.diff:
+        raise Stop("uncommitted work has no commit to pin; save its diff and pass it with --diff")
+    diff = str(Path(options.diff).resolve()) if options.diff else None
+    return Review(setup, path.parent, Path(worktree).resolve(), target, diff)
+
+
+def require_pinned_head(review: Review) -> None:
+    """An old setup result would send the agent to an old pin."""
+    if review.diff:
+        return
+    head = git(review.worktree, "rev-parse", "HEAD")
+    if head != review.head:
+        raise Stop(f"setup pinned {review.head}, but {review.worktree} is at {head}; run `agt review setup` again")
+
+
+def fill(opening: str, fields: Sequence[Field]) -> str:
+    """The opening line, then one line per field that has a value."""
+    return "\n".join([opening, *(f"{label}: {value}" for label, value in fields if value)]) + "\n"
+
+
+def issue_fields(review: Review) -> list[Field]:
+    """One line per linked issue, with the start of its text when the local copy has it."""
+    fields: list[Field] = []
+    for issue in review.setup["issues"]:
+        summary = " ".join(issue[part] for part in ("key", "title", "url") if issue[part])
+        try:
+            body = output_of(["agt", "-C", str(review.worktree), "issue", "show", issue["key"], "--pick", "body"])
+        except Stop as reason:
+            warn(f"no text for {issue['key']}: {reason}")
+            body = ""
+        lines = [line.strip() for line in body.splitlines() if line.strip()]
+        fields.append(("Linked issue", "\n  ".join([summary, *lines[:ISSUE_BODY_LINES]])))
+    return fields
+
+
+def reviewer_prompt(review: Review, pin: str, packet: str | None) -> str:
+    return fill(
+        f"Review {review.target} (pinned {pin}) for verified defects.",
+        [
+            ("Worktree", review.worktree),
+            ("Packet", packet),
+            ("Steps", f"follow {STEPS / 'reviewer-steps.md'}, steps 0-2."),
+            *issue_fields(review),
+            ("Repository rules", review.rules(REVIEWER_RULES)),
+        ],
+    )
+
+
+def whole_pin(review: Review) -> str:
+    return review.diff or f"{review.base}..{review.head}"
+
+
+def whole_packet(review: Review) -> str | None:
+    packet = review.setup["packet"]
+    return packet["path"] if packet and not review.diff else None
+
+
+def full_review(review: Review, _options: argparse.Namespace) -> str:
+    require_pinned_head(review)
+    return reviewer_prompt(review, whole_pin(review), whole_packet(review))
+
+
+def fix_check(review: Review, options: argparse.Namespace) -> str:
+    require_pinned_head(review)
+    flags = review.setup["store"]["flags"]
+    listing = ["agt", "-C", str(review.worktree), "review", "list", *flags, "--format", "text"]
+    listing += ["--run", options.run, "--cycle", options.cycle]
+    if "--range" in flags:
+        listing += ["--head", "HEAD"]
+    findings = output_of(listing)
+    if options.run not in findings:
+        warn(f"{options.run} has no finding in cycle {options.cycle}; that is right only when just a test failed")
+    if review.diff:
+        since, head, pin, packet = options.since, review.diff, review.diff, None
+    else:
+        since, head = git(review.worktree, "rev-parse", "--verify", f"{options.since}^{{commit}}"), review.head
+        pin = f"{since}..{head}"
+        packet = str(review.folder / f"packet-{since[:HASH_LENGTH]}-{head[:HASH_LENGTH]}.md")
+        output_of(["agt", "-C", str(review.worktree), "review", "packet", pin, "--output", packet])
+    return reviewer_prompt(review, pin, packet) + FIX_CHECK.format(since=since, head=head, findings=findings)
+
+
+def writing_review(review: Review, options: argparse.Namespace) -> str:
+    require_pinned_head(review)
+    squash = options.squash or (review.setup["pr"] or {}).get("squash") or "unknown"
+    return fill(
+        f"Review the writing of {review.target} (pinned {whole_pin(review)}).",
+        [
+            ("Worktree", review.worktree),
+            ("Steps", f"follow {STEPS / 'writing-steps.md'}, steps 0-3."),
+            ("Scope", options.scope),
+            ("Commits", "skip" if options.skip_commits else None),
+            ("Squash", squash),
+            ("MR/PR", ", ".join(review.setup["writing_prs"])),
+            ("Repository rules", review.rules()),
+        ],
+    )
+
+
+def tester_prompt(review: Review, options: argparse.Namespace, pin: str, scope: Sequence[Field]) -> str:
+    expected = sys.stdin.read() if options.expected == "-" else options.expected
+    if not expected.strip():
+        raise Stop("--expected is empty; take the expected results from the request or the plan, never from the diff")
+    return fill(
+        f"Test {review.target} (pinned {pin}).",
+        [
+            ("Worktree", review.worktree),
+            *scope,
+            ("Checks", "; ".join(options.check) or "none documented; choose relevant ones"),
+            ("Cases", f"skipped: {options.skip_cases}" if options.skip_cases else "manual and UX"),
+            ("Risk", options.risk),
+            ("Expected", expected.strip()),
+            ("Steps", f"follow {STEPS / 'tester-steps.md'}."),
+            ("Repository rules", review.rules(TESTER_RULES)),
+        ],
+    )
+
+
+def first_test(review: Review, options: argparse.Namespace) -> str:
+    require_pinned_head(review)
+    scope = [("Packet", whole_packet(review)), ("Scope", "whole change"), ("Rerun", "none")]
+    return tester_prompt(review, options, whole_pin(review), scope)
+
+
+def changes_since(review: Review, since: str) -> tuple[str, str]:
+    """The pin and the scope of a retest: new commits, uncommitted fixes, or both."""
+    if review.diff:
+        return review.diff, f"{since} to {review.diff}"
+    tested = git(review.worktree, "rev-parse", "--verify", f"{since}^{{commit}}")
+    head = git(review.worktree, "rev-parse", "HEAD")
+    changes = [f"{tested}..{head}"] if head != tested else []
+    if git(review.worktree, "status", "--porcelain"):
+        changes.append(f"uncommitted fixes on {head}")
+    if not changes:
+        raise Stop(f"nothing changed in {review.worktree} since {tested}")
+    return f"{review.base}..{head}", " and ".join(changes)
+
+
+def retest(review: Review, options: argparse.Namespace) -> str:
+    pin, changes = changes_since(review, options.since)
+    scope = [("Scope", f"changed code only: {changes}"), ("Rerun", "; ".join(options.rerun) or "none")]
+    return tester_prompt(review, options, pin, scope)
+
+
+def parse(arguments: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    kinds = parser.add_subparsers(dest="kind", required=True)
+
+    shared = argparse.ArgumentParser(add_help=False)
+    shared.add_argument("setup", help="the saved result of `agt review setup`")
+    shared.add_argument("--worktree", help="the checkout to work in, when setup found none or another one is used")
+    shared.add_argument("--target", help="the user's words for the target, when setup ran on a range pinned by hand")
+    shared.add_argument("--diff", help="the saved diff to pin instead of a range")
+
+    testing = argparse.ArgumentParser(add_help=False)
+    testing.add_argument("--risk", choices=("low", "medium", "high"), required=True)
+    testing.add_argument("--check", action="append", default=[], help="a documented check command; repeat per command")
+    testing.add_argument("--expected", required=True, help="the expected results; - reads them from stdin")
+    testing.add_argument("--skip-cases", metavar="REASON", help="run the checks only")
+
+    def add(kind: str, role: str, write: Callable[[Review, argparse.Namespace], str],
+            *parents: argparse.ArgumentParser) -> argparse.ArgumentParser:
+        command = kinds.add_parser(kind, parents=[shared, *parents], help=f"for a {role}")
+        command.set_defaults(role=role, write=write)
+        return command
+
+    add("review", "reviewer", full_review)
+    fixes = add("fix-check", "reviewer", fix_check)
+    fixes.add_argument("--run", required=True)
+    fixes.add_argument("--cycle", required=True)
+    fixes.add_argument("--since", required=True, help="the last reviewed commit, or the earlier diff")
+    writing = add("writing", "writing-reviewer", writing_review)
+    writing.add_argument("--scope", choices=("claims", "all"), required=True)
+    writing.add_argument("--skip-commits", action="store_true", help="leave the commit messages out")
+    writing.add_argument("--squash", choices=("yes", "no"), help="when a repository rule decides what setup could not")
+    add("test", "tester", first_test, testing)
+    again = add("retest", "tester", retest, testing)
+    again.add_argument("--since", required=True, help="the last tested commit, or the earlier diff")
+    again.add_argument("--rerun", action="append", default=[], help="a check or case that failed last time")
+    return parser.parse_args(arguments)
+
+
+def main(arguments: list[str] | None = None) -> int:
+    options = parse(arguments)
+    try:
+        review = load_review(options)
+        prompt = options.write(review, options).encode("utf-8")
+    except Stop as reason:
+        warn(str(reason))
+        return 1
+    digest = hashlib.sha256(prompt).hexdigest()[:HASH_LENGTH]
+    path = review.folder / f"prompt-{options.role}-{digest}.md"
+    path.write_bytes(prompt)
+    print(START_LINE.format(path))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

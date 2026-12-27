@@ -77,31 +77,25 @@ pass; they never start another review cycle.
 
 ## Tester prompt
 
-Fill this template and add nothing else: the `tester` role and tester-steps.md own the
-read-only limits, server and browser cleanup, the `agt qa`/`agt review` ban, and the return
-format, so never restate them in the prompt. `<scope>` is one of:
+`agent-review-prompt` writes it from the setup result ([setup.md](setup.md) section 6):
 
-- `whole change` for step 1;
-- `changed code only: uncommitted fixes on <last-tested-sha>` for a retest of
-  uncommitted fixes;
-- `changed code only: <last-tested-sha>..<new-head-sha>` for committed changes,
-  such as a CI fix, a conflict merge, or a moved head.
-
-For a working-diff target, give the old and new diff paths instead.
-
-```text
-Test <target> (pinned <range or diff path>).
-Worktree: <path>
-Packet: <setup's packet path; only for scope `whole change`, else drop the line>
-Scope: <scope>
-Rerun: <names of checks and cases that failed last time, or `none`>
-Checks: <test, lint, and typecheck commands from setup, or `none documented; choose relevant ones`>
-Cases: <`manual and UX` or `skipped: <reason>`>
-Risk: <setup's `risk` tier>
-Expected: <the expected results from the request, acceptance criteria, design.md, or plan; never from the diff>
-Steps: follow <absolute path of tester-steps.md>.
-Repository rules: <paths of AGENTS.md / CLAUDE.md / CONTRIBUTING.md at the root and in every changed directory>
+```sh
+agent-review-prompt test <scratch>/setup.json --risk <tier> --check '<command>' --expected - <<'EOF'
+<the expected results from the request, acceptance criteria, design.md, or plan; never from the diff>
+EOF
 ```
+
+- `test` covers the whole change (step 1). `retest`, with `--since <last-tested-sha>`, covers only what changed since:
+  uncommitted fixes, and commits such as a CI fix, a conflict merge, or a moved head. Use it also when earlier commits
+  of the target are already tested.
+- `--risk`: setup's `risk` tier.
+- `--check`: one for each test, lint, and typecheck command from setup.
+- `--rerun '<name>'`, with `retest`: one for each check and case that failed last time.
+- `--skip-cases '<reason>'`: the tester runs no manual and UX cases.
+- For a working-diff target, `--diff <new diff>`, and for its retest `--since <old diff>`.
+
+The `tester` role and tester-steps.md own the read-only limits, server and browser cleanup, the `agt qa`/`agt review`
+ban, and the return format, so never restate them in `--expected`.
 
 ## Record
 

@@ -16,11 +16,11 @@ parallel fetches share `FETCH_HEAD`.
 
 One command pins the target and reads its store target, earlier reviews, CI, and MR/PR facts. It
 posts nothing and leaves branches and files alone. It needs [agt](../../shared/agt.md) 0.52.0 or newer.
-Run it bare, never filtered, in the review worktree of an earlier pass, else in any checkout of the
+Run it as shown, never filtered, in the review worktree of an earlier pass, else in any checkout of the
 target's repository:
 
 ```sh
-agt review setup <target> --packet-dir <scratch> --skip-reviewed
+agt review setup <target> --packet-dir <scratch> --skip-reviewed | tee <scratch>/setup.json
 ```
 
 - `<target>` is the MR/PR URL, branch, commit, or range. Leave it out when the user named none: it
@@ -34,7 +34,7 @@ Read its JSON result:
   `reviews.reviews_at_head` and `reviews.runs`, and stop. This is the only skip test: never skip
   from memory of an earlier review.
 - `range` is the pin, `<base>..<head>`. A null `head` is the work tree; also save its diff
-  (`git diff HEAD` plus untracked files) to the scratch directory.
+  (`git diff HEAD` plus untracked files) to the scratch directory, for `--diff` in section 6.
 - `store.flags` go on every later `agt review` and `agt qa` command ([store.md](store.md)). Run those
   commands in a checkout of the head: elsewhere they use the local branch, which can be old. Without
   flags, it must be a checkout of the branch itself. Uncommitted work on a detached `HEAD` cannot be
@@ -55,6 +55,9 @@ It does not take these targets. Pin them by hand:
 - **A range plus the working tree, or a range-diff**: pin it as given and save a combined diff.
 - **An MR/PR on another forge**: per [remote-target.md](remote-target.md), with the store flag
   `--range <pin>`.
+
+Then run the command above on the pinned range too, for the packet and rule files that section 6 needs. Keep the store
+flag named here.
 
 Name every saved diff `diff-<short-hash>.diff`, so passes never overwrite each other.
 
@@ -79,8 +82,7 @@ Name every saved diff `diff-<short-hash>.diff`, so passes never overwrite each o
 
 - Take the test, lint, and typecheck commands from the repository's CI config or its
   documented scripts (package scripts, Makefile, justfile, CONTRIBUTING). If none are
-  documented, fill the tester prompt's `Checks` with `none documented; choose relevant ones`
-  and continue. Copy commands as written. When documented commands conflict, choose
+  documented, continue without any. Copy commands as written. When documented commands conflict, choose
   and list the choice.
 - `agt worktree create --prepare` (also with `--detach`) installs dependencies in a new
   worktree. After a plain `git worktree add`, run `agt worktree prepare <worktree>` once. Reviewers and the tester never install there. In an existing checkout, install only when dependencies are
@@ -123,47 +125,27 @@ Also report the changed-line count (`changed.lines`).
 A REVIEW.md at the root or in a changed directory may list `High risk:`, `Low risk:`,
 and `Skip:` path globs, and what counts as broken in that code.
 
-## 6. Reviewer prompts
+## 6. Prompts
 
-The packet holds the pinned diff, the whole changed functions, and the rule files. Its path is
-`packet.path` in the result; never read the file yourself. For a pin made by hand, and for the delta
-of a fix check, make one in the review worktree:
+`agent-review-prompt` writes the prompt of every reviewer and tester of a review from the setup result. It prints one
+line, `Follow the prompt in <path>`. Pass that line as the whole prompt, and never edit the file: in Claude Code the
+`review-prompt-guard` hook refuses anything else for these roles.
 
 ```sh
-agt review packet <pinned range> --output <scratch>/packet-<short-hash>.md
+agent-review-prompt review <scratch>/setup.json
+agent-review-prompt writing <scratch>/setup.json --scope claims
 ```
 
-For another explicit target, or when the packet is missing, drop the `Packet` line from the prompts;
-report a failure in one line. `rules` in the result fills `Repository rules`, as paths in the worktree.
+- `--worktree <dir>`: the checkout the agents work in, when `worktree` in the result is null or you use another one.
+- `--scope claims` when the review fixes ([loop.md](loop.md)); otherwise `--scope all`.
+- `--squash yes` or `no`: when `pr.squash` is `unknown` and a repository rule decides it.
+- `--target '<the user's words>'`: for a pin made by hand. `--diff <path>`: for a saved diff, which replaces the range
+  and the packet.
+- The tester's prompt: [testing.md](testing.md) **Tester prompt**. A fix check's: loop.md step 2.
 
-Fill this template. Fill the fields and add nothing else: no summary of the change,
-focus areas, or earlier findings. `<target>` is the user's target verbatim, followed by
-`(pinned <range or diff path>)`; an MR/PR target is its URL. Drop the `Linked issue`
-line when there is none.
-
-```text
-Review <target> for verified defects.
-Worktree: <path>
-Packet: <packet path>
-Steps: follow <absolute path of reviewer-steps.md>, steps 0-2.
-Linked issue: <key, title, URL, and a few body lines>
-Repository rules: <paths of AGENTS.md / CLAUDE.md / CONTRIBUTING.md / REVIEW.md at the root and in every changed directory>
-```
-
-Fill the `writing-reviewer` prompt the same way, with the same `<target>`, worktree,
-and `Repository rules` fields. Drop the `MR/PR` line when step 1 reported no
-`writing MR/PR`. Set `Scope: claims` when the review fixes ([loop.md](loop.md));
-otherwise `Scope: all`.
-
-```text
-Review the writing of <target>.
-Worktree: <path>
-Steps: follow <absolute path of writing-steps.md>, steps 0-3.
-Scope: <claims|all>
-Squash: <yes|no|unknown>
-MR/PR: <each `writing MR/PR` URL>
-Repository rules: <paths of AGENTS.md / CLAUDE.md / CONTRIBUTING.md / REVIEW.md at the root and in every changed directory, and the MR/PR template path when one exists>
-```
+It stops when the worktree is not at the pinned head: run setup again. The packet it names holds the pinned diff, the
+whole changed functions, and the rule files; never read that file yourself. When `packet` in the result is null, report
+the reason in one line.
 
 The `reviewer` role sets the severity scale, return format, and read-only limits;
 [output.md](output.md) uses the scale. The main session converts

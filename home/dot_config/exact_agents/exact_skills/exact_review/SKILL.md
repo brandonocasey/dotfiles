@@ -59,11 +59,11 @@ later passes).
   [output.md](references/output.md). On `empty`, say there is nothing to review; on a blocker, report it to the user. Then stop.
 - Start the testing stage in [testing.md](references/testing.md) and the code
   reviewer in the same turn. Its **Stage order** owns when fixes may start.
-- Start one `reviewer` per target with the filled prompt verbatim. Select its
+- Start one `reviewer` per target with its prompt line from setup.md section 6. Select its
   model and effort per the [review model rule](../sub-agents/references/roles.md#claude-code-review-model)
   (Codex: the `reviewer` role pin).
 - In the first cycle's full review only, also start one `writing-reviewer` per target with
-  setup.md's writing prompt verbatim, in the same turn as the first `tester` and the
+  its `writing` prompt line, in the same turn as the first `tester` and the
   code reviewer, or before testing.md's inline checks when no tester runs. It reviews
   setup's pin; in a review that fixes it checks only claims against the code, and
   loop.md's writing pass applies the writing rules once at the end. List it in the
@@ -82,8 +82,7 @@ later passes).
 - With `own: yes`, the review posts and resolves MR/PR comments only as **Own MR/PR
   comments** in [remote-comments.md](references/remote-comments.md) allows (own MR/PR
   in the user's organization). With `own: no`, it posts nothing unless the user asks.
-- Add nothing to a reviewer prompt beyond setup.md's templates; only a fix check adds the
-  inputs [loop.md](references/loop.md) lists.
+- Every reviewer and tester prompt comes from `agent-review-prompt`; add nothing to it.
 - Use the returned worktree; the tester uses it too.
 - On `mutations unsupported`, run no `--fix`, `--threads`, or merge step.
 - Give each reported linked MR/PR its own pass. A linked MR/PR the user neither named

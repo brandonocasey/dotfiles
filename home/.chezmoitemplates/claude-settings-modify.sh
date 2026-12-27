@@ -330,6 +330,11 @@ managed=$(
             "type": "command",
             "command": "python3 -I ~/.claude/hooks/agent-nesting-guard.py",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 -I ~/.claude/hooks/review-prompt-guard.py",
+            "timeout": 5
           }
         ]
       },
