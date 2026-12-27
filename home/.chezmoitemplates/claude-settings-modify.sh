@@ -544,6 +544,15 @@ managed=$(
             "timeout": 3
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I ~/.claude/hooks/pr-link.py",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "SubagentStop": [
