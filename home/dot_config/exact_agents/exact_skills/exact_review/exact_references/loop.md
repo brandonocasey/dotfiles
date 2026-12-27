@@ -50,7 +50,7 @@ one full review and up to 3 fix checks. A pass is a full review or a fix check. 
 runs the `writing-reviewer` on claims only. The writing rules run once, here. When the
 first writing review ran, start one fresh `writing-reviewer` on the whole change, up to the
 final head: `agent-review-prompt writing <scratch>/setup.json --scope all --skip-commits`.
-`--skip-commits`, because fix commits cannot be reworded. For a working-diff target, save the
+`--skip-commits`, because fix commits cannot be reworded. Add `--pr <url>` when the run has a `writing MR/PR`. For a working-diff target, save the
 final working diff to a file and add `--diff <path>`. Record it as its own pass,
 named `writing` ([store.md](store.md)): `pass start --review writing` before it starts,
 `pass end --findings -` with its verified and killed findings, and `resolve --fixed` for each fix.

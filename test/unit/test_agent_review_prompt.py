@@ -154,6 +154,8 @@ Repository rules: {tree}/AGENTS.md
         self.assertNotIn("Packet", self.prompt("review", setup))
         writing = self.prompt("writing", setup, "--scope", "all")
         self.assertIn(f"\nSquash: unknown\nMR/PR: {URL}\nRepository rules: none\n", writing)
+        later = self.prompt("writing", self.setup_result(), "--scope", "all", "--pr", URL)
+        self.assertIn(f"\nSquash: yes\nMR/PR: {URL}\n", later)
         test = self.prompt("test", setup, "--risk", "low", "--expected", "x", "--skip-cases", "text only")
         self.assertIn("\nChecks: none documented; choose relevant ones\nCases: skipped: text only\n", test)
 
@@ -230,6 +232,8 @@ Repository rules: {tree}/AGENTS.md
         old = self.scratch / "diff-1.diff"
         got = self.prompt("retest", setup, "--diff", str(diff), "--risk", "low", "--expected", "x", "--since", str(old))
         self.assertIn(f"\nScope: changed code only: {old} to {diff}\n", got)
+        got = self.prompt("fix-check", setup, "--diff", str(diff), "--run", "rv-ab12", "--cycle", "1", "--since", str(old))
+        self.assertIn(f"\nThis is a fix check of {old} to {diff}. ", got)
 
     def test_refuses_an_old_or_wrong_setup_result(self):
         tests = ["--risk", "low", "--expected", " "]

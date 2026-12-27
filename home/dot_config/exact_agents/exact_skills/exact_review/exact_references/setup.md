@@ -38,14 +38,16 @@ Read its JSON result:
 - `range` is the pin, `<base>..<head>`. A null `head` is the work tree; also save its diff
   (`git diff HEAD` plus untracked files) to the scratch directory, for `--diff` in section 6.
 - `store.flags` go on every later `agt review` and `agt qa` command ([store.md](store.md)). Later setups of the same run
-  keep the first setup's flags. Run those
+  keep the first setup's flags. An end-point review of a task branch (`<review_from>..HEAD`, or `land`'s
+  `<TARGET>..<BRANCH>`) leaves the `--range` out: the branch target records it, uncommitted work too. Run those
   commands in a checkout of the head: elsewhere they use the local branch, which can be old. Without
   flags, it must be a checkout of the branch itself. Uncommitted work on a detached `HEAD` cannot be
   recorded; make a branch first.
 - `target.kind` is `pull` when you named a branch whose head is the head of your own open MR/PR.
   Report that MR/PR as the target, so fixes push and comments land on it.
 - `writing_prs`: report each as `writing MR/PR`. Only the `writing-reviewer` prompt names it, so its
-  title and description get checked. Later setups of the same run keep the first setup's value.
+  title and description get checked. Later setups of the same run keep the first setup's value: pass it
+  with `--pr <url>` when the new result names none.
 - `unknown` lists each fact it could not read, with the reason. Read that fact by hand with `git`,
   `gh`, or `glab`, or report it as unknown. Never take its empty field as "none". Leave `issues` when
   no tracker was synced.

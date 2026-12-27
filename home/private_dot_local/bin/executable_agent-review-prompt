@@ -33,7 +33,7 @@ ISSUE_BODY_LINES = 5
 # Git's tree without files, which stands in for the missing parent of a repository's first commit.
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 FIX_CHECK = """
-This is a fix check of {since}..{head}. The findings of this cycle follow, each with its applied fix, or with the \
+This is a fix check of {changes}. The findings of this cycle follow, each with its applied fix, or with the \
 reason it was killed.
 
 {findings}
@@ -195,13 +195,13 @@ def fix_check(review: Review, options: argparse.Namespace) -> str:
     if options.run not in findings:
         warn(f"{options.run} has no finding in cycle {options.cycle}; that is right only when just a test failed")
     if review.diff:
-        since, head, pin, packet = options.since, review.diff, review.diff, None
-    else:
-        since, head = git(review.worktree, "rev-parse", "--verify", f"{options.since}^{{commit}}"), review.head
-        pin = f"{since}..{head}"
-        packet = str(review.folder / f"packet-{since[:HASH_LENGTH]}-{head[:HASH_LENGTH]}.md")
-        output_of(["agt", "-C", str(review.worktree), "review", "packet", pin, "--output", packet])
-    return reviewer_prompt(review, pin, packet) + FIX_CHECK.format(since=since, head=head, findings=findings)
+        changes = f"{options.since} to {review.diff}"
+        return reviewer_prompt(review, review.diff, None) + FIX_CHECK.format(changes=changes, findings=findings)
+    since = git(review.worktree, "rev-parse", "--verify", f"{options.since}^{{commit}}")
+    pin = f"{since}..{review.head}"
+    packet = str(review.folder / f"packet-{since[:HASH_LENGTH]}-{review.head[:HASH_LENGTH]}.md")
+    output_of(["agt", "-C", str(review.worktree), "review", "packet", pin, "--output", packet])
+    return reviewer_prompt(review, pin, packet) + FIX_CHECK.format(changes=pin, findings=findings)
 
 
 def writing_review(review: Review, options: argparse.Namespace) -> str:
@@ -215,7 +215,7 @@ def writing_review(review: Review, options: argparse.Namespace) -> str:
             ("Scope", options.scope),
             ("Commits", "skip" if options.skip_commits else None),
             ("Squash", squash),
-            ("MR/PR", ", ".join(review.setup["writing_prs"])),
+            ("MR/PR", options.pr or ", ".join(review.setup["writing_prs"])),
             ("Repository rules", review.rules()),
         ],
     )
@@ -297,6 +297,7 @@ def parse(arguments: list[str] | None) -> argparse.Namespace:
     writing.add_argument("--scope", choices=("claims", "all"), required=True)
     writing.add_argument("--skip-commits", action="store_true", help="leave the commit messages out")
     writing.add_argument("--squash", choices=("yes", "no"), help="when a repository rule decides what setup could not")
+    writing.add_argument("--pr", help="the writing MR/PR that the run's first setup named, when this one names none")
     add("test", "tester", first_test, testing)
     again = add("retest", "tester", retest, testing)
     again.add_argument("--since", required=True, help="the last tested commit, or the earlier diff")
