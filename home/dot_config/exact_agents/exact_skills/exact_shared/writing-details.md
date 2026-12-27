@@ -1,6 +1,6 @@
 # Conditional writing rules
 
-- Link every web resource (also doc pages and previews) referred to by ID, title, or phrase (“the doc”), as label then raw URL. In tables, put the URL in the row. Local references use `path:line`; commits use sha. In each turn's final reply, give the URL of each web resource mentioned. For MRs, PRs, tickets, pipelines, and CI jobs, see [reply formats](reply-formats.md) for when to link.
+- Link every web resource (also doc pages and previews) referred to by ID, title, or phrase (“the doc”), as label then raw URL. In tables, put the URL in the row. Local references use `path:line`; commits use sha. In each turn's final reply, give the URL of each web resource mentioned. The main writing rules cover MRs, PRs, and tickets; for pipelines and CI jobs, see [reply formats](reply-formats.md).
 - For “eli5”, follow the explanation guidance in [public-writing.md](public-writing.md): plain words, real events in order, then their effect in one sentence.
 - Before multi-step status updates, change recaps, or tracking work with 3+ deliverable steps or work spanning turns, read [work-output.md](work-output.md). Sub-agent handbacks skip it unless requested.
 - Before PR descriptions, read [shipit/SKILL.md](../shipit/SKILL.md) step 3; review comments, [output.md](../review/references/output.md); tickets, `ticket`; documentation, `write-docs`. Repository templates win.

@@ -2,6 +2,7 @@
 
 Use `agt` 0.50.1 or newer; [agt.md](../../shared/agt.md) installs it. When agt is still missing
 or older after that install step, skip agt.md's stop-and-report and use **Without agt** below.
+`<main-checkout>` is the first `worktree` entry of `git worktree list --porcelain`.
 
 For a separate task that depends on an unmerged MR/PR, first read
 [dependent-branches.md](../../shared/dependent-branches.md). Use its parent base

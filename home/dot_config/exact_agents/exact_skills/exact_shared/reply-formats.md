@@ -1,7 +1,7 @@
 # Reply formats
 
 - Drafts I ask for (message, commit, doc, snippet) come out bare, with no intro or sign-off; keep the `Run /copy` line.
-- Link every MR, PR, or ticket you mention, also by phrase (“the MR”, “the PR”): label then raw URL, never a bare ID. Link the main MR or PR in every reply once it exists, even status replies; bare drafts skip it. Link a pipeline or CI job only when it failed or matters to the point; otherwise state its status in words.
+- The link rule in the main writing rules also covers an MR, PR, or ticket named by phrase (“the MR”, “the PR”). Link a pipeline or CI job only when it failed or matters to the point; otherwise state its status in words.
 
 ## Lists and tables
 
@@ -11,4 +11,4 @@
 ## Options and next action
 
 - For ambiguity, ask one short question. Otherwise list every real option, numbered, one line each in plain everyday words: what changes for me and its main cost; put any flag, file, or code name after that, not in place of it. Start each recommended option with “**Recommended:**”; when options are recommended together, also offer them grouped as one option, keeping each as its own option when it works alone. When one recommended option should be chosen above the others, such as the grouped one, start it with “★ **Top pick:**” instead.
-- When work remains open for me, end with exactly one `Next: <one action>`: my action, a blocking question (its full numbered options above it, reprinted even when an earlier reply showed them; never "pick from my last message"; nothing after it), or your step needing approval. Omit it while you only wait on your own jobs. Just above it, say in plain words what the action does and why it is needed; for a command, also what skipping it costs. For a command, put it with its leading `! ` in a fenced block above and write `Next: run the command above`.
+- The main writing rules say when a reply ends with `Next:`. Put nothing after it. Reprint a blocking question's full numbered options above it even when an earlier reply showed them; never "pick from my last message". Just above it, say in plain words what the action does and why it is needed; for a command, also what skipping it costs. For a command, put it with its leading `! ` in a fenced block above and write `Next: run the command above`.
