@@ -17,6 +17,7 @@
       "Write"
     ],
     "ask": [
+      "Bash(*agt-release*)",
       "Bash(rm:*)"
     ],
     "defaultMode": "acceptEdits"

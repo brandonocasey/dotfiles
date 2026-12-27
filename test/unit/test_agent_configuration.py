@@ -13,6 +13,7 @@ from settings_template import TEMPLATE, managed_settings
 REPO = Path(__file__).resolve().parents[2]
 CODEX_MODIFIER = REPO / "home/dot_codex/modify_private_config.toml.tmpl"
 OPENCODE_CONFIG = REPO / "home/dot_config/opencode/private_opencode.json"
+SYNTHETIC_CLAUDE_CONFIG = REPO / "home/dot_config/synthetic-claude/settings.json"
 SCRATCH = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "agents/scratch"
 
 
@@ -153,12 +154,14 @@ class AgentConfigurationTests(unittest.TestCase):
                     self.assertEqual(tomllib.loads(rendered)["sandbox_mode"],
                                      "danger-full-access" if linux else sandbox)
 
-    def test_opencode_asks_before_the_scripts_that_claude_asks_about(self):
+    def test_other_agents_ask_before_the_scripts_that_claude_asks_about(self):
+        synthetic_claude = json.loads(SYNTHETIC_CLAUDE_CONFIG.read_text())["permissions"]["ask"]
         # Linux installs opencode 1. It does not start when the settings hold the newer `permissions` list.
         opencode = json.loads(OPENCODE_CONFIG.read_text())["permission"]["bash"]
         for rule in managed_settings()["permissions"]["ask"]:
             command = rule.removeprefix("Bash(").removesuffix(")")
             with self.subTest(command):
+                self.assertIn(rule, synthetic_claude)
                 self.assertEqual(opencode[command], "ask")
 
 if __name__ == "__main__":
