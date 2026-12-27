@@ -826,7 +826,7 @@ def subagent_needs_user(cmd: str) -> list[Problem]:
         return []
     return [Problem(
         f"The settings ask the user about every command that names {ASK_FIRST}, and nobody answers a sub-agent. "
-        "To look at the script, use the Read or Grep tool. Leave a release to the main session."
+        "To look at the script, use the Read tool. Leave a release to the main session."
     )]
 
 
