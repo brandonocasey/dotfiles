@@ -15,6 +15,8 @@
 - Unquoted words that start with `=`. The Bash tool runs zsh, which expands
   `=foo` to a path, so `echo ===` fails with "= not found".
 - A trailing echo or printf of `$?`. The Bash tool already reports the exit code.
+- A sub-agent's command that names a script the settings ask the user about. Its
+  prompt can wait unseen for hours. The main session's command still asks.
 - Headless claude (-p/--print) with --tools but no ToolSearch. Every connector
   tool is then sent in full, about 600k tokens per call.
 
@@ -61,6 +63,7 @@ POLL_LOOP = re.compile(
 SLEEP = re.compile(r"\bsleep\s+(\d+(?:\.\d+)?)([smhd]?)\b")
 UNIT = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
 SUBAGENT_MAX_MS = 270_000
+ASK_FIRST = "agt-release"  # keep in step with the ask rules in claude-settings-modify.sh
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 GH_WATCH = re.compile(r"\bgh\s+(pr\s+checks\b[^\n|;&]*--watch|run\s+watch)\b")
 PROC_TOOL = re.compile(r"\b(pkill|pgrep)\b")
@@ -818,6 +821,15 @@ def long_subagent_call(tool_input: dict) -> list[Problem]:
     )]
 
 
+def subagent_needs_user(cmd: str) -> list[Problem]:
+    if ASK_FIRST not in cmd:
+        return []
+    return [Problem(
+        f"The settings ask the user about every command that names {ASK_FIRST}, and nobody answers a sub-agent. "
+        "To look at the script, use the Read or Grep tool. Leave a release to the main session."
+    )]
+
+
 def main() -> int:
     data = json.load(sys.stdin)
     tool_input = data.get("tool_input") or {}
@@ -826,7 +838,7 @@ def main() -> int:
     )
     subagent = bool(data.get("agent_id"))
     if subagent:
-        found += long_subagent_call(tool_input)
+        found += long_subagent_call(tool_input) + subagent_needs_user(tool_input.get("command") or "")
     if not found:
         return 0
     fixed = fix(tool_input, found, subagent)

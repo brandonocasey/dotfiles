@@ -56,3 +56,10 @@ prefix_rule(
     match = [["agt", "issue", "--tracker", "owner/repo", "push"]],
     not_match = [["agt", "issue", "list", "--tracker", "owner/repo"]],
 )
+
+prefix_rule(
+    pattern = ["agt-release"],
+    decision = "prompt",
+    justification = "Releasing agt merges a PR and publishes a build; it needs explicit approval.",
+    match = [["agt-release", "0.53.0"]],
+)

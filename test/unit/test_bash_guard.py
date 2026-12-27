@@ -10,6 +10,8 @@ import sys
 import tempfile
 import unittest
 
+from settings_template import managed_settings
+
 REPO = Path(__file__).resolve().parents[2]
 HOOK = REPO / "home/dot_claude/hooks/executable_bash-guard.py"
 
@@ -475,6 +477,21 @@ class SubagentTimeoutTests(GuardTestCase):
                               ("main session", self.run_call(590000, agent_id=None))):
             with self.subTest(name):
                 self.assertEqual(outcome.returncode, 0, outcome.stderr)
+
+
+class SubagentAskTests(GuardTestCase):
+    def test_a_subagent_cannot_wait_for_the_user(self):
+        """The hook and the ask rules in the settings must name the same scripts."""
+        rules = managed_settings()["permissions"]["ask"]
+        self.assertTrue(rules)
+        for rule in rules:
+            command = "cat bin/" + rule.removeprefix("Bash(").removesuffix(")").strip("*")
+            with self.subTest(command):
+                self.fields = {}
+                self.assertAllowed(command)
+                self.fields = {"agent_id": "a1"}
+                self.assertBlocked(command, "nobody answers a sub-agent")
+                self.assertAllowed("cat bin/agt")
 
 
 if __name__ == "__main__":

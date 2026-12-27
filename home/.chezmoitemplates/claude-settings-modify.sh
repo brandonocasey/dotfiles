@@ -104,7 +104,9 @@ managed=$(
       "mcp__chrome-devtools__take_screenshot",
       "mcp__chrome-devtools__take_snapshot"
     ],
-    "ask": [],
+    "ask": [
+      "Bash(*agt-release*)"
+    ],
     "deny": [
       "Bash(gh pr merge*--admin*)",
       "Agent(Explore)",

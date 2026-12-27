@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Release a new version of agt. Run it in an agt checkout: agt-release <version>, such as agt-release 0.53.0.
+
+1. Opens the pull request that changes the two version lines, with auto-merge on.
+2. Waits until it is merged and the checks passed on main.
+3. Pushes the tag v<version>. That starts the public release build.
+4. Waits for the build.
+5. Sets the pin in the dotfiles source and leaves it uncommitted.
+
+Every step first looks at what is already done, so a second run continues where the first one stopped. A job that
+GitHub found no machine for is restarted. Any other failure stops the release.
+
+The settings of Claude Code and Codex ask the user before an agent runs this. Run it in the background: it can take
+an hour.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Callable, TypeVar
+
+REPOSITORY = "brandonocasey/agt"
+VERSION_LINES = {
+    "Cargo.toml": re.compile(r'^(version = ")([^"]+)(")$', re.MULTILINE),
+    "Cargo.lock": re.compile(r'^(name = "agt"\nversion = ")([^"]+)(")$', re.MULTILINE),
+}
+PIN = re.compile(rf"('github:{REPOSITORY}' = \{{ version = ')(\d+\.\d+\.\d+)(')")
+POLL_SECONDS = 30
+RUN_MINUTES = 120
+MERGE_MINUTES = 10
+MAX_RESTARTS = 4
+
+Found = TypeVar("Found")
+
+
+class Stop(Exception):
+    """A reason to end the release here. A later run can continue."""
+
+
+def output_of(*command: str) -> str:
+    try:
+        run = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", check=False)
+    except OSError as error:
+        raise Stop(f"{command[0]} did not start: {error.strerror}") from error
+    if run.returncode:
+        raise Stop(f"`{' '.join(command[:4])}` failed: {(run.stderr or run.stdout).strip()}")
+    return run.stdout.strip()
+
+
+def git(*arguments: str) -> str:
+    return output_of("git", *arguments)
+
+
+def github(*arguments: str) -> list[dict]:
+    """The JSON objects that a `gh` command prints; a `view` prints one."""
+    data = json.loads(output_of("gh", *arguments, "--repo", REPOSITORY))
+    return data if isinstance(data, list) else [data]
+
+
+def poll(what: str, minutes: int, look: Callable[[], Found | None]) -> Found:
+    """Look until something is found. A lookup that fails is shown once and tried again."""
+    print(f"waiting for {what}", flush=True)
+    deadline = time.monotonic() + minutes * 60
+    shown = ""
+    while True:
+        try:
+            found = look()
+        except Stop as reason:
+            found = None
+            if str(reason) != shown:
+                shown = str(reason)
+                print(f"  not read: {shown}", file=sys.stderr, flush=True)
+        if found is not None:
+            return found
+        if time.monotonic() >= deadline:
+            raise Stop(f"no result for {what} in {minutes} minutes")
+        time.sleep(POLL_SECONDS)
+
+
+def numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def newest_release() -> str:
+    tags = re.findall(r"refs/tags/v(\d+\.\d+\.\d+)$", git("ls-remote", "origin", "refs/tags/v*"), re.MULTILINE)
+    if not tags:
+        raise Stop("origin has no release tag")
+    return max(tags, key=numbers)
+
+
+def require_next(version: str, newest: str) -> None:
+    major, minor, patch = numbers(newest)
+    allowed = [f"{major}.{minor}.{patch + 1}", f"{major}.{minor + 1}.0", f"{major + 1}.0.0"]
+    if version not in allowed:
+        raise Stop(f"the version after {newest} is one of {', '.join(allowed)}, not {version}")
+
+
+def package_version(commit: str) -> str:
+    line = VERSION_LINES["Cargo.toml"].search(git("show", f"{commit}:Cargo.toml"))
+    if line is None:
+        raise Stop(f"Cargo.toml at {commit} has no version line")
+    return line[2]
+
+
+def commit_on_main(version: str) -> str | None:
+    """The commit that gave main this version, or None while main has another one."""
+    git("fetch", "--quiet", "--tags", "origin", "main")
+    if package_version("origin/main") != version:
+        return None
+    line = f'^version = "{re.escape(version)}"$'
+    return git("log", "-1", "--first-parent", "--format=%H", f"-G{line}", "origin/main", "--", "Cargo.toml")
+
+
+def write_version(tree: Path, version: str) -> None:
+    for name, line in VERSION_LINES.items():
+        text, count = line.subn(rf"\g<1>{version}\g<3>", (tree / name).read_text(encoding="utf-8"))
+        if count != 1:
+            raise Stop(f"{name} has {count} version lines for agt")
+        (tree / name).write_text(text, encoding="utf-8")
+
+
+def push_version_bump(version: str, branch: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="agt-release-") as folder:
+        tree = Path(folder) / "agt"
+        git("worktree", "add", "--quiet", "--detach", str(tree), "origin/main")
+        try:
+            write_version(tree, version)
+            git("-C", str(tree), "commit", "--quiet", "--all", "--message", f"build: release {version}")
+            git("-C", str(tree), "push", "--quiet", "origin", f"HEAD:refs/heads/{branch}")
+        finally:
+            git("worktree", "remove", "--force", str(tree))
+
+
+def version_branch(version: str) -> tuple[str, str]:
+    """The pushed branch of this release and its head. No reviewer reads it, so it may change only the two lines."""
+    branch = f"build/release-{version}"
+    if not git("ls-remote", "origin", f"refs/heads/{branch}"):
+        push_version_bump(version, branch)
+    git("fetch", "--quiet", "origin", f"refs/heads/{branch}")
+    head = git("rev-parse", "FETCH_HEAD")
+    changes = sorted(git("diff", "--numstat", f"origin/main...{head}").splitlines())
+    if changes != ["1\t1\tCargo.lock", "1\t1\tCargo.toml"] or package_version(head) != version:
+        raise Stop(f"{branch} changes more than the version: {'; '.join(changes)}")
+    return branch, head
+
+
+def open_pull_request(version: str, newest: str) -> tuple[str, str]:
+    """The URL and head of the release's pull request, which merges by itself once its checks pass."""
+    branch, head = version_branch(version)
+    listing = ["pr", "list", "--head", branch, "--state", "open", "--json", "url,autoMergeRequest"]
+    if not github(*listing):
+        changes = git("log", "--first-parent", "--format=- %s", f"v{newest}..origin/main")
+        body = f"Hosts get these changes only after this release and a pin bump.\n\n{changes}\n"
+        title = f"build: release {version}"
+        output_of("gh", "pr", "create", "--repo", REPOSITORY, "--base", "main", "--head", branch, "--title", title,
+                  "--body", body)
+    request = github(*listing)[0]
+    print(f"pull request: {request['url']}", flush=True)
+    if not request["autoMergeRequest"]:
+        output_of("gh", "pr", "merge", request["url"], "--auto", "--squash", "--match-head-commit", head)
+    return request["url"], head
+
+
+def merged(url: str) -> bool | None:
+    state = github("pr", "view", url, "--json", "state")[0]["state"]
+    return None if state == "OPEN" else state == "MERGED"
+
+
+def never_started(job: dict) -> bool:
+    """GitHub cancels a job that no machine took. It then has no runner and no steps."""
+    return job["conclusion"] == "cancelled" and not job["runner_id"] and not job["steps"]
+
+
+def restart(run: dict) -> None:
+    """Restart the failed jobs, unless the rerun-ci workflow already did."""
+    run_id = str(run["databaseId"])
+    try:
+        output_of("gh", "run", "rerun", run_id, "--repo", REPOSITORY, "--failed")
+    except Stop:
+        if github("run", "view", run_id, "--json", "status")[0]["status"] == "completed":
+            raise
+
+
+def wait_for_run(workflow: str, commit: str, event: str) -> None:
+    """Return once the workflow passed for this commit."""
+    attempt = 0
+
+    def finished() -> dict | None:
+        fields = "databaseId,attempt,status,conclusion,url"
+        runs = github("run", "list", "--workflow", workflow, "--commit", commit, "--event", event, "--json", fields)
+        return next((run for run in runs if run["status"] == "completed" and run["attempt"] > attempt), None)
+
+    for restarts_left in range(MAX_RESTARTS, -1, -1):
+        run = poll(f"{workflow} on {commit[:7]}", RUN_MINUTES, finished)
+        if run["conclusion"] == "success":
+            return
+        path = f"repos/{REPOSITORY}/actions/runs/{run['databaseId']}/jobs?per_page=100"
+        jobs = json.loads(output_of("gh", "api", path))["jobs"]
+        failed = [job for job in jobs if job["conclusion"] not in ("success", "skipped")]
+        if not restarts_left or not failed or not all(never_started(job) for job in failed):
+            raise Stop(f"{workflow} did not pass: {run['url']}")
+        attempt = run["attempt"]
+        print(f"GitHub had no machine for {', '.join(job['name'] for job in failed)}; restarting", flush=True)
+        restart(run)
+
+
+def land_version(version: str, newest: str) -> str:
+    """The commit on main with this version, after opening and merging its pull request when main lacks it."""
+    commit = commit_on_main(version)
+    if commit is None:
+        url, head = open_pull_request(version, newest)
+        wait_for_run("ci.yml", head, "pull_request")
+        if not poll(f"the merge of {url}", MERGE_MINUTES, lambda: merged(url)):
+            raise Stop(f"{url} was closed without a merge")
+        commit = commit_on_main(version)
+    if commit is None:
+        raise Stop(f"main does not have version {version} after the merge")
+    return commit
+
+
+def set_pin(version: str) -> None:
+    path = Path(output_of("chezmoi", "source-path", str(Path.home() / ".config/mise/config.toml")))
+    text = path.read_text(encoding="utf-8")
+    pins = PIN.findall(text)
+    if len(pins) != 1:
+        raise Stop(f"{path} has {len(pins)} pins for agt; set it to {version} by hand")
+    pinned = pins[0][1]
+    if numbers(pinned) >= numbers(version):
+        print(f"the pin is already at {pinned}")
+        return
+    path.write_text(PIN.sub(rf"\g<1>{version}\g<3>", text), encoding="utf-8")
+    print(f"pin: {pinned} -> {version} in {path}, not committed. Raise the minimum version in each skill file that")
+    print("relies on something new, then commit both together and run chezmoi apply.")
+
+
+def release(version: str) -> None:
+    origin = git("config", "--get", "remote.origin.url")
+    if not re.search(rf"[:/]{REPOSITORY}(\.git)?$", origin):
+        raise Stop(f"this checkout belongs to {origin}, not to {REPOSITORY}")
+    tag = f"refs/tags/v{version}"
+    tagged = git("ls-remote", "origin", tag)
+    if tagged:
+        commit = tagged.split()[0]
+    else:
+        newest = newest_release()
+        require_next(version, newest)
+        commit = land_version(version, newest)
+        wait_for_run("ci.yml", commit, "push")
+        git("push", "--quiet", "origin", f"{commit}:{tag}")
+        print(f"tagged {commit[:7]} as v{version}", flush=True)
+    wait_for_run("release.yml", commit, "push")
+    published = github("release", "view", f"v{version}", "--json", "url,assets")[0]
+    print(f"released: {published['url']} with {len(published['assets'])} files")
+    set_pin(version)
+
+
+def main(arguments: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("version")
+    version = parser.parse_args(arguments).version
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        parser.error(f"{version} is not a version like 0.53.0")
+    try:
+        release(version)
+    except Stop as reason:
+        print(f"agt-release: {reason}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
