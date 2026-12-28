@@ -1,0 +1,24 @@
+{
+  "$schema": "https://opencode.ai/v2/cli.json",
+  "session": {
+    "verbosity": "low",
+    "thinking": "hide",
+    "grouping": "auto"
+  },
+  "mini": {
+    "thinking": "hide",
+    "tools": "hide",
+    "shell_output": "hide",
+    "turn_summary": "show",
+    "footer": "show"
+  },
+  "keybinds": {
+    "session.first": "ctrl+g",
+    "session.last": "ctrl+alt+g",
+    "input.line.home": "home,ctrl+a",
+    "input.line.end": "end,ctrl+e",
+    "input.buffer.home": "ctrl+home",
+    "input.buffer.end": "ctrl+end",
+    "session.verbosity.cycle": "<leader>v"
+  }
+}
