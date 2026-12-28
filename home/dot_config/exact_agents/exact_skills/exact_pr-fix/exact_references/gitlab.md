@@ -11,7 +11,7 @@ self-hosted GitLab. Verify flags with `glab <command> --help` before use.
 | MR state | `glab mr view N -F json` |
 | Unresolved threads | `glab mr view N --unresolved` |
 | Failed jobs | `glab ci get --pipeline-id PIPELINE_ID --with-job-details -F json` |
-| Job log | `glab ci trace JOB_ID` |
+| Job log | Search it per [ci-log.md](../../shared/ci-log.md) |
 | One retry | `glab ci retry JOB_ID` |
 | Failure triage | `agt ci failures N` (add `--remote <group/project>` when `-R` applies): failed and retried jobs, failing specs, and a new, pre-existing, or flaky verdict from the last 10 default-branch pipelines (`--limit`) |
 | Wait for a pipeline | `agt ci wait pipeline:PIPELINE_ID` (or the pipeline URL; agt 0.50.1 or newer) or the cross-repo target in [watch.md](watch.md), in the background; exit codes per [watch.md](watch.md) |
@@ -27,9 +27,8 @@ Map the `glab mr view` JSON to the blockers in SKILL.md:
   `conflict`: rebase or update the branch.
 - `head_pipeline.status` is `created`, `pending`, or `running`: wait.
 - `head_pipeline.status` is `failed`: run `agt ci failures N` first to tell new
-  failures from pre-existing or flaky ones. Read each failed job's full log. Fix or
-  retry per [Fix failing checks](check-repair.md), with `glab ci trace` and
-  `glab ci retry` in place of the `gh run` commands.
+  failures from pre-existing or flaky ones. Search each failed job's log. Fix or
+  retry per [Fix failing checks](check-repair.md), with `glab ci retry` in place of `gh run rerun`.
 - `detailed_merge_status` is `not_approved` or `requested_changes`: a review
   blocker. `draft` true or `draft_status`: a draft blocker.
   `discussions_not_resolved`: an unresolved-thread blocker.

@@ -26,7 +26,7 @@ Before repairing a target, check that its checkout is on the shipped branch, `HE
 
 On Forgejo or Gitea, report failed checks without retrying or repairing (matching [merge.md](merge.md)). Otherwise:
 
-1. Pull the failing job's log (`glab ci trace <job>` / `gh run view <run-id> --log-failed`).
+1. Search the failing job's log per [ci-log.md](../../shared/ci-log.md).
    Find the real error under the boilerplate.
 2. If an earlier run removed the worktree, recreate it with the commands in
    `worktree`'s **Restore a removed worktree**.

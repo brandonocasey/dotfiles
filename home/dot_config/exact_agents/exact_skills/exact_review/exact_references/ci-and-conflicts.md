@@ -11,11 +11,12 @@ CI results, and mergeability. Use `gh` for GitHub, `glab` for GitLab, and `agt p
 / `agt ci wait` for Forgejo or Gitea (on Forgejo/Gitea, report failed checks without
 retrying or repairing). Keep self-hosted GitLab commands scoped to the parsed host.
 
-Read the failed job's full log and the relevant workflow, code, and CI guidance.
+Search the failed job's log per [ci-log.md](../../shared/ci-log.md). Read the relevant workflow, code,
+and CI guidance.
 Associate each result with the current source SHA or its tested merge commit.
 Do not apply failures from an older source revision to the current one.
-For GitHub, use `gh pr view`, `gh pr checks`, and `gh run view --log-failed`.
-For GitLab, inspect the MR's head pipeline, jobs, and job traces through `glab`
+For GitHub, use `gh pr view` and `gh pr checks`.
+For GitLab, inspect the MR's head pipeline and jobs through `glab`
 or its API. Verify available commands with local help before using them.
 
 For reviews of others' work without `--fix`, inspect and report only.
