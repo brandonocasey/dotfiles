@@ -1,4 +1,4 @@
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 const ESC = '\u001b['
 const DIM = `${ESC}38;5;245m`
@@ -57,19 +57,27 @@ const wholeNumber = (value: unknown) => {
   return undefined
 }
 
-type Settings = { autoCompactWindow?: unknown; modelSettings?: Record<string, { autoCompactWindow?: unknown } | undefined> }
+type Settings = {
+  autoCompactWindow?: unknown
+  modelSettings?: Record<string, { autoCompactWindow?: unknown } | undefined>
+  agentWindow?: number
+}
 
-// A per-model autoCompactWindow wins over the top-level one. Claude Code accepts 100k to 1M and never exceeds the
-// context window.
+const acceptedWindow = (size: number | undefined) =>
+  size !== undefined && size >= MIN_COMPACT_WINDOW && size <= MAX_COMPACT_WINDOW ? size : undefined
+
+// A per-model autoCompactWindow wins over the top-level one. The agent's own can only lower the result. Claude Code
+// accepts 100k to 1M and never exceeds the context window.
 const compactWindow = (settings: Settings, model: string, window: number) => {
   const key = canon(model)
   const entries = Object.entries(settings.modelSettings ?? {}).filter(([name]) => canon(name) === key)
   entries.sort(([a], [b]) => Number(canon(a) !== a) - Number(canon(b) !== b))
   const perModel = entries.map(([, value]) => value?.autoCompactWindow).find(value => value !== undefined && value !== null)
-  const size = wholeNumber(perModel ?? settings.autoCompactWindow)
-  if (size === undefined || size < MIN_COMPACT_WINDOW || size > MAX_COMPACT_WINDOW) return undefined
+  const configured = acceptedWindow(wholeNumber(perModel ?? settings.autoCompactWindow))
+  const sizes = [configured, acceptedWindow(settings.agentWindow)].filter(size => size !== undefined)
+  if (sizes.length === 0) return undefined
 
-  return window > 0 && window < size ? window : size
+  return Math.min(...sizes, window > 0 ? window : Infinity)
 }
 
 type Ceiling = { limit: number; label: string }
@@ -147,11 +155,26 @@ const rowBody = (row: Row, settings: Settings, sessionCwd: string, nowMs: number
   return joinSegments([stats, who, statusSegment(row.status), dir, age, what], SEGMENT_SEPARATOR)
 }
 
+// The autoCompactWindow in the agent file's frontmatter. A project's file wins over the user's, even without a limit.
+// Built-in and plugin types have no such file.
+const readAgentWindow = async ($: EngineInterface, type: string) => {
+  if (!/^[\w-]+$/.test(type)) return undefined
+  const projectDir = `${await $.session.cwd()}/.claude`
+  const userDir = (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${await $.env.get('HOME')}/.claude`
+  const readUserFile = () => $.fs.read(`${userDir}/agents/${type}.md`).catch(() => '')
+  const file = await $.fs.read(`${projectDir}/agents/${type}.md`).catch(readUserFile)
+  const frontmatter = file.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? ''
+
+  return wholeNumber(frontmatter.match(/^autoCompactWindow: *(\d+) *$/m)?.[1])
+}
+
 export const register: Register = on => {
   on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
     const settings = ((await $.settings.read({ key: 'modelSettings' })) ?? undefined) as Settings['modelSettings']
     const autoCompactWindow = await $.settings.read({ key: 'autoCompactWindow' })
-    const body = rowBody(e.props as Row, { modelSettings: settings, autoCompactWindow }, await $.session.cwd(), await $.clock.now())
+    const row = e.props as Row
+    const agentWindow = await readAgentWindow($, row.type)
+    const body = rowBody(row, { modelSettings: settings, autoCompactWindow, agentWindow }, await $.session.cwd(), await $.clock.now())
 
     return next({ ...e, props: { ...e.props, body } })
   })

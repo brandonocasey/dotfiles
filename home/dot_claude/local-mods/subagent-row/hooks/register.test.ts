@@ -12,9 +12,21 @@ const SESSION_DIR = '/work/main'
 // The engine refuses an escape sequence in a tree, so the stand-in row keeps the body it is handed.
 let lastBody = ''
 
-// Stands in for the engine's row, and for its settings, clock and session directory.
-const engineRow = (on: On, settings: Record<string, unknown> = {}) => {
+type EngineAnswers = {
+  settings?: Record<string, unknown>
+  agentFiles?: Record<string, string>
+  env?: Record<string, string>
+}
+
+// Stands in for the engine's row, and for its settings, agent files, clock and session directory.
+const engineRow = (on: On, { settings = {}, agentFiles = {}, env = { HOME: '/home/me' } }: EngineAnswers = {}) => {
   on('settings.read', () => ({ value: settings }) as never)
+  on('env.get', ($, e) => ({ value: env[(e as { name: string }).name] }) as never)
+  on('fs.read', ($, e) => {
+    const file = agentFiles[(e as { path: string }).path]
+    if (file === undefined) throw new Error('no such file')
+    return { value: file } as never
+  })
   on('clock.now', () => ({ value: NOW_MS }) as never)
   on('session.cwd', () => ({ value: SESSION_DIR }) as never)
   on('ui.render', ($, e) => {
@@ -63,7 +75,7 @@ test('colours the share yellow from 65% and red from 80%', async ($, on) => {
 })
 
 test('measures against the compaction point and labels it only when it is not the usual one', async ($, on) => {
-  engineRow(on, { autoCompactWindow: 200000, modelSettings: { 'claude-sonnet-5-5': { autoCompactWindow: 400000 } } })
+  engineRow(on, { settings: { autoCompactWindow: 200000, modelSettings: { 'claude-sonnet-5-5': { autoCompactWindow: 400000 } } } })
   const row = baseRow()
 
   // 400k window -> compacts at 367k; 183.5k of it is 50.0%. A 200k window (the usual one) would be unlabelled.
@@ -72,12 +84,54 @@ test('measures against the compaction point and labels it only when it is not th
 })
 
 test('lets the model window cap the compaction window', async ($, on) => {
-  engineRow(on, { autoCompactWindow: 500000 })
+  engineRow(on, { settings: { autoCompactWindow: 500000 } })
 
   // The model's 200k window is below 500k, so compaction is at 167k.
   const text = await drawn($, { ...(baseRow()), contextWindowSize: 200000, tokenCount: 83500 })
 
   expect(text.replace(ANSI, '')).toContain('S5.5h|167k:50.0%')
+})
+
+test('measures against the limit of the agent file when it is the lower one', async ($, on) => {
+  const file = (size: number) => `---\nname: worker\nautoCompactWindow: ${size}\n---\nautoCompactWindow: 100000\n`
+  const agentFiles = {
+    '/home/me/.claude/agents/worker.md': file(250000),
+    '/home/me/.claude/agents/higher.md': file(900000),
+    '/home/me/.claude/agents/plain.md': '---\nname: plain\n---\nautoCompactWindow: 100000\n',
+  }
+  engineRow(on, { settings: { autoCompactWindow: 400000 }, agentFiles })
+  const text = async (type: string, tokenCount: number) => (await drawn($, { ...baseRow(), type, tokenCount })).replace(ANSI, '')
+
+  // 250k compacts at 217k, 400k at 367k.
+  expect(await text('worker', 108500)).toContain('S5.5h|217k:50.0%')
+  expect(await text('higher', 183500)).toContain('S5.5h|50.0%')
+  expect(await text('plain', 183500)).toContain('S5.5h|50.0%')
+  expect(await text('Explore', 183500)).toContain('S5.5h|50.0%')
+})
+
+test('reads the agent file from the configured Claude folder', async ($, on) => {
+  const agentFiles = { '/work/claude/agents/worker.md': '---\nautoCompactWindow: 250000\n---\n' }
+  engineRow(on, { settings: { autoCompactWindow: 400000 }, agentFiles, env: { HOME: '/home/me', CLAUDE_CONFIG_DIR: '/work/claude' } })
+
+  const text = await drawn($, { ...baseRow(), type: 'worker', tokenCount: 108500 })
+
+  expect(text.replace(ANSI, '')).toContain('S5.5h|217k:50.0%')
+})
+
+test('takes the agent file of the project over the one of the user', async ($, on) => {
+  const limited = (size: number) => `---\nautoCompactWindow: ${size}\n---\n`
+  const agentFiles = {
+    '/home/me/.claude/agents/worker.md': limited(250000),
+    '/work/main/.claude/agents/worker.md': limited(200000),
+    '/home/me/.claude/agents/unlimited.md': limited(250000),
+    '/work/main/.claude/agents/unlimited.md': '---\nname: unlimited\n---\n',
+  }
+  engineRow(on, { settings: { autoCompactWindow: 400000 }, agentFiles })
+  const text = async (type: string, tokenCount: number) => (await drawn($, { ...baseRow(), type, tokenCount })).replace(ANSI, '')
+
+  // 200k compacts at 167k, 400k at 367k.
+  expect(await text('worker', 83500)).toContain('S5.5h|167k:50.0%')
+  expect(await text('unlimited', 183500)).toContain('S5.5h|50.0%')
 })
 
 test('shows state, working directory and name, and hides nothing for a missing model', async ($, on) => {
