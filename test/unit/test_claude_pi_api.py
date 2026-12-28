@@ -96,6 +96,16 @@ with open({str(self.log)!r}, "w") as f:
         recorded_env = json.loads(self.log.read_text())
         self.assertEqual(recorded_env["args"], ["--provider", "anthropic", "--model", "claude-haiku-5-5"])
 
+    def test_pi_subcommands_pass_through_without_key_or_flags(self):
+        self._write_stub("pass", "#!/bin/sh\nexit 1\n")
+        for argv in (("list",), ("update", "self"), ("auth", "check")):
+            with self.subTest(argv=argv):
+                res = self._run(*argv)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                recorded = json.loads(self.log.read_text())
+                self.assertEqual(recorded["args"], list(argv))
+                self.assertIsNone(recorded["key"])
+
     def test_missing_pass_entry_exits_nonzero(self):
         self._write_stub("pass", "#!/bin/sh\nexit 1\n")
         res = self._run()
