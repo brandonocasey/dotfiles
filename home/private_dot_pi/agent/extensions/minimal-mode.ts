@@ -4,10 +4,12 @@
  * Thinking and tool rows collapse into one line per "stretch" (everything between two
  * assistant text messages, or since the last user message), for example:
  *
- *   ▸ 6 thoughts · 9 commands · 2 edits — Checking the auth flow.
+ *   ▸ 6 thoughts · 9 commands · 2 edits
+ *     Checking the auth flow before I touch the handler.
  *
- * The first tool row of a stretch draws the line and updates it in place; later rows of
- * the stretch draw nothing. The sentence at the end is the first sentence of the latest thought.
+ * The first tool row of a stretch draws the lines and updates them in place; later rows of
+ * the stretch draw nothing. The second line is the first sentence of the latest thought,
+ * wrapped to at most two lines.
  * Failed tool calls still show in full. Ctrl+O shows every row in full.
  *
  * Thinking blocks themselves stay hidden (hideThinkingBlock) with an empty label, so only
@@ -25,7 +27,15 @@ import {
 	createWriteToolDefinition,
 	formatReadLineRange,
 } from "@earendil-works/pi-coding-agent";
-import { Box, type Component, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
+import {
+	Box,
+	type Component,
+	Container,
+	Text,
+	truncateToWidth,
+	visibleWidth,
+	wrapTextWithAnsi,
+} from "@earendil-works/pi-tui";
 import { homedir } from "os";
 
 /**
@@ -83,6 +93,9 @@ interface RowContext {
 	invalidate(): void;
 }
 
+/** Longest the latest-thought line may wrap before it is cut with an ellipsis. */
+const SUMMARY_MAX_LINES = 2;
+
 function counterRow(stretch: Stretch, theme: Theme, pad: number): Component {
 	const count = (n: number, [one, many]: [string, string]) => `${n} ${n === 1 ? one : many}`;
 	const parts: string[] = [];
@@ -91,11 +104,34 @@ function counterRow(stretch: Stretch, theme: Theme, pad: number): Component {
 		const n = stretch.tools.get(group);
 		if (n) parts.push(count(n, LABELS[group]));
 	}
-	let text = theme.fg("muted", `▸ ${parts.join(" · ")}`);
-	if (stretch.latest) {
-		text += theme.fg("dim", " — ") + theme.italic(theme.fg("thinkingText", stretch.latest));
-	}
-	return new TruncatedText(text, pad, 0);
+	const counts = theme.fg("muted", `▸ ${parts.join(" · ")}`);
+	const summary = stretch.latest ? theme.italic(theme.fg("thinkingText", stretch.latest)) : "";
+	// Counts on the first line, the latest thought below at full width, wrapped up to SUMMARY_MAX_LINES.
+	return {
+		invalidate() {},
+		render(width: number): string[] {
+			const inner = Math.max(1, width - pad * 2);
+			const lines = [truncateToWidth(counts, inner)];
+			if (summary) {
+				const indent = Math.min(2, inner - 1);
+				const wrapped = wrapTextWithAnsi(summary, Math.max(1, inner - indent));
+				const shown = wrapped.slice(0, SUMMARY_MAX_LINES);
+				if (wrapped.length > SUMMARY_MAX_LINES) {
+					const last = SUMMARY_MAX_LINES - 1;
+					shown[last] = truncateToWidth(
+						[shown[last], ...wrapped.slice(SUMMARY_MAX_LINES)].join(" "),
+						Math.max(1, inner - indent),
+						"…",
+					);
+				}
+				for (const line of shown) lines.push(" ".repeat(indent) + line);
+			}
+			return lines.map((line) => {
+				const body = " ".repeat(pad) + line;
+				return body + " ".repeat(Math.max(0, width - visibleWidth(body)));
+			});
+		},
+	};
 }
 
 function frame(component: Component, theme: Theme, ctx: RowContext): Component {
