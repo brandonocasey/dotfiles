@@ -11,8 +11,8 @@ NAME is letters, digits, '.', '_' or '-'; it names the run logs in --out.
 Each run gets a new empty working directory, `--no-session-persistence`, and
 stream-json output kept apart from stderr. Variant arguments that name existing
 files are made absolute first. A run whose MCP servers are still
-pending or failed at start is retried. USD comes from `agt sessions` and the
-shared price file. Working directories are deleted afterwards; logs stay in
+pending or failed at start is retried. USD comes from `agt sessions`, which
+reads it from the logs. Working directories are deleted afterwards; logs stay in
 --out. Runs use `claude` with the caller's CLAUDE_CONFIG_DIR.
 
 Without tool search, Claude Code sends every MCP tool schema in full: about
