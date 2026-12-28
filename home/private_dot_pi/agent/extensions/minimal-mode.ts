@@ -1,22 +1,20 @@
 /**
- * Minimal Mode Example - Demonstrates a "minimal" tool display mode
+ * Minimal tool display with a live activity line.
  *
- * This extension overrides built-in tools to provide custom rendering:
- * - Collapsed mode: Only shows the tool call (command/path), no output
- * - Expanded mode: Shows full output like the built-in renderers
+ * Thinking and tool rows collapse into one line per "stretch" (everything between two
+ * assistant text messages, or since the last user message), for example:
  *
- * This demonstrates how a "minimal mode" could work, where ctrl+o cycles through:
- * - Standard: Shows truncated output (current default)
- * - Expanded: Shows full output (current expanded)
- * - Minimal: Shows only tool call, no output (this extension's collapsed mode)
+ *   ▸ 6 thoughts · 9 commands · 2 edits — Checking the auth flow.
  *
- * Usage:
- *   pi -e ./minimal-mode.ts
+ * The first tool row of a stretch draws the line and updates it in place; later rows of
+ * the stretch draw nothing. The sentence at the end is the first sentence of the latest thought.
+ * Failed tool calls still show in full. Ctrl+O shows every row in full.
  *
- * Then use ctrl+o to toggle between minimal (collapsed) and full (expanded) views.
+ * Thinking blocks themselves stay hidden (hideThinkingBlock) with an empty label, so only
+ * the line above shows them.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, Theme, ThemeBg } from "@earendil-works/pi-coding-agent";
 import {
 	createBashToolDefinition,
 	createEditToolDefinition,
@@ -27,7 +25,7 @@ import {
 	createWriteToolDefinition,
 	formatReadLineRange,
 } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
+import { Box, type Component, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { homedir } from "os";
 
 /**
@@ -39,6 +37,72 @@ function shortenPath(path: string): string {
 		return `~${path.slice(home.length)}`;
 	}
 	return path;
+}
+
+/** First sentence of a thought, without Markdown marks. */
+function firstSentence(text: string): string {
+	const flat = text.replace(/[*`#>]+/g, "").replace(/\s+/g, " ").trim();
+	return flat.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? flat;
+}
+
+type Group = "command" | "read" | "search" | "edit";
+
+const GROUPS: Record<string, Group> = {
+	bash: "command",
+	read: "read",
+	grep: "search",
+	find: "search",
+	ls: "search",
+	edit: "edit",
+	write: "edit",
+};
+
+const LABELS: Record<Group, [string, string]> = {
+	command: ["command", "commands"],
+	read: ["read", "reads"],
+	search: ["search", "searches"],
+	edit: ["edit", "edits"],
+};
+
+interface Stretch {
+	thoughts: number;
+	latest: string;
+	tools: Map<Group, number>;
+	/** Tool call id of the row that draws the activity line. */
+	leader?: string;
+}
+
+const newStretch = (): Stretch => ({ thoughts: 0, latest: "", tools: new Map() });
+
+interface RowContext {
+	toolCallId: string;
+	isPartial: boolean;
+	isError: boolean;
+	expanded: boolean;
+	outputPad: number;
+	invalidate(): void;
+}
+
+function counterRow(stretch: Stretch, theme: Theme, pad: number): Component {
+	const count = (n: number, [one, many]: [string, string]) => `${n} ${n === 1 ? one : many}`;
+	const parts: string[] = [];
+	if (stretch.thoughts) parts.push(count(stretch.thoughts, ["thought", "thoughts"]));
+	for (const group of Object.keys(LABELS) as Group[]) {
+		const n = stretch.tools.get(group);
+		if (n) parts.push(count(n, LABELS[group]));
+	}
+	let text = theme.fg("muted", `▸ ${parts.join(" · ")}`);
+	if (stretch.latest) {
+		text += theme.fg("dim", " — ") + theme.italic(theme.fg("thinkingText", stretch.latest));
+	}
+	return new TruncatedText(text, pad, 0);
+}
+
+function frame(component: Component, theme: Theme, ctx: RowContext): Component {
+	const token: ThemeBg = ctx.isPartial ? "toolPendingBg" : ctx.isError ? "toolErrorBg" : "toolSuccessBg";
+	const box = new Box(ctx.outputPad, 0, (text: string) => theme.bg(token, text));
+	box.addChild(component);
+	return box;
 }
 
 function createBuiltInTools(cwd: string) {
@@ -56,15 +120,135 @@ function createBuiltInTools(cwd: string) {
 export default function (pi: ExtensionAPI) {
 	const tools = createBuiltInTools(process.cwd());
 
+	let current = newStretch();
+	let replaying = false;
+	const rowStretch = new Map<string, Stretch>();
+	const invalidators = new Map<string, () => void>();
+
+	const refresh = (stretch: Stretch) => {
+		if (!replaying && stretch.leader) invalidators.get(stretch.leader)?.();
+	};
+
+	// Count the thoughts of a finished assistant message; text in it ends the stretch.
+	const onAssistant = (content: unknown) => {
+		if (!Array.isArray(content)) return;
+		let run: string[] = [];
+		const flush = () => {
+			if (run.length === 0) return;
+			current.thoughts++;
+			current.latest = firstSentence(run[0]);
+			run = [];
+		};
+		for (const block of content) {
+			if (block.type === "thinking") {
+				const thought = String(block.thinking ?? "").trim();
+				if (thought) run.push(thought);
+				continue;
+			}
+			flush();
+			if (block.type === "text" && String(block.text ?? "").trim()) {
+				refresh(current);
+				current = newStretch();
+			}
+		}
+		flush();
+		refresh(current);
+	};
+
+	const onToolStart = (toolCallId: string, toolName: string) => {
+		const group = GROUPS[toolName];
+		if (!group) return;
+		rowStretch.set(toolCallId, current);
+		current.tools.set(group, (current.tools.get(group) ?? 0) + 1);
+		current.leader ??= toolCallId;
+		refresh(current);
+		if (!replaying) invalidators.get(toolCallId)?.();
+	};
+
+	// Rebuild the stretches from the session, for resumed sessions and /tree jumps.
+	const replay = (entries: readonly any[]) => {
+		replaying = true;
+		current = newStretch();
+		rowStretch.clear();
+		for (const entry of entries) {
+			if (entry.type !== "message") continue;
+			const message = entry.message;
+			if (message.role === "user") {
+				current = newStretch();
+			} else if (message.role === "assistant") {
+				onAssistant(message.content);
+				for (const block of Array.isArray(message.content) ? message.content : []) {
+					if (block.type === "toolCall") onToolStart(block.id, block.name);
+				}
+			}
+		}
+		replaying = false;
+		for (const invalidate of invalidators.values()) invalidate();
+	};
+
+	// Every tool draws through this wrapper: one activity line per stretch instead of a row per call.
+	const register = (def: any) => {
+		pi.registerTool({
+			...def,
+			renderShell: "self",
+
+			renderCall(args: unknown, theme: Theme, ctx: RowContext) {
+				invalidators.set(ctx.toolCallId, ctx.invalidate);
+				const stretch = rowStretch.get(ctx.toolCallId);
+				if (ctx.expanded || (!stretch && !ctx.isPartial)) {
+					return frame(def.renderCall(args, theme, ctx), theme, ctx);
+				}
+				const row = new Container();
+				if (stretch?.leader === ctx.toolCallId) {
+					row.addChild(counterRow(stretch, theme, ctx.outputPad));
+				}
+				if (stretch && ctx.isError) {
+					row.addChild(frame(def.renderCall(args, theme, ctx), theme, ctx));
+				}
+				return row;
+			},
+
+			renderResult(result: unknown, options: object, theme: Theme, ctx: RowContext) {
+				const stretch = rowStretch.get(ctx.toolCallId);
+				if (ctx.expanded || (!stretch && !ctx.isPartial)) {
+					return frame(def.renderResult(result, options, theme, ctx), theme, ctx);
+				}
+				if (stretch && ctx.isError) {
+					return frame(def.renderResult(result, { ...options, expanded: true }, theme, ctx), theme, ctx);
+				}
+				return new Text("", 0, 0);
+			},
+		});
+	};
+
+	pi.on("message_start", (event) => {
+		if (event.message.role === "user") current = newStretch();
+	});
+
+	pi.on("message_end", (event) => {
+		if (event.message.role === "assistant") onAssistant(event.message.content);
+	});
+
+	pi.on("tool_execution_start", (event) => {
+		onToolStart(event.toolCallId, event.toolName);
+	});
+
+	pi.on("session_tree", (_event, ctx) => {
+		replay(ctx.sessionManager.getBranch());
+	});
+
 	// Tool output starts collapsed every session; Ctrl+O still expands it.
 	pi.on("session_start", (_event, ctx) => {
 		ctx.ui.setToolsExpanded(false);
+		// Thoughts are counted in the activity line, so hidden thinking blocks draw nothing.
+		ctx.ui.setHiddenThinkingLabel("");
+		replay(ctx.sessionManager.getBranch());
 	});
 
 	// =========================================================================
 	// Read Tool
 	// =========================================================================
-	pi.registerTool({
+	register({
 		...tools.read,
 
 		renderCall(args, theme, _context) {
@@ -100,7 +284,7 @@ export default function (pi: ExtensionAPI) {
 	// =========================================================================
 	// Bash Tool
 	// =========================================================================
-	pi.registerTool({
+	register({
 		...tools.bash,
 
 		renderCall(args, theme, _context) {
@@ -111,13 +295,7 @@ export default function (pi: ExtensionAPI) {
 			return new Text(theme.fg("toolTitle", theme.bold(`$ ${command}`)) + timeoutSuffix, 0, 0);
 		},
 
-		renderResult(result, { expanded }, theme, _context) {
-			// Minimal mode: show nothing in collapsed state
-			if (!expanded) {
-				return new Text("", 0, 0);
-			}
-
-			// Expanded mode: show full output
+		renderResult(result, _options, theme, _context) {
 			const textContent = result.content.find((c) => c.type === "text");
 			if (!textContent || textContent.type !== "text") {
 				return new Text("", 0, 0);
@@ -140,7 +318,7 @@ export default function (pi: ExtensionAPI) {
 	// =========================================================================
 	// Write Tool
 	// =========================================================================
-	pi.registerTool({
+	register({
 		...tools.write,
 
 		renderCall(args, theme, _context) {
@@ -173,9 +351,8 @@ export default function (pi: ExtensionAPI) {
 	// =========================================================================
 	// Edit Tool
 	// =========================================================================
-	pi.registerTool({
+	register({
 		...tools.edit,
-		renderShell: "default",
 
 		renderCall(args, theme, _context) {
 			const path = shortenPath(args.path || "");
@@ -210,7 +387,7 @@ export default function (pi: ExtensionAPI) {
 	// =========================================================================
 	// Find Tool
 	// =========================================================================
-	pi.registerTool({
+	register({
 		...tools.find,
 
 		renderCall(args, theme, _context) {
@@ -259,7 +436,7 @@ export default function (pi: ExtensionAPI) {
 	// =========================================================================
 	// Grep Tool
 	// =========================================================================
-	pi.registerTool({
+	register({
 		...tools.grep,
 
 		renderCall(args, theme, _context) {
@@ -312,7 +489,7 @@ export default function (pi: ExtensionAPI) {
 	// =========================================================================
 	// Ls Tool
 	// =========================================================================
-	pi.registerTool({
+	register({
 		...tools.ls,
 
 		renderCall(args, theme, _context) {
