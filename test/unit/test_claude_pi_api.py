@@ -46,7 +46,8 @@ if has_provider and not has_model:
     sys.stderr.write("Error: --provider requires --model (for example: --provider anthropic --model <pattern>)\\n")
     sys.exit(1)
 with open({str(self.log)!r}, "w") as f:
-    json.dump({{"args": args, "key": os.environ.get("ANTHROPIC_API_KEY")}}, f)
+    cache = [os.environ.get("PI_CACHE_RETENTION"), os.environ.get("PI_SUBAGENT_CACHE_RETENTION")]
+    json.dump({{"args": args, "key": os.environ.get("ANTHROPIC_API_KEY"), "cache": cache}}, f)
 """,
         )
 
@@ -87,6 +88,7 @@ with open({str(self.log)!r}, "w") as f:
         res = self._run("--continue", "--model", "claude-opus-5-5")
         self.assertEqual(res.returncode, 0, res.stderr)
         recorded = json.loads(self.log.read_text())
+        self.assertEqual(recorded["cache"], ["long", "short"])
         self.assertEqual(recorded["args"], ["--provider", "anthropic", "--continue", "--model", "claude-opus-5-5"])
 
         res_env = self._run(extra_env={"PI_API_MODEL": "claude-haiku-5-5"})

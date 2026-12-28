@@ -1,12 +1,15 @@
 #!/bin/bash
 # Runs pi billed to an Anthropic API key from pass instead of its default provider.
 # Same ~/.pi config, so sessions, settings, and --resume/--continue all carry over.
+# Caches prompts for 1h in the main session and 5m in subagents.
 # Usage: claude-pi-api [pi args...]
 # Env: PI_API_PASS_ENTRY overrides the pass entry (default anthropic/api-key).
 # Env: PI_API_MODEL overrides the default model when --model is omitted (default claude-sonnet-5-5).
 
 ENTRY=${PI_API_PASS_ENTRY:-anthropic/api-key}
 DEFAULT_MODEL=${PI_API_MODEL:-claude-sonnet-5-5}
+# Subagents rarely sit idle long enough to repay the higher 1h write price.
+export PI_CACHE_RETENTION=long PI_SUBAGENT_CACHE_RETENTION=short
 
 if ! KEY=$(pass show "$ENTRY" | head -n 1) || [ -z "$KEY" ]; then
     echo "claude-pi-api: no key in pass entry '$ENTRY' (create it: pass insert $ENTRY)" >&2
