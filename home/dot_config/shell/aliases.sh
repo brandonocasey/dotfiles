@@ -92,6 +92,9 @@ fi
 alias docker-compose-update='docker-compose pull && docker-compose up --force-recreate --build -d && docker image prune -f'
 alias cdroot='cd "$(find-root)"'
 
+# Pi bills the Anthropic API key; `command pi` runs plain Pi
+alias pi='claude-pi-api'
+
 # Claude launch presets (claude-two config dir)
 alias claude-two='CLAUDE_CONFIG_DIR=~/.claude-two claude'
 alias cl-deep='claude-two --model opus --effort high'
