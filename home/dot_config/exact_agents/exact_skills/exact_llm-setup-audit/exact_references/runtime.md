@@ -1,6 +1,6 @@
 # Measure runtime spend
 
-These checks need `agt` ([agt.md](../../shared/agt.md)); when it stays missing, report them as not run.
+These checks need `agt` 0.52.1 or newer ([agt.md](../../shared/agt.md)); when it stays missing, report them as not run.
 Scan the last 30 days once, instead of writing a new parser:
 
 ```sh
@@ -11,8 +11,6 @@ It reads Claude and Codex transcripts (`--harness claude|codex` narrows it).
 It skips scratch and probe projects unless `--scratch` is given.
 `--by agent,model,project,session,file,harness` regroups cost.
 Prices are built into `agt`.
-If an older `agt` rejects `agents` or `hooks` (check `agt sessions report --help`),
-rerun without them and report those checks as not run, with the `agt` version.
 Never read transcript files whole.
 
 - **Spend:** rank cost by agent and model.
