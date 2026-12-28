@@ -4,8 +4,7 @@
  * extension statuses.
  */
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
@@ -56,20 +55,28 @@ function claudeTranscript(entries: SessionEntry[]): string {
 	return lines.map((line) => `${JSON.stringify(line)}\n`).join("");
 }
 
+/** When the model's prompt cache was last written, read, or warmed, in ms. */
+function lastCacheTouch(entries: SessionEntry[], model: NonNullable<ExtensionContext["model"]>): number | undefined {
+	// A warm-up is recorded under the id the provider replied with, which can differ from model.id.
+	const ids = new Set([model.id]);
+	let touched: number | undefined;
+	for (const entry of entries) {
+		if (entry.type === "message" && entry.message.role === "assistant") {
+			const reply = entry.message;
+			if (reply.provider !== model.provider || reply.model !== model.id) continue;
+			ids.add(reply.responseModel ?? reply.model);
+			if (reply.usage.cacheRead + reply.usage.cacheWrite > 0) touched = reply.timestamp;
+		} else if (entry.type === "usage" && entry.kind === "cache_warm" && entry.provider === model.provider && ids.has(entry.model)) {
+			touched = Date.parse(entry.timestamp);
+		}
+	}
+	return touched;
+}
+
 function promptCache(entries: SessionEntry[], model: ExtensionContext["model"]) {
 	const ttl = model?.promptCache?.[process.env.PI_CACHE_RETENTION === "long" ? "long" : "short"];
 	if (!model || !ttl) return undefined;
-	let touched: number | undefined;
-	for (const entry of entries) {
-		if (entry.type === "usage" && entry.kind === "cache_warm") {
-			if (entry.provider === model.provider && entry.model === model.id) touched = Date.parse(entry.timestamp);
-		} else if (entry.type === "message" && entry.message.role === "assistant") {
-			const { provider, model: id, usage, timestamp } = entry.message;
-			if (provider === model.provider && id === model.id && usage.cacheRead + usage.cacheWrite > 0) {
-				touched = timestamp;
-			}
-		}
-	}
+	const touched = lastCacheTouch(entries, model);
 	if (touched === undefined) return undefined;
 	const expires_at = Math.floor(touched / 1000) + ttl;
 	const warm = expires_at > Date.now() / 1000;
@@ -79,7 +86,8 @@ function promptCache(entries: SessionEntry[], model: ExtensionContext["model"]) 
 function contextWindow(ctx: ExtensionContext) {
 	const usage = ctx.getContextUsage();
 	if (!ctx.model || usage?.tokens == null) return undefined;
-	const settings = SettingsManager.create(ctx.cwd, getAgentDir()).getCompactionSettings(ctx.model);
+	const options = { projectTrusted: ctx.isProjectTrusted() };
+	const settings = SettingsManager.create(ctx.cwd, getAgentDir(), options).getCompactionSettings(ctx.model);
 	const threshold = usage.contextWindow - (settings.enabled ? settings.reserveTokens : 0);
 	const limit = threshold > 0 ? threshold : usage.contextWindow;
 	return { current_usage: { input_tokens: Math.round((usage.tokens / limit) * COMPACT_AT) } };
@@ -94,12 +102,18 @@ async function runScript(pi: ExtensionAPI, ctx: ExtensionContext, transcript: st
 		session_id: ctx.sessionManager.getSessionId(),
 		transcript_path: transcript,
 		model: { id: model?.id, display_name: model?.name ?? "no model" },
-		// The script shows the first letter, and "m" already means medium.
+		// The script shows one letter per level, and "m" already means medium.
 		effort: level === "off" ? undefined : { level: level === "minimal" ? "n" : level },
 		context_window: contextWindow(ctx),
 		prompt_cache: promptCache(entries, model),
 	};
-	const env = { ...process.env, CLAUDE_CONFIG_DIR: CONFIG_DIR, COLUMNS: String(process.stdout.columns ?? "") };
+	const env = {
+		...process.env,
+		CLAUDE_CONFIG_DIR: CONFIG_DIR,
+		COLUMNS: String(process.stdout.columns ?? ""),
+		// Empty, so the line keeps repo#branch in tmux: pi's tmux sessions are not named after them.
+		TMUX_PANE: "",
+	};
 	return new Promise((resolve, reject) => {
 		const child = execFile("bash", [SCRIPT], { env, timeout: 10_000 }, (err, out) =>
 			err ? reject(err) : resolve(out.split("\n")),
@@ -121,17 +135,16 @@ export default function (pi: ExtensionAPI) {
 	let stale = false;
 
 	const draw = async (ctx: ExtensionContext) => {
-		await mkdir(CONFIG_DIR, { recursive: true });
-		if (ctx !== current) return;
 		transcript = join(CONFIG_DIR, `${ctx.sessionManager.getSessionId()}.jsonl`);
-		const text = claudeTranscript(ctx.sessionManager.getBranch());
+		// Every entry, not just the current branch: the script needs a file that only grows.
+		const text = claudeTranscript(ctx.sessionManager.getEntries());
 		// An unchanged file keeps its mtime, so the script reuses what it parsed.
 		if (text !== written) {
-			await writeFile(join(CONFIG_DIR, "settings.json"), JSON.stringify({ autoCompactWindow: WINDOW }));
-			await writeFile(transcript, text, { mode: 0o600 });
+			mkdirSync(CONFIG_DIR, { recursive: true });
+			writeFileSync(join(CONFIG_DIR, "settings.json"), JSON.stringify({ autoCompactWindow: WINDOW }));
+			writeFileSync(transcript, text, { mode: 0o600 });
 			written = text;
 		}
-		if (ctx !== current) return;
 		const out = await runScript(pi, ctx, transcript);
 		if (ctx === current) lines = out;
 	};
@@ -150,7 +163,10 @@ export default function (pi: ExtensionAPI) {
 			try {
 				await draw(ctx);
 			} catch (err) {
-				if (ctx === current) lines = [c("31", `statusline: ${err instanceof Error ? err.message : err}`)];
+				if (ctx === current) {
+					const message = String(err instanceof Error ? err.message : err);
+					lines = [c("31", `statusline: ${message.replace(/\s+/g, " ").trim()}`)];
+				}
 			}
 			requestRender?.();
 		} while (stale);
@@ -203,9 +219,9 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_compact", () => void refresh());
 	pi.on("session_tree", () => void refresh());
 
-	pi.on("session_shutdown", async () => {
+	pi.on("session_shutdown", () => {
 		current = undefined;
 		clearInterval(timer);
-		if (transcript) await rm(transcript, { force: true });
+		if (transcript) rmSync(transcript, { force: true });
 	});
 }
