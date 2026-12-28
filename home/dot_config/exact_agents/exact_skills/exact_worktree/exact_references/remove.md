@@ -14,6 +14,23 @@ sub-agent ran in it and could not remove it, the main session removes it after
 that sub-agent exits. Never remove the main checkout, a locked worktree, or one
 another task uses. Report retained paths and reasons or the removed path.
 
+**Merged MR/PR: one call.** Once this task's MR/PR has merged, remove its worktree
+and local branch together:
+
+```sh
+cd <main-checkout> && lost=$(agt cleanup --kind worktrees --worktree '<branch>' --recent --pick worktrees.repositories.0.remove.0.ignored_lost) && [ "$lost" = '[]' ] && agt cleanup --kind worktrees --worktree '<branch>' --recent --yes || echo "kept: $lost"
+```
+
+- It backs the worktree up first, and acts only when the merged MR/PR holds the local tip.
+  It keeps a worktree that is locked or in use, or that has uncommitted or untracked files.
+- `--recent` skips the check for changes in the last 3 days. Use it only on this task's own worktree.
+- Done when `removed` and `deleted` both name the branch. Report the backup `id`, the restore
+  command, and the branch's `tip`.
+- `kept:` with a file list: ignored files no build recreates. Copy out what is needed, then use the
+  steps below. `kept:` with a plan: read the `reason` under `skipped`, then use the steps below.
+
+For a closed MR/PR, a detached worktree, or any other cleanup, use the steps below.
+
 `agt worktree delete` backs the worktree up before it removes it, so modified
 tracked work is kept. Untracked and ignored files are not backed up: it refuses
 while untracked files exist, naming them; commit or delete them, or pass
@@ -47,7 +64,7 @@ agt worktree delete <worktree-path> --yes
   report the HEAD commit ID and any warning from agt.
   Git can garbage-collect commits that no ref keeps.
   For older backups, report the ref if `agt worktree backups show <id>` shows one.
-- It never deletes the branch. Delete a local branch only through **Remove after
+- It never deletes the branch. Delete a local branch only through the one call above, **Remove after
   push** below (it owns the `-D` exception for a merged or closed MR/PR), `land`'s
   merged branch checks, the wrong-base cleanup in [create.md](create.md), or a
   user-invoked `worktree-cleanup` run.
