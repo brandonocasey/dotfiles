@@ -40,6 +40,23 @@ For real Safari or Safari-only bugs, follow `real-safari` for driver selection a
 Only `chrome-headed` starts muted (`--mute-audio`). Mute other headed pages before playback.
 For audio issues, where sound is allowed, read [audible-playback.md](references/audible-playback.md).
 
+## Repeated checks
+
+Each MCP call costs a model turn. Before you run the same check a second time in a task (the same steps or page
+script, for another viewport, state, build, or retest), save it as one headless Playwright script and run that instead.
+Stay on the MCP to explore, for one-off looks, and for the headed cases in [Pick the MCP](#pick-the-mcp).
+
+- Save it in the task's scratch directory. Take the URL as an argument, so retests and other agents can reuse it, and
+  put its path in your report. Add it to the repository's tests only when the task calls for a test.
+- Cover every viewport and state in one run. Print one `ok` or `FAIL` line per case, and exit 1 on any failure. Run the
+  control that must fail (**Proof**) through the same script.
+- Use the repository's own Playwright. Run from the package that has it, and load it with
+  `createRequire(process.cwd() + '/')('playwright')`.
+- Launch with `headless: true`, `args: ['--mute-audio']`, and `executablePath: process.env.CHROME_BIN || undefined`.
+  Keep pages open until the last case: with `CHROME_BIN`, closing the only page quits the browser.
+- When the repository has no Playwright, install nothing. Put the steps and assertions of each case in one
+  `evaluate_script` call.
+
 ## Hangs
 
 A `chrome-devtools` call that times out has hung the page for about 3 minutes;
