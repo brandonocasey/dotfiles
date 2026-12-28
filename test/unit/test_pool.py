@@ -149,8 +149,7 @@ class PoolTest(unittest.TestCase):
             [sys.executable, POOL, "run", "--no-sync", "--", "sh", "-c", "echo up; exec sleep 20"],
             cwd=self.project, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         )  # fmt: skip
-        self.addCleanup(first.wait)
-        self.addCleanup(first.stdout.close)
+        self.addCleanup(first.communicate)
         self.addCleanup(first.kill)
         self.assertEqual(first.stdout.readline(), b"up\n")
         result = self.pool("run", "--", "pwd")
@@ -282,8 +281,7 @@ class PoolTest(unittest.TestCase):
             [sys.executable, POOL, "run", "--", "sh", "-c", "echo up; exec sleep 20"],
             cwd=self.project, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         )  # fmt: skip
-        self.addCleanup(busy.wait)
-        self.addCleanup(busy.stdout.close)
+        self.addCleanup(busy.communicate)
         self.addCleanup(busy.kill)
         self.assertEqual(busy.stdout.readline(), b"up\n")
         self.assertIn("1 of 2 job slots in use", self.pool("status").stdout)
