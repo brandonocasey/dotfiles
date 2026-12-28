@@ -34,3 +34,4 @@
 .claude/subagent-statusline-command.sh
 .config/fish/functions/codex.fish
 .config/opencode/agents
+.config/agt/model-prices.json

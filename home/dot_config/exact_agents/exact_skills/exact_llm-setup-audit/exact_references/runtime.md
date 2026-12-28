@@ -10,7 +10,7 @@ agt sessions report --sections cost,tools,agents,hooks,cache-gaps --limit 50
 It reads Claude and Codex transcripts (`--harness claude|codex` narrows it).
 It skips scratch and probe projects unless `--scratch` is given.
 `--by agent,model,project,session,file,harness` regroups cost.
-Prices come from `~/.config/agt/model-prices.json`.
+Prices are built into `agt`.
 If an older `agt` rejects `agents` or `hooks` (check `agt sessions report --help`),
 rerun without them and report those checks as not run, with the `agt` version.
 Never read transcript files whole.

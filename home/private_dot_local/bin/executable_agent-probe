@@ -329,7 +329,7 @@ def main():
     else:
         print_table(rows)
         if unpriced:
-            print('Unpriced models (add them to the price file):', unpriced)
+            print('Unpriced models (agt has no price for them):', unpriced)
         print(f'Logs: {args.out}')
     if any(r['status'] != 'ok' or r['mcp_waiting'] for r in rows):
         sys.exit(1)
