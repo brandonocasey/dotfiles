@@ -23,6 +23,7 @@ abbr --add cc claude-two
 abbr --add cl-deep claude-two --model opus --effort high
 abbr --add cl-cheap claude-two --model sonnet --effort low
 abbr --add cx codex
+abbr --add oc opencode
 
 # Vim misspellings
 abbr --add vim $EDITOR

@@ -55,6 +55,7 @@ fi
 
 if command -v chezmoi >/dev/null 2>&1; then
 	alias cm='chezmoi'
+alias oc='opencode'
 fi
 
 case "$(uname -s 2>/dev/null)" in
