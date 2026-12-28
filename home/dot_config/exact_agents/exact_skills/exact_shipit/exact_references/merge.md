@@ -67,7 +67,7 @@ approval from `--merge`.
 
 Reuse any running CI watch for the same head.
 On Forgejo or Gitea, skip pr-fix: wait on that watch, or start `agt ci wait '#<number>@<HEAD_SHA>'` in the background if none is running, then
-read `agt pr show <number>` for `merged`; a failed check is a blocker to report, not repair.
+read `agt pr show <number>` for `merged`; a failed check or a merge conflict is a blocker to report, not repair.
 Otherwise load [pr-fix](../../pr-fix/SKILL.md).
 Limit its inventory to
 the MRs/PRs shipped for this task. Follow its repair limits, watcher, and merge

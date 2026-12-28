@@ -1,6 +1,6 @@
 ## Watch while CI runs
 
-This needs `agt` 0.50.1 or newer ([agt.md](../../shared/agt.md)).
+This needs `agt` 0.54.0 or newer ([agt.md](../../shared/agt.md)).
 
 When checks are pending, run one deterministic watcher for all selected pull
 requests. Pin each observed head SHA:
@@ -18,7 +18,7 @@ complete output; do not poll the same pull requests separately.
 When a pull request is queued (`agt pr show <number>` prints a non-null `queue`), or its
 checks passed and auto-merge can merge it with no review or policy block, run
 `agt ci wait --merged OWNER/REPO#NUMBER --timeout 900` instead, with no `@SHA`. A failed
-check does not end this wait. On a timeout, refresh the inventory: repair a failed check,
+check does not end this wait; a merge conflict does. On a timeout, refresh the inventory: repair a failed check,
 report a block, or wait again, at most 4 waits in all. When a queued GitHub pull request is
 still open but `queue` is now null, the queue removed it, and its own checks can still be
 green. Do not wait again: find its failed run with `gh run list --repo OWNER/REPO
@@ -36,4 +36,5 @@ error is among the blocked targets.
 
 When the watcher reports `action_required`, inspect the reported state in the
 main session and apply the SKILL.md **Diagnose and repair** section under the
-invocation's authorization. Start a new `agt ci wait` with the refreshed head SHA after a mutation.
+invocation's authorization. For the target reason `merge_conflict`, refresh the inventory. If the pull
+request still conflicts, read [branch-repair.md](branch-repair.md); if not, start the wait again. Start a new `agt ci wait` with the refreshed head SHA after a mutation.
