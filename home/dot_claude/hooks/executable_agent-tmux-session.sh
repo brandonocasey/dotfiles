@@ -1,15 +1,17 @@
 #!/bin/sh
 # Renames the tmux session that holds an agent "<project>#<name>". For Claude,
-# <name> is the topic auto-title.sh wrote, never the branch. For other agents it
-# is the worktree it works in, else the agent's session title, in plain words. A
-# name the user chose (Claude /rename or -n, a Codex thread rename) beats these.
-# A session with none is named "<project>" alone. The
+# <name> is the topic auto-title.sh wrote, never the branch. For OpenCode, <name>
+# is the session title (the TUI plugin calls set, project, and restore). For
+# other agents it is the worktree it works in, else the agent's session title,
+# in plain words. A name the user chose (Claude /rename or -n, a Codex thread
+# rename) beats these. A session with none is named "<project>" alone. The
 # project is the repository of the worktree (kept after the session leaves it),
 # else of the session's directory. The name never carries the session's port.
 # In Claude the same name reads "<project>: <topic>". Usage:
 #   agent-tmux-session.sh claude|codex   SessionStart or Stop hook, JSON on stdin
 #   agent-tmux-session.sh set <topic> <project>
-#                                        from auto-title.sh, right after Haiku
+#                                        from auto-title.sh after Haiku or the
+#                                        OpenCode tmux plugin on title changes
 #   agent-tmux-session.sh restore        SessionEnd hook, JSON on stdin
 #   agent-tmux-session.sh sync <title> [sid]
 #                                        from the Claude status line after /rename;
