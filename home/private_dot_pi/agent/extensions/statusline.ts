@@ -18,11 +18,12 @@ import {
 import { truncateToWidth } from "@earendil-works/pi-tui";
 
 const SCRIPT = join(homedir(), ".claude/statusline-command.sh");
-// The script reads its settings from here instead of ~/.claude, and keys its usage cache by this
-// path, so pi never writes into a Claude account's cache.
+// The script reads settings from here, not ~/.claude.
+// Keying its usage cache by this path keeps pi out of a Claude account's cache.
 const CONFIG_DIR = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "pi-statusline");
-// The script takes 33000 off autoCompactWindow to get its compaction point. Token counts are scaled
-// to that point, so its context % is the share of pi's own compaction threshold.
+// The script takes 33000 off autoCompactWindow to get its compaction point.
+// Token counts are scaled to that point.
+// So its context % is the share of pi's own compaction threshold.
 const WINDOW = 1_000_000;
 const COMPACT_AT = WINDOW - 33_000;
 
@@ -45,6 +46,7 @@ function claudeTranscript(entries: SessionEntry[]): string {
 			const content = message.content.flatMap((part) =>
 				part.type === "toolCall" ? [{ type: "tool_use", input: part.arguments }] : [],
 			);
+			// The script treats an interrupted reply as one with no stop_reason.
 			const stop_reason = message.stopReason === "aborted" ? null : message.stopReason;
 			const usage = { output_tokens: message.usage.output };
 			const reply = { model: message.model, stop_reason, usage, content };
@@ -57,7 +59,7 @@ function claudeTranscript(entries: SessionEntry[]): string {
 
 /** When the model's prompt cache was last written, read, or warmed, in ms. */
 function lastCacheTouch(entries: SessionEntry[], model: NonNullable<ExtensionContext["model"]>): number | undefined {
-	// A warm-up is recorded under the id the provider replied with, which can differ from model.id.
+	// Warm-ups are recorded under the provider's reply id, which can differ from model.id.
 	const ids = new Set([model.id]);
 	let touched: number | undefined;
 	for (const entry of entries) {
@@ -111,7 +113,8 @@ async function runScript(pi: ExtensionAPI, ctx: ExtensionContext, transcript: st
 		...process.env,
 		CLAUDE_CONFIG_DIR: CONFIG_DIR,
 		COLUMNS: String(process.stdout.columns ?? ""),
-		// Empty, so the line keeps repo#branch in tmux: pi's tmux sessions are not named after them.
+		// Empty, so the script keeps repo#branch in tmux.
+		// pi's tmux sessions are not named after the repo or branch.
 		TMUX_PANE: "",
 	};
 	return new Promise((resolve, reject) => {
@@ -136,9 +139,9 @@ export default function (pi: ExtensionAPI) {
 
 	const draw = async (ctx: ExtensionContext) => {
 		transcript = join(CONFIG_DIR, `${ctx.sessionManager.getSessionId()}.jsonl`);
-		// Every entry, not just the current branch: the script needs a file that only grows.
+		// All entries, not only the current branch. The script MUST see a file that only grows.
 		const text = claudeTranscript(ctx.sessionManager.getEntries());
-		// An unchanged file keeps its mtime, so the script reuses what it parsed.
+		// An unchanged file keeps its modification time, so the script reuses what it parsed.
 		if (text !== written) {
 			mkdirSync(CONFIG_DIR, { recursive: true });
 			writeFileSync(join(CONFIG_DIR, "settings.json"), JSON.stringify({ autoCompactWindow: WINDOW }));
