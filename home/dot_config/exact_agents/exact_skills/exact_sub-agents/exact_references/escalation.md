@@ -22,7 +22,7 @@ Request a fresh independent assessment only when a failed attempt leaves a concr
 
 ## Settle open questions
 
-Ask the user directly about preference or intent, such as taste, priorities, or what they meant. Before asking the user a technical open question that evidence (code, docs, measurements) can settle, the main session asks `consult` to pick. This includes design choices with no safe default and choices where a wrong pick wastes substantial work. Reversible defaults the main session takes without asking need no pick.
+Apply the global **Recommended options** rule first; what it lets the main session take needs no question and no pick. Ask the user directly about any preference or intent it leaves open, such as priorities or what they meant. Before asking the user a technical open question that evidence (code, docs, measurements) can settle, the main session asks `consult` to pick. This includes design choices with no safe default and choices where a wrong pick wastes substantial work.
 
 - Batch every technical open question of the turn into one `consult` call.
 - Keep the prompt short. Start it with `Pick:`, then per question: the question, the user's request wording when it bears on it, numbered options one line each, the constraints, and evidence as `path:line`, not pasted content.
