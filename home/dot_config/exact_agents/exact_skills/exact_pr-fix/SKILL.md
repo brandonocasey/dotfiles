@@ -49,7 +49,9 @@ normal push, a rebase with a lease-protected force-push on the user's own
 branch, one eligible CI retry per run, a normal branch update on another
 author's branch, and CI watching. When another skill such as `shipit` loads this
 one, skip the rebase and force-push: use a normal branch update, or report the
-needed rebase. Under the `review` skill's full auto, rebase and force-push instead,
+needed rebase. One exception: when `agt ci wait` ends with `merge_conflict` for the user's own
+branch that this `shipit` run shipped, rebase and push per **Repair** in shipit's
+[ci-repair.md](../shipit/references/ci-repair.md). Under the `review` skill's full auto, rebase and force-push instead,
 per **Rebase with full auto** in
 [ci-and-conflicts.md](../review/references/ci-and-conflicts.md). `--approve`, `--merge`, and enabled auto-merge add only what
 [merge.md](references/merge.md) allows.
