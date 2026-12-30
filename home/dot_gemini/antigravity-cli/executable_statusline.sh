@@ -308,9 +308,18 @@ while IFS=$'\t' read -r q_key q_rem q_sec; do
   seg=$(rate_seg "$q_reset" "$q_used" "$q_win" "$q_step")
   [ -n "$seg" ] && raw_gauges+=("$seg")
 done < <(printf '%s' "$quota_json" | jq -r --arg pat "$quota_pat" '
+  # Shorter windows sort first regardless of which resets sooner, so the 5-hour
+  # bar stays above the weekly bar when the weekly reset is closer.
+  def window_rank:
+    if (.key | test("5h"; "i")) then 0
+    elif (.key | test("day|24h"; "i")) then 1
+    elif (.key | test("week|7d|wtu"; "i")) then 2
+    elif ((.value.reset_in_seconds // 0) > 86400) then 2
+    elif ((.value.reset_in_seconds // 0) > 18000) then 1
+    else 0 end;
   [ to_entries[]
     | select(.value.disabled != true and .value.remaining_fraction != null) ]
-  | sort_by(.value.reset_in_seconds // 999999999)
+  | sort_by(window_rank)
   | (map(select(.key | test($pat; "i"))) | if length > 0 then . else empty end) // .
   | .[:2][]
   | "\(.key)\t\(.value.remaining_fraction)\t\(.value.reset_in_seconds // "")"
