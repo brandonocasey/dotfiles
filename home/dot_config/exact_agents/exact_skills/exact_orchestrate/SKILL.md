@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: "Run implementations of 15+ files through one orchestrator sub-agent, or independent parts in parallel worktrees. --review reviews, --ship ships, --auto builds as needed, ships, reviews, and merges."
+description: "Run implementations of 15+ files through one orchestrator sub-agent, or independent parts in parallel worktrees. Options build as needed, then: --build skips review, --review reviews, --ship ships and reviews, --land merges locally, --auto ships, reviews, and merges."
 ---
 
 Finish any required `design` step (including approval) before starting implementation or handoff. Do implementation work inline by default. Pick the first mode that applies:
@@ -16,7 +16,7 @@ Finish any required `design` step (including approval) before starting implement
 4. **Inline** otherwise, including small or sequential tasks and parts that
    share most of their context.
 
-## Options (`--review`, `--ship`, `--auto`)
+## Options (`--build`, `--review`, `--ship`, `--land`, `--auto`)
 
 Parse these as options only when they are the first words of the arguments, before the
 task text; the same words inside the task text are part of the task. They count only
@@ -28,22 +28,33 @@ does not have yet, in the mode picked above. With no task text, or when the bran
 already has all of it, skip the build and use the current branch's existing work.
 When there is no work to review or ship either, say so and stop.
 
+**No review.** `--build` alone or with only `--ship` means the user wants no review:
+skip every `review-fix` step in the stages, in **Integrate**, and after inline work or
+the push. Tests, checks, and QA still run. For a handoff, write "The user asked for no
+review" in `request.md`. The report says `⚠ Not reviewed, as asked`. With `--review`,
+`--land`, or `--auto`, `--build` changes nothing.
+
 Then run the one row that applies, once, on the finished task branch: after
 **Integrate** step 5 for parallel parts, after handoff.md's verify step for a handoff,
 or after the inline work is committed.
 
 | Options | Run |
 | --- | --- |
+| `--build` | Nothing more: commit the work and report. Push nothing. |
+| `--build --ship` | [shipit](../shipit/SKILL.md) without its review. The flag is the push authorization it needs. Leave auto-merge off, since it needs a review first; never approve or merge. |
 | `--review` | `review-fix`. Push nothing. |
 | `--ship`, with or without `--review` | [shipit](../shipit/SKILL.md), which also reviews. The flag is the push authorization it needs. Never approve or merge by hand. |
-| `--auto`, with or without the others | `review-auto --ship`: ship, review and fix, then approve and merge when no blocking finding remains. Read and follow [review-auto](../review-auto/SKILL.md), since that skill is user-invocable only; `/orchestrate --auto` is the user's explicit review-auto request, as `/shipit --auto` is. |
+| `--land`, with or without `--review` | `review-auto --land`: review and fix, then merge into the local default branch when no blocking finding remains. No MR/PR, no push. Read and follow [review-auto](../review-auto/SKILL.md); `/orchestrate --land` is the user's explicit request for it. |
+| `--auto`, with or without `--review` or `--ship` | `review-auto --ship`: ship, review and fix, then approve and merge when no blocking finding remains. Read and follow [review-auto](../review-auto/SKILL.md), since that skill is user-invocable only; `/orchestrate --auto` is the user's explicit review-auto request, as `/shipit --auto` is. |
 
-With `--ship` or `--auto`, ship nothing, and say why, when a part is blocked or the
+`--land` with `--ship` or `--auto` conflicts: ask which was meant before building.
+
+With `--ship`, `--land`, or `--auto`, ship and land nothing, and say why, when a part is blocked or the
 stages left an open question for the user: the task is not finished.
 
 Each review skips the parts the `agt` store shows as done, per **Timing** in
 [when-to-run.md](../review/references/when-to-run.md); `--auto` still runs its approve
-and merge step. When shipping skips the review, no reviewer reads the MR/PR title and
+and merge step. When a run that opens or updates an MR/PR skips the review, no reviewer reads the MR/PR title and
 description: reread them against [public-writing.md](../shared/public-writing.md) and
 fix them, before the merge step with `--auto`. Then give the report of **Integrate**
 step 6, or of the handoff, when one ran, with that of the skill in the row.

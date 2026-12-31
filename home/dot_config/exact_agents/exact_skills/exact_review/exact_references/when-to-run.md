@@ -3,8 +3,8 @@
 Run `review-fix` (`review --fix`, which fixes and loops) on this session's own
 change once the work is finished and committed, and at the other end points
 below, not per edit, turn, or commit. A change that never reaches an end point
-stays unreviewed, and each report says so (**Timing**). The only exception is a
-preview prototype (**Scope**).
+stays unreviewed, and each report says so (**Timing**). The only exceptions are
+preview prototypes and `/orchestrate --build` runs (**Scope**).
 
 ## Timing
 
@@ -81,6 +81,9 @@ preview prototype (**Scope**).
   than each small edit in isolation. This covers code, tests, config, dependency
   bumps, shell scripts, CI workflows, build config, documentation, and agent
   instructions. Passing tests never replace the review.
+- Work the user started with `/orchestrate --build`, alone or with only `--ship`, skips
+  review at every end point of that run, including `shipit`'s. A later request to
+  review, land, or merge it reviews it as usual.
 - Prototypes built only to show through `preview` or Artifacts (`/preview`,
   `/artifacts`) skip review unless the user requests it. Review applies once
   that code moves into a change that will ship.
