@@ -41,7 +41,7 @@ or after the inline work is committed.
 | Options | Run |
 | --- | --- |
 | `--build` | Nothing more: commit the work and report. Push nothing. |
-| `--build --ship` | [shipit](../shipit/SKILL.md) without its review. The flag is the push authorization it needs. Leave auto-merge off, since it needs a review first; never approve or merge. |
+| `--build --ship` | [shipit](../shipit/SKILL.md) without its review. The flag is the push authorization it needs. Leave auto-merge off, since it needs a review first: never enable it, and do not restore one that was paused for the push; report that it is off. When a live auto-merge cannot be paused, do not push; ask. Never approve or merge. |
 | `--review` | `review-fix`. Push nothing. |
 | `--ship`, with or without `--review` | [shipit](../shipit/SKILL.md), which also reviews. The flag is the push authorization it needs. Never approve or merge by hand. |
 | `--land`, with or without `--review` | `review-auto --land`: review and fix, then merge into the local default branch when no blocking finding remains. No MR/PR, no push. Read and follow [review-auto](../review-auto/SKILL.md); `/orchestrate --land` is the user's explicit request for it. |
@@ -54,7 +54,7 @@ stages left an open question for the user: the task is not finished.
 
 Each review skips the parts the `agt` store shows as done, per **Timing** in
 [when-to-run.md](../review/references/when-to-run.md); `--auto` still runs its approve
-and merge step. When a run that opens or updates an MR/PR skips the review, no reviewer reads the MR/PR title and
+and merge step, and `--land` its land step. When a run that opens or updates an MR/PR skips the review, no reviewer reads the MR/PR title and
 description: reread them against [public-writing.md](../shared/public-writing.md) and
 fix them, before the merge step with `--auto`. Then give the report of **Integrate**
 step 6, or of the handoff, when one ran, with that of the skill in the row.
